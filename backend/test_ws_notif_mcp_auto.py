@@ -6,9 +6,9 @@ Test WebSocket, Notifications, MCP, and Autonomous features
 import os
 os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///./test_sangam.db"
 os.environ["JWT_SECRET"] = "test-secret-for-stress-test"
-os.environ["SARVAM_API_KEY"] = "REDACTED_SARVAM_API_KEY"
-os.environ["RAZORPAY_KEY_ID"] = "REDACTED_RAZORPAY_KEY_ID"
-os.environ["RAZORPAY_KEY_SECRET"] = "REDACTED_RAZORPAY_KEY_SECRET"
+os.environ.setdefault("SARVAM_API_KEY", "")  # set in your shell or backend/.env; never commit keys
+os.environ.setdefault("RAZORPAY_KEY_ID", "")  # set in your shell or backend/.env; never commit keys
+os.environ.setdefault("RAZORPAY_KEY_SECRET", "")  # set in your shell or backend/.env; never commit keys
 os.environ["EMAIL_API_KEY"] = "test_email_key"
 os.environ["SLACK_WEBHOOK_URL"] = "https://hooks.slack.com/services/test"
 
