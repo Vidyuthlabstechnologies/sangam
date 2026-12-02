@@ -1,17 +1,14 @@
 """Open-source production defaults: shared limits, object storage, mail, readiness."""
 import pytest
-from sqlalchemy import select
 from sqlalchemy.pool import NullPool
 
 from app.config import settings
-from app.core.billing_service import BillingService
 from app.core.email_service import EmailService
 from app.core.health import collect_readiness
 from app.core.object_store import ObjectStore, tenant_object_key
 from app.core.rate_limit import RateLimiter
 from app.core.sarvam import SarvamAI, SarvamLLMResult
 from app.db.session import engine_kwargs
-from app.models.sangamitra_release import WalletLedgerEntryModel
 
 
 class FakeRedis:
@@ -243,70 +240,6 @@ async def test_local_llm_is_used_when_the_base_url_is_set(monkeypatch):
     result = await ai.llm_complete([{"role": "user", "content": "hi"}])
     assert result.content == "local-ok"
     assert result.model == "local"
-
-
-@pytest.mark.asyncio
-async def test_call_webhook_debit_is_idempotent_on_sqlite(db_session):
-    svc = BillingService(db_session)
-    wallet = await svc.get_or_create_wallet("debit-tenant", business_name="Debit Co")
-    wallet.call_balance_paise = 100_000
-    wallet.deployment_status = "ACTIVE"
-    await db_session.commit()
-
-    skipped = await svc.meter_call("debit-tenant", 60, None)
-    assert skipped["debit_skipped"] == "call_id_required"
-    assert skipped["call_balance_inr"] == 1000.0
-
-    first = await svc.meter_call("debit-tenant", 60, "retry-me")
-    await db_session.commit()
-    balance = first["call_balance_inr"]
-    assert balance < 1000.0
-
-    second = await svc.meter_call("debit-tenant", 60, "retry-me")
-    await db_session.commit()
-    assert second["idempotent_replay"] is True
-    assert second["call_balance_inr"] == balance
-
-    call_id = "c" * 64
-    await svc.meter_call("debit-tenant", 60, call_id)
-    await db_session.commit()
-    replay = await svc.meter_call("debit-tenant", 60, call_id)
-    await db_session.commit()
-    assert replay["idempotent_replay"] is True
-    rows = (
-        await db_session.execute(
-            select(WalletLedgerEntryModel).where(WalletLedgerEntryModel.tenant_id == "debit-tenant")
-        )
-    ).scalars().all()
-    assert rows
-    assert all(len(row.transaction_id) <= 64 for row in rows)
-
-
-@pytest.mark.asyncio
-async def test_ledger_unique_key_drops_a_raced_second_debit(db_session):
-    svc = BillingService(db_session)
-    wallet = await svc.get_or_create_wallet("debit-race", business_name="Race Co")
-    wallet.call_balance_paise = 100_000
-    wallet.deployment_status = "ACTIVE"
-    await db_session.commit()
-    first = await svc.meter_call("debit-race", 60, "race-call")
-    await db_session.commit()
-    balance = first["call_balance_inr"]
-
-    real = svc._ledger_entry
-    state = {"n": 0}
-
-    async def miss_once(txn_id):
-        state["n"] += 1
-        if state["n"] == 1:
-            return None
-        return await real(txn_id)
-
-    svc._ledger_entry = miss_once
-    second = await svc.meter_call("debit-race", 60, "race-call")
-    await db_session.commit()
-    assert second["idempotent_replay"] is True
-    assert second["call_balance_inr"] == balance
 
 
 @pytest.mark.asyncio

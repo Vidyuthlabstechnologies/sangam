@@ -14,9 +14,6 @@ class SangamApp : Application() {
             com.google.firebase.FirebaseApp.initializeApp(this)
         } catch (_: Exception) { }
         TokenManager.init(this)
-        try {
-            com.sangam.app.billing.Billing.configure(this, TokenManager.getActorId())
-        } catch (_: Exception) { }
         registerActivityLifecycleCallbacks(ForegroundRealtime)
     }
 

@@ -9,7 +9,6 @@ import base64
 import pytest
 
 from app.config import settings
-from app.core.payments import RazorpayService
 from app.core.sarvam import SarvamAI
 
 
@@ -45,26 +44,6 @@ class TestSarvamFixtures:
         parsed = json.loads(result.content)
         assert parsed["licence_number"] == "MFG/25/2024/KA/00847"
         assert "confidence" in parsed
-
-
-class TestRazorpayFixtures:
-    @pytest.mark.asyncio
-    async def test_create_order_never_touches_live_client(self):
-        svc = RazorpayService()
-        assert svc.use_fixtures is True
-        assert svc.client is None, "A live Razorpay client must not exist in fixture mode"
-
-        order = await svc.create_order(amount=2500.0, receipt="rcpt_1")
-        assert order["amount"] == 250000  # rupees -> paise
-        assert order["currency"] == "INR"
-        assert order["status"] == "created"
-
-    @pytest.mark.asyncio
-    async def test_upi_intent_order_carries_upi_method(self):
-        order = await RazorpayService().create_upi_intent_order(amount=100.0, receipt="r")
-        # method is a string in the live API; the intent flow lives in notes
-        assert order["method"] == "upi"
-        assert order["notes"]["upi_flow"] == "intent"
 
 
 def test_fixture_mode_is_active_for_tests():

@@ -104,9 +104,9 @@ fun CallInboxScreen(
     LaunchedEffect(reloadKey) {
         loading = true
         try {
-            val wallet = ApiClient.onboardingApi.getMyWallet()
-            val name = wallet["business_name"]?.toString()?.takeIf { it.isNotBlank() }
-            val phone = wallet["assigned_did"]?.toString()?.takeIf { it.isNotBlank() }
+            val business = ApiClient.onboardingApi.getMyBusiness()
+            val name = business["business_name"]?.toString()?.takeIf { it.isNotBlank() }
+            val phone = business["assigned_did"]?.toString()?.takeIf { it.isNotBlank() }
             lineLabel = listOfNotNull(phone, name).joinToString(" · ").ifBlank { "Your calls" }
         } catch (_: Exception) { }
         try {

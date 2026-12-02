@@ -8,9 +8,7 @@ change.
 Why this exists:
   * Tests stay hermetic: no network, no spend, no flakiness.
   * The demo runs end to end without live credentials.
-  * Razorpay in particular must never be exercised with live keys during
-    development, since escrow release is automatic and a logic bug would
-    move real money.
+  * Sarvam calls are billable; fixtures keep development and tests free.
 
 The payloads below mirror the shape of real API responses. The CDSCO
 licence is synthetic but realistic — a genuine Form 25 layout with a
@@ -154,50 +152,6 @@ def sarvam_translate(text: str) -> Dict[str, Any]:
     return {"translated_text": "I approve this vendor", "source_language_code": "hi-IN"}
 
 
-# --------------------------------------------------------------------------
-# Razorpay
-# --------------------------------------------------------------------------
-
-def razorpay_order(amount_paise: int, receipt: str, upi: bool = False) -> Dict[str, Any]:
-    order: Dict[str, Any] = {
-        # Derived from the receipt: razorpay_order_id is UNIQUE, so a constant
-        # id made the second fixture-mode payment crash with an IntegrityError.
-        "id": "order_FIXTURE" + receipt.replace("-", "")[:12],
-        "entity": "order",
-        "amount": amount_paise,
-        "amount_paid": 0,
-        "amount_due": amount_paise,
-        "currency": "INR",
-        "receipt": receipt,
-        "status": "created",
-        "attempts": 0,
-    }
-    if upi:
-        # Mirrors the live API: method is a string; the intent flow is a
-        # checkout-time concern recorded in notes.
-        order["method"] = "upi"
-        order["notes"] = {"upi_flow": "intent"}
-    return order
-
-
-def razorpay_payment(payment_id: str = "pay_FIXTURE00001") -> Dict[str, Any]:
-    return {
-        "id": payment_id,
-        "entity": "payment",
-        "status": "captured",
-        "method": "upi",
-        "currency": "INR",
-        "vpa": "meridian@okhdfcbank",
-    }
-
-
-def razorpay_refund(payment_id: str) -> Dict[str, Any]:
-    return {
-        "id": "rfnd_FIXTURE00001",
-        "entity": "refund",
-        "payment_id": payment_id,
-        "status": "processed",
-    }
 
 
 # --------------------------------------------------------------------------

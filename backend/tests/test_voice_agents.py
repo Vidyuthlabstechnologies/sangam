@@ -1,8 +1,8 @@
 """Sarvam Voice Agents (Samvaad) routes, in fixture mode.
 
 What these pin: a business can only drive agents an admin bound to it; calls
-need wallet credit; the unsigned outbound webhook is accepted only on its
-per-call secret URL, is idempotent, and meters the wallet exactly once; the
+need no credit (billing was removed); the unsigned outbound webhook is accepted
+only on its per-call secret URL, is idempotent, and counts minutes once; the
 live session proxy relays audio and transcripts without the key leaving the
 server; and the live client speaks Samvaad's actual REST contract.
 """
@@ -12,15 +12,13 @@ import uuid
 import httpx
 import pytest
 import pytest_asyncio
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.config import settings
-from app.core.billing_service import BillingService
+from app.core.tenants import TenantService
 from app.core.samvaad import SamvaadClient
 from app.models.actor import Role
 from app.models.samvaad import SamvaadAgentBinding, SamvaadCallAttempt
-from app.models.sangamitra_release import WalletLedgerEntryModel
 from tests.identity_tokens import login
 
 pytestmark = pytest.mark.asyncio
@@ -30,13 +28,11 @@ APP_ID = "clinic-receptionist"
 
 @pytest_asyncio.fixture
 async def tenant(current_actor, db_session):
-    """The caller's own business, with Rs 100 of call credit and one bound agent."""
+    """The caller's own business, with no balance at all, and one bound agent."""
     tid = str(current_actor.id)
-    wallet = await BillingService(db_session).get_or_create_wallet(
+    await TenantService(db_session).get_or_create(
         tid, owner_actor_id=current_actor.id, business_name="Clinic"
     )
-    wallet.call_balance_paise = 10_000
-    wallet.deployment_status = "ACTIVE"
     db_session.add(
         SamvaadAgentBinding(
             tenant_id=tid,
@@ -146,14 +142,13 @@ async def test_cannot_call_with_an_agent_bound_to_someone_else(client, auth_head
     assert r.status_code == 404
 
 
-async def test_no_credit_no_call(client, auth_headers, tenant, db_session):
-    wallet = await BillingService(db_session).get_wallet(tenant)
-    wallet.call_balance_paise = 0
-    await db_session.commit()
+async def test_calls_need_no_credit(client, auth_headers, tenant, db_session):
+    row = await TenantService(db_session).get(tenant)
+    assert row.call_balance_paise == 0
     r = await client.post(
         "/voice-agents/calls", json={"app_id": APP_ID, "user_phone_number": "+919876543210"}, headers=auth_headers
     )
-    assert r.status_code == 402
+    assert r.status_code == 202, r.text
 
 
 async def test_rejects_non_e164_numbers(client, auth_headers, tenant):
@@ -171,7 +166,7 @@ async def test_pending_call_cap(client, auth_headers, tenant, monkeypatch):
     assert (await client.post("/voice-agents/calls", json=body, headers=auth_headers)).status_code == 429
 
 
-async def test_webhook_completes_call_meters_once_and_rejects_forgeries(
+async def test_webhook_completes_call_counts_once_and_rejects_forgeries(
     client, auth_headers, tenant, db_session, monkeypatch
 ):
     seen = _webhook_token_from(monkeypatch)
@@ -201,22 +196,16 @@ async def test_webhook_completes_call_meters_once_and_rejects_forgeries(
     assert (await client.post(bad, json=payload)).status_code == 404
     assert (await client.post(hook_path, json={**payload, "attempt_id": "forged"})).status_code == 404
 
-    before = (await BillingService(db_session).get_wallet(tenant)).call_balance_paise
     r = await client.post(hook_path, json=payload)
     assert r.status_code == 200, r.text
-    assert r.json()["billed_inr"] > 0
-    # Samvaad retries: no second debit.
+    assert "billed_inr" not in r.json()
+    # Samvaad retries: counted once.
     assert (await client.post(hook_path, json=payload)).json()["duplicate"] is True
 
-    wallet = await BillingService(db_session).get_wallet(tenant)
-    await db_session.refresh(wallet)
-    after = wallet.call_balance_paise
-    assert after < before
-    entries = (await db_session.execute(
-        select(WalletLedgerEntryModel).where(WalletLedgerEntryModel.tenant_id == tenant,
-                                             WalletLedgerEntryModel.kind == "CALL_USAGE")
-    )).scalars().all()
-    assert len(entries) == 1
+    row = await TenantService(db_session).get(tenant)
+    await db_session.refresh(row)
+    assert row.total_seconds_consumed == 62
+    assert row.call_balance_paise == 0
 
     got = (await client.get(f"/voice-agents/calls/{call['id']}", headers=auth_headers)).json()
     assert got["status"] == "connected"
@@ -226,7 +215,7 @@ async def test_webhook_completes_call_meters_once_and_rejects_forgeries(
     assert transcript["messages"][0]["role"] == "agent"
 
 
-async def test_unanswered_call_is_not_billed(client, auth_headers, tenant, db_session, monkeypatch):
+async def test_unanswered_call_counts_no_minutes(client, auth_headers, tenant, db_session, monkeypatch):
     seen = _webhook_token_from(monkeypatch)
     call = (await client.post(
         "/voice-agents/calls", json={"app_id": APP_ID, "user_phone_number": "+919876543210"}, headers=auth_headers
@@ -235,7 +224,7 @@ async def test_unanswered_call_is_not_billed(client, auth_headers, tenant, db_se
         httpx.URL(seen["webhook_url"]).path,
         json={"attempt_id": call["attempt_id"], "status": "no_answer", "duration": None},
     )
-    assert r.json()["billed_inr"] is None
+    assert r.json() == {"ok": True}
     row = await db_session.get(SamvaadCallAttempt, uuid.UUID(call["id"]))
     await db_session.refresh(row)
     assert row.status == "no_answer"
@@ -346,9 +335,7 @@ async def test_live_session_proxy_relays_audio_and_text(client):
     token, actor_id = await login(client, name="Owner")
     engine = create_async_engine(TEST_DATABASE_URL)
     async with async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)() as s:
-        wallet = await BillingService(s).get_or_create_wallet(actor_id, owner_actor_id=uuid.UUID(actor_id))
-        wallet.call_balance_paise = 10_000
-        wallet.deployment_status = "ACTIVE"
+        await TenantService(s).get_or_create(actor_id, owner_actor_id=uuid.UUID(actor_id))
         s.add(SamvaadAgentBinding(tenant_id=actor_id, app_id=APP_ID, app_version=None))
         await s.commit()
     await engine.dispose()

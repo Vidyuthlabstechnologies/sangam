@@ -132,13 +132,9 @@ def test_websocket_token_prefers_the_header():
 
 
 @pytest.mark.asyncio
-async def test_razorpay_routes_are_gone_without_razorpay(client, monkeypatch):
-    """The app sells through Google Play; an unconfigured Razorpay must not hand out orders."""
-    monkeypatch.setattr(settings, "use_fixtures", False)
-    monkeypatch.setattr(settings, "razorpay_key_id", None)
-    monkeypatch.setattr(settings, "razorpay_key_secret", None)
-    token = mint_firebase_token(uid=f"rzp-{uuid.uuid4().hex[:12]}")
-    create = await client.post("/onboarding/wallet/create-order", json={"plan_id": "personal"}, headers=_auth(token))
-    assert create.status_code == 410
-    initiate = await client.post("/payments/initiate", json={}, headers=_auth(token))
-    assert initiate.status_code == 410
+async def test_billing_and_payment_routes_are_gone(client):
+    """Billing was removed: no order, purchase webhook or payment route exists."""
+    token = mint_firebase_token(uid=f"nobill-{uuid.uuid4().hex[:12]}")
+    for path in ("/onboarding/wallet/create-order", "/payments/initiate", "/billing/revenuecat/webhook"):
+        r = await client.post(path, json={}, headers=_auth(token))
+        assert r.status_code in (404, 405), (path, r.status_code)

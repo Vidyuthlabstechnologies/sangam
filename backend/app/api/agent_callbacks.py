@@ -24,7 +24,7 @@ from app.api.onboarding import _is_admin, owned_tenant_ids
 from app.config import settings
 from app.core.agent_forwarders import forward_callback
 from app.core import composio_router
-from app.core.billing_service import BillingService
+from app.core.tenants import TenantService
 from app.db.session import get_session
 from app.models.actor import Actor
 from app.models.sangamitra_release import TenantWalletModel
@@ -149,21 +149,21 @@ def _view(row: VoiceCallback) -> dict:
 
 
 async def prove_tenant(session: AsyncSession, tenant_id: Optional[str], tenant_key: Optional[str]) -> Optional[str]:
-    """The shared webhook secret is not enough to name a wallet.
+    """The shared webhook secret is not enough to name a business.
 
     The body tenant is accepted only when it matches the server-stored
-    per-tenant metering key. Anything else is unattached and is not debited.
+    per-tenant key. Anything else is saved unattached, visible to no business.
     """
     if not tenant_id or not tenant_key:
         return None
-    wallet = await BillingService(session).get_wallet(tenant_id)
-    if wallet is None or not wallet.metering_key:
+    tenant = await TenantService(session).get(tenant_id)
+    if tenant is None or not tenant.metering_key:
         return None
     try:
-        ok = hmac.compare_digest(tenant_key.encode(), wallet.metering_key.encode())
+        ok = hmac.compare_digest(tenant_key.encode(), tenant.metering_key.encode())
     except Exception:
         return None
-    return wallet.tenant_id if ok else None
+    return tenant.tenant_id if ok else None
 
 
 async def require_webhook_secret(
@@ -219,11 +219,9 @@ async def record_callback(
     view = _view(row)
     row_id = row.id
     notes = row.notes or ""
-    # Billing and tool logging must never fail the webhook: the callback row is already saved.
+    # Tool logging must never fail the webhook: the callback row is already saved.
     try:
         if proven_tenant:
-            if body.duration_seconds and body.duration_seconds > 0:
-                await BillingService(session).meter_call(proven_tenant, body.duration_seconds, body.call_id)
             await composio_router.execute_post_call_chain(
                 session,
                 tenant_id=proven_tenant,
@@ -236,7 +234,7 @@ async def record_callback(
             await session.commit()
     except Exception:
         await session.rollback()
-        logger.exception("Post-callback billing/tool step failed for callback %s", row_id)
+        logger.exception("Post-callback tool step failed for callback %s", row_id)
 
     # After the response is sent: forwarding must never delay or fail the call.
     background_tasks.add_task(forward_callback, view)
@@ -251,7 +249,7 @@ async def handle_call_ended_webhook(
     _: None = Depends(require_webhook_secret),
     x_tenant_key: Optional[str] = Header(default=None),
 ):
-    """Meter a finished call only against the tenant the server can prove."""
+    """Count a finished call's minutes, only for the tenant the server can prove. Never charges."""
     proven = await prove_tenant(session, body.tenant_id, x_tenant_key)
     if proven is None:
         raise HTTPException(status_code=403, detail="Tenant is not bound to this webhook")
@@ -260,16 +258,13 @@ async def handle_call_ended_webhook(
     ).scalar_one_or_none()
     if existing is not None and existing.tenant_id and existing.tenant_id != proven:
         raise HTTPException(status_code=403, detail="Tenant does not match the recorded call")
-    meter_res = await BillingService(session).meter_call(proven, body.duration_seconds, body.call_id)
+    await TenantService(session).record_usage(proven, body.duration_seconds)
     await session.commit()
     missed_call_followup = body.duration_seconds <= 15 and bool(body.caller_phone)
     return {
         "call_id": body.call_id,
         "tenant_id": proven,
         "duration_seconds": body.duration_seconds,
-        "debited_inr": meter_res.get("last_call_debit_inr", 0.0),
-        "remaining_balance_inr": meter_res.get("call_balance_inr", 0.0),
-        "circuit_breaker_triggered": meter_res.get("circuit_breaker_triggered", False),
         "missed_call_whatsapp_triggered": missed_call_followup,
     }
 

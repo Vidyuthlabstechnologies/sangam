@@ -35,7 +35,7 @@ alembic revision --autogenerate -m "message"           # new migration
 alembic upgrade head                                    # apply migrations
 ```
 
-Tests run against SQLite (`test_sangam.db`, via `tests/conftest.py`), not Postgres — no external services needed to run `pytest`. Root-level `test_*.py` and `*_test_results.json` files in `backend/` are ad-hoc integration/stress scripts (Razorpay, GovStack, Sarvam, e2e, load) run manually against a live stack, separate from `tests/`.
+Tests run against SQLite (`test_sangam.db`, via `tests/conftest.py`), not Postgres — no external services needed to run `pytest`. Root-level `test_*.py` and `*_test_results.json` files in `backend/` are ad-hoc integration/stress scripts (GovStack, Sarvam, e2e, load) run manually against a live stack, separate from `tests/`.
 
 ### Web dashboard (from `web/`)
 
@@ -78,7 +78,7 @@ Durable/long-running execution is delegated to **Temporal** (`app/core/temporal_
 
 ### API layer
 
-FastAPI app assembly is in `app/main.py`: one router per domain area (`app/api/*.py` — workflows, actors, approvals, coordination, payments, templates, mcp, auth, ws, analytics, notifications, autonomous, govstack, sarvam_ai, capabilities). Cross-cutting concerns (request ID, structured logging, rate limiting, global exception handling) are applied as middleware in `app/core/middleware.py`. Config is a single `pydantic-settings` `Settings` object (`app/config.py`) reading from `.env`; most integrations (Razorpay, Sarvam, Zitadel, FCM, email, Slack) are optional and no-op/absent when their keys aren't set.
+FastAPI app assembly is in `app/main.py`: one router per domain area (`app/api/*.py` — workflows, actors, approvals, coordination, templates, mcp, auth, ws, analytics, notifications, autonomous, govstack, sarvam_ai, capabilities). Cross-cutting concerns (request ID, structured logging, rate limiting, global exception handling) are applied as middleware in `app/core/middleware.py`. Config is a single `pydantic-settings` `Settings` object (`app/config.py`) reading from `.env`; most integrations (Sarvam, Zitadel, FCM, email, Slack) are optional and no-op/absent when their keys aren't set.
 
 `app/api/govstack.py` and `app/core/govstack.py` implement GovStack-compatible building-block endpoints for interop with government digital infrastructure — treat these as a distinct compliance surface from the core workflow API.
 
@@ -88,7 +88,7 @@ React 19 + Refine (`@refinedev/core` with `simple-rest` data provider pointed at
 
 ### Android
 
-Jetpack Compose, single-activity (`MainActivity.kt` → `SangamNavHost.kt`), package `com.sangam.app`. `network/` holds the Retrofit-style API/auth layer (`ApiService`, `AuthApi`, `AuthInterceptor`, `TokenManager`, `RealtimeClient` for WS/live updates); `notification/SangamFirebaseService.kt` handles FCM push. Screens under `ui/screens/` mirror the web pages plus mobile-specific ones (VoiceWorkflowScreen, AIAssistantScreen, PaymentScreen).
+Jetpack Compose, single-activity (`MainActivity.kt` → `SangamNavHost.kt`), package `com.sangam.app`. `network/` holds the Retrofit-style API/auth layer (`ApiService`, `AuthApi`, `AuthInterceptor`, `TokenManager`, `RealtimeClient` for WS/live updates); `notification/SangamFirebaseService.kt` handles FCM push. Screens under `ui/screens/` mirror the web pages plus mobile-specific ones (VoiceWorkflowScreen, AIAssistantScreen).
 
 ### SDKs
 
@@ -96,21 +96,23 @@ Jetpack Compose, single-activity (`MainActivity.kt` → `SangamNavHost.kt`), pac
 
 ## External integrations
 
-`SARVAM_API_KEY` and `RAZORPAY_*` live in `backend/.env` (gitignored). **Never use `rzp_live_` keys in development** — escrow release is automatic, so a logic bug moves real money. Test keys start with `rzp_test_`.
+`SARVAM_API_KEY` lives in `backend/.env` (gitignored); never commit a key, the repo is public.
 
-**Fixture mode** (`app/core/fixtures.py`): when a service's credentials are absent or `USE_FIXTURES=true`, the Sarvam and Razorpay clients return deterministic canned responses through identical code paths. `tests/conftest.py` forces it on suite-wide — without that, tests make billable Sarvam calls and reach a live gateway. Enabling live keys is a config change, never a code change.
+**No billing.** The Android app is distributed as a signed APK, not through Google Play, so there is no Play Billing, RevenueCat, Razorpay, wallet charging or escrow. Calls never check or debit a balance. What gates calling is the admin-only `PUT /voice-agents/bindings`: a business can dial only through an agent an admin bound to its tenant. The `tenant_wallets` table is the business (tenant) record (`app/core/tenants.py`); its money columns are unused leftovers. Keep it multitenant: every tenant-scoped route goes through `resolve_tenant`, and voice webhooks prove the tenant with its per-tenant key.
 
-Four integration shapes are easy to get wrong and are documented in code comments where they matter:
+**Hosting:** Cloud Run + Cloud SQL Postgres, both in Mumbai (`asia-south1`), project `vidyuthlabs-514315`, via `deploy/cloudrun/deploy.ps1` (the owner runs it). Cloud Run reaches Cloud SQL over the `/cloudsql/<connection>` Unix socket (`?host=` in `DATABASE_URL`).
+
+**Fixture mode** (`app/core/fixtures.py`): when a service's credentials are absent or `USE_FIXTURES=true`, the Sarvam clients return deterministic canned responses through identical code paths. `tests/conftest.py` forces it on suite-wide — without that, tests make billable Sarvam calls. Enabling live keys is a config change, never a code change.
+
+Three integration shapes are easy to get wrong and are documented in code comments where they matter:
 - Sarvam doc digitisation needs create → `upload-files` → PUT to the presigned Azure blob (`x-ms-blob-type: BlockBlob`) → `start`. Status reports `job_state`; output is a ZIP fetched via `POST {job_id}/download-files`.
 - `sarvam-30b` is a reasoning model: budget `max_tokens` generously (4096 is the starter-tier ceiling) or `content` comes back null.
-- Razorpay Orders takes `method` as a **string**; a nested object is rejected.
 - Sarvam Voice Agents (Samvaad, `app/core/samvaad.py`, routes in `app/api/voice_agents.py`) use `SARVAM_SAMVAAD_API_KEY` in an `X-API-Key` header, a different key from `SARVAM_API_KEY`. Each service has its own base under `https://apps.sarvam.ai/api`, and calls need `SAMVAAD_ORG_ID`/`SAMVAAD_WORKSPACE_ID`. Outbound calls return only an `attempt_id`; the outcome arrives on an **unsigned** webhook, so each call gets its own secret webhook URL. The app never holds the key: it streams PCM to `/voice-agents/ws/{app_id}` and the server runs the SDK session.
 
 ## Conventions worth preserving
 
-- Bulk calling campaigns (`app/api/campaigns.py`, loop in `app/core/campaign_engine.py`) have no background worker: `advance()` runs on start, on every Samvaad webhook and on every live-board poll, and locks the campaign row so two ticks never dial the same contact. Keep the TRAI guards there (09:00 to 21:00 IST window, DND/consent confirmation before a live start, per-business do-not-call list). Simulation campaigns must never reach `SamvaadClient` or the wallet.
+- Bulk calling campaigns (`app/api/campaigns.py`, loop in `app/core/campaign_engine.py`) have no in-process worker: `advance()` runs on start, on every Samvaad webhook, on every live-board poll, and from Cloud Scheduler's once-a-minute `POST /campaigns/tick` (`X-Scheduler-Secret`), and locks the campaign row so two ticks never dial the same contact. Keep the TRAI guards there (09:00 to 21:00 IST window, DND/consent confirmation before a live start, per-business do-not-call list). Simulation campaigns must never reach `SamvaadClient`.
 - Workflow conditions run through `app/core/safe_eval.py` (AST allowlist). Never reintroduce `eval()` — conditions are attacker-influenced data.
-- `POST /payments/webhook` is authenticated solely by its HMAC signature over the **raw** request bytes. Do not parse the body into a Pydantic model before verifying; re-serialising changes the digest.
 - Model classes must be imported in `app/models/__init__.py` or `Base.metadata.create_all` silently skips their tables.
 - Extractions below `CONFIDENCE_REVIEW_THRESHOLD` are never auto-promoted to licences; a human confirms them. A mis-read expiry date means shipping against a lapsed licence.
 - Android debug builds need `src/debug/res/xml/network_security_config.xml` to reach a local HTTP backend; keep cleartext scoped to loopback so release stays HTTPS-only.

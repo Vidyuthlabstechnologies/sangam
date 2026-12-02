@@ -5,8 +5,9 @@ Who may do what:
     interactions across agents, and bindings that grant a business an agent.
   * A business owner can use only the agents bound to their tenant: place an
     outbound call, open a live voice session from the app, and read their own
-    calls and transcripts. Both spend minutes, so both need wallet balance, and
-    every finished call is metered against the wallet once.
+    calls and transcripts. There is no billing: a business with a bound agent
+    can call. Only an admin can bind an agent, which is what gates calling.
+    Finished call minutes are counted for the business's own stats.
 
 The Voice Agents key never leaves the server. The app opens
 ``/voice-agents/ws/{app_id}`` here; this process runs the Samvaad SDK session
@@ -56,7 +57,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import get_current_actor
 from app.api.onboarding import _is_admin, resolve_tenant
 from app.config import settings
-from app.core.billing_service import STATUS_PAUSED_ZERO, BillingService
+from app.core.tenants import TenantService
 from app.core.oidc import InvalidAccessToken, link_actor, verify_access_token_async, websocket_token
 from app.core.samvaad import (
     LANGUAGE_NAMES,
@@ -108,12 +109,6 @@ async def _binding_for(session: AsyncSession, tenant_id: str, app_id: str) -> Sa
     if binding is None:
         raise HTTPException(status_code=404, detail="Agent not found")
     return binding
-
-
-async def _require_balance(session: AsyncSession, tenant_id: str) -> None:
-    wallet = await BillingService(session).get_wallet(tenant_id)
-    if wallet is None or wallet.call_balance_paise <= 0 or wallet.deployment_status == STATUS_PAUSED_ZERO:
-        raise HTTPException(status_code=402, detail="Add call credit to use voice agents")
 
 
 def _validate_id(value: str, field: str) -> str:
@@ -457,7 +452,6 @@ async def place_outbound_call(
     binding = await _binding_for(session, tid, body.app_id)
     if not (binding.connection_id and binding.agent_phone_number and binding.app_version):
         raise HTTPException(status_code=409, detail="This agent has no outbound phone number")
-    await _require_balance(session, tid)
 
     window_start = utcnow_naive() - timedelta(minutes=10)
     pending = await session.scalar(
@@ -588,7 +582,7 @@ async def outbound_webhook(
     request: Request,
     session: AsyncSession = Depends(get_session),
 ):
-    """Samvaad posts here once per outbound attempt. Idempotent; meters the wallet once."""
+    """Samvaad posts here once per outbound attempt. Idempotent; counts the minutes once."""
     if len(token) < 20 or len(token) > 100:
         raise HTTPException(status_code=404, detail="Not found")
     row = await session.execute(
@@ -612,18 +606,14 @@ async def outbound_webhook(
     call.completed_at = utcnow_naive()
     await session.commit()
 
-    billed = None
     if outcome == SamvaadCallStatus.CONNECTED and (payload.duration or 0) > 0:
-        res = await BillingService(session).meter_call(
-            call.tenant_id, int(math.ceil(payload.duration or 0)), f"samvaad:{call.attempt_id}"
-        )
+        await TenantService(session).record_usage(call.tenant_id, int(math.ceil(payload.duration or 0)))
         await session.commit()
-        billed = res.get("last_call_debit_inr")
     # A campaign call frees a line: record its outcome and dial the next contact.
     from app.core.campaign_engine import on_call_finished
 
     await on_call_finished(session, call, lambda t: _webhook_url(request, t))
-    return {"ok": True, "billed_inr": billed}
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------------------
@@ -652,7 +642,6 @@ async def voice_session_proxy(
             raise HTTPException(status_code=422, detail="Unknown language")
         tid = await resolve_tenant(session, actor, tenant_id)
         binding = await _binding_for(session, tid, app_id)
-        await _require_balance(session, tid)
     except HTTPException as exc:
         await session.close()
         await ws.accept()
@@ -767,11 +756,11 @@ async def voice_session_proxy(
         seconds = int(math.ceil(time.monotonic() - started))
         if interaction_id and seconds > 0:
             try:
-                await BillingService(session).meter_call(tid, seconds, f"samvaad-live:{interaction_id}")
+                await TenantService(session).record_usage(tid, seconds)
                 await session.commit()
             except Exception:
                 await session.rollback()
-                logger.exception("Could not meter live session %s", interaction_id)
+                logger.exception("Could not record usage for live session %s", interaction_id)
         try:
             await send_json({"type": "ended", "reason": reason, "seconds": seconds})
             await ws.close()

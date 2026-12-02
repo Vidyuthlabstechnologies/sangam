@@ -25,9 +25,8 @@ _SKIP_LIMITS = {
     "/openapi.json",
     # Server-to-server webhooks authenticate with a signature or shared secret
     # and arrive in bursts from a handful of provider IPs. A 429 would delay
-    # crediting a customer's purchase.
-    "/payments/webhook",
-    "/billing/revenuecat/webhook",
+    # recording a call outcome.
+    "/campaigns/tick",
 }
 
 
