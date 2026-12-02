@@ -44,12 +44,12 @@ def test_production_refuses_fixture_mode():
 
 
 @pytest.mark.asyncio
-async def test_production_refuses_to_seed_live_pilot_wallets(db_session, monkeypatch):
-    from app.core.billing_service import seed_live_tenants
+async def test_production_refuses_to_seed_pilot_tenants(db_session, monkeypatch):
+    from app.core.tenants import seed_demo_tenants
 
     monkeypatch.setattr(settings, "environment", "production")
     with pytest.raises(RuntimeError, match="production"):
-        await seed_live_tenants(db_session)
+        await seed_demo_tenants(db_session)
 
 
 def test_production_accepts_firebase():
@@ -111,11 +111,11 @@ async def test_zitadel_subject_need_not_be_a_uuid(client):
     """Zitadel subjects are opaque strings. A non-UUID subject must not 500."""
     token = mint_access_token(sub="not-a-uuid", organization_id="org-a")
     resp = await client.get(
-        f"/payments/{uuid.uuid4()}", headers={"Authorization": f"Bearer {token}"}
+        f"/workflows/{uuid.uuid4()}", headers={"Authorization": f"Bearer {token}"}
     )
     assert resp.status_code == 404
 
     rejected = await client.get(
-        f"/payments/{uuid.uuid4()}", headers={"Authorization": "Bearer not-a-token"}
+        f"/workflows/{uuid.uuid4()}", headers={"Authorization": "Bearer not-a-token"}
     )
     assert rejected.status_code == 401

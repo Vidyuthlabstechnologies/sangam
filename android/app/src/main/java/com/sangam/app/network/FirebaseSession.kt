@@ -201,10 +201,6 @@ object FirebaseSession {
             GoogleSignIn.getClient(context, GoogleSignInOptions.DEFAULT_SIGN_IN).signOut()
         } catch (_: Exception) {
         }
-        try {
-            com.sangam.app.billing.Billing.logOut()
-        } catch (_: Exception) {
-        }
         RealtimeClient.stop()
         TokenManager.clear()
     }
@@ -233,8 +229,6 @@ object FirebaseSession {
         }
         val email = me.email ?: auth()?.currentUser?.email
         TokenManager.saveProfile(me.actor_id, me.name, email)
-        // Purchases are credited to this actor by the backend webhook.
-        com.sangam.app.billing.Billing.logIn(me.actor_id)
         return Result(me.actor_id, me.name, email, isNewUser)
     }
 

@@ -138,9 +138,7 @@ Protection (DPDP) Act 2023 (India) and the Google Play User Data policy.</p>
 <tr><td>Audio from your microphone, only while you record a voice instruction in the app</td>
 <td>To turn your spoken instruction into text and a workflow. The app asks for microphone permission first.</td></tr>
 <tr><td>Notification token (Firebase Cloud Messaging)</td>
-<td>To send you call, payment and service alerts on this device.</td></tr>
-<tr><td>Purchase records (plan, amount, Google Play order id)</td>
-<td>To credit your wallet and keep invoices.</td></tr>
+<td>To send you call and service alerts on this device.</td></tr>
 </table>
 <p>We do not collect your location, contacts, photos or advertising ID, and the app shows no ads.
 We do not sell your personal data.</p>
@@ -148,9 +146,8 @@ We do not sell your personal data.</p>
 <h2>Who processes it for us</h2>
 <ul>
 <li><strong>Google Firebase</strong> (Authentication, Cloud Firestore, Cloud Messaging): sign-in, a small user profile record and push notifications.</li>
-<li><strong>Google Play</strong> and <strong>RevenueCat</strong>: purchases and subscriptions are handled by Google Play Billing; RevenueCat validates each purchase and tells our servers it happened.</li>
 <li><strong>Sarvam AI</strong>: speech-to-text, text-to-speech and language models that run the voice assistant and transcribe your recorded instructions.</li>
-<li><strong>Razorpay</strong>: card and UPI payments in builds not distributed through Google Play.</li>
+<li><strong>Google Cloud</strong> (Mumbai region, asia-south1): our servers and database, which are hosted in India.</li>
 </ul>
 <p>Data is encrypted in transit with HTTPS. On your device, sign-in tokens are kept in
 Android encrypted storage.</p>
@@ -165,8 +162,8 @@ owner who deployed the assistant.</p>
 <h2>How long we keep data</h2>
 <p>We keep your data while your account is active. When you delete your account (see below) we
 erase your business profile, phone-number binding, tool connections, workflows, vendor documents,
-callback requests and notification tokens. Payment and invoice ledger entries are kept for at least
-{GST_RETENTION_YEARS} years because Indian GST law requires it; they are detached from your business name and GSTIN.</p>
+callback requests and notification tokens. Invoice ledger entries from earlier paid plans, if any, are
+kept for at least {GST_RETENTION_YEARS} years because Indian GST law requires it; they are detached from your business name and GSTIN.</p>
 
 <h2>Your rights</h2>
 <p>Under the DPDP Act you may ask to access, correct or erase your personal data, withdraw
@@ -197,11 +194,9 @@ record, store and process the calls your business receives.</p>
 <p>You must be 18 or over. Keep your sign-in details safe and tell us if you think someone else
 has used your account.</p>
 
-<h2>Plans, wallet and payments</h2>
-<p>Plans are sold through Google Play subscriptions and one-time products, and GST is shown in the
-app before you pay. Call usage is deducted from your wallet at the rate shown in the app. Google
-Play handles subscription renewal, cancellation and refunds under its own rules. Wallet credit has
-no cash value and is not transferable.</p>
+<h2>Access and fees</h2>
+<p>The app does not sell anything in-app. Access to live calling is set up for your business by us,
+and any fees are agreed with you directly, outside the app.</p>
 
 <h2>Acceptable use</h2>
 <p>Do not use the service for unlawful calls, spam, harassment, impersonation or collecting
@@ -225,8 +220,7 @@ for indirect or consequential loss.</p>
 
 <h2>Contact</h2>
 {_contact_block()}
-<p>Purchases are processed by Google Play. Read how we handle your data in our
-<a href="/legal/privacy">Privacy Policy</a>.</p>
+<p>Read how we handle your data in our <a href="/legal/privacy">Privacy Policy</a>.</p>
 """
     return _page("Terms of use", body, static_site=static_site)
 
@@ -260,9 +254,8 @@ email us and we will remove it for you</li>
 </ul>
 
 <h2>What is kept</h2>
-<p>Payment and invoice ledger entries are kept for at least {GST_RETENTION_YEARS} years because Indian GST law
-requires it. They are detached from your business name and GSTIN. Purchase records held by
-Google Play follow Google's own retention.</p>
+<p>Invoice ledger entries from earlier paid plans, if any, are kept for at least {GST_RETENTION_YEARS} years
+because Indian GST law requires it. They are detached from your business name and GSTIN.</p>
 
 <h2>Contact</h2>
 {_contact_block()}

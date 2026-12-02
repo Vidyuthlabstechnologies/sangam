@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import select
 
 from app.config import settings
-from app.core.billing_service import BillingService
+from app.core.tenants import TenantService
 from app.core.coordinator import Coordinator
 from app.models.actor import Actor, ActorType, Role
 from app.models.vendor import Vendor
@@ -80,7 +80,7 @@ async def test_user_cannot_read_or_patch_another_tenants_callback(client, db_ses
     monkeypatch.setattr(settings, "agent_webhook_secret", SECRET)
     headers_a, actor_a = await _register(client, "call-a")
     headers_b, _actor_b = await _register(client, "call-b")
-    wallet = await BillingService(db_session).get_or_create_wallet(actor_a, owner_actor_id=uuid.UUID(actor_a))
+    wallet = await TenantService(db_session).get_or_create(actor_a, owner_actor_id=uuid.UUID(actor_a))
     await db_session.commit()
     await db_session.refresh(wallet)
 
@@ -136,19 +136,15 @@ async def test_user_cannot_read_or_create_an_approval_on_another_workflow(client
 
 
 @pytest.mark.asyncio
-async def test_forged_webhook_tenant_does_not_debit_the_other_wallet(client, db_session, monkeypatch):
+async def test_forged_webhook_tenant_does_not_count_against_the_other_business(client, db_session, monkeypatch):
     monkeypatch.setattr(settings, "agent_webhook_secret", SECRET)
     alice = Actor(id=uuid.uuid4(), type=ActorType.HUMAN, name="Alice", roles=[Role.INITIATOR], permissions=[])
     bob = Actor(id=uuid.uuid4(), type=ActorType.HUMAN, name="Bob", roles=[Role.INITIATOR], permissions=[])
     db_session.add_all([alice, bob])
     await db_session.commit()
-    svc = BillingService(db_session)
-    alice_wallet = await svc.get_or_create_wallet(str(alice.id), owner_actor_id=alice.id)
-    bob_wallet = await svc.get_or_create_wallet(str(bob.id), owner_actor_id=bob.id)
-    alice_wallet.call_balance_paise = 100_000
-    bob_wallet.call_balance_paise = 100_000
-    alice_wallet.deployment_status = "ACTIVE"
-    bob_wallet.deployment_status = "ACTIVE"
+    svc = TenantService(db_session)
+    alice_wallet = await svc.get_or_create(str(alice.id), owner_actor_id=alice.id)
+    bob_wallet = await svc.get_or_create(str(bob.id), owner_actor_id=bob.id)
     await db_session.commit()
 
     secret_only = await client.post(
@@ -164,7 +160,7 @@ async def test_forged_webhook_tenant_does_not_debit_the_other_wallet(client, db_
     )
     assert wrong_key.status_code == 403
     await db_session.refresh(bob_wallet)
-    assert bob_wallet.call_balance_paise == 100_000
+    assert bob_wallet.total_seconds_consumed == 0
 
     legit = await client.post(
         "/agent-callbacks/call-ended",
@@ -173,9 +169,9 @@ async def test_forged_webhook_tenant_does_not_debit_the_other_wallet(client, db_
     )
     assert legit.status_code == 200, legit.text
     await db_session.refresh(alice_wallet)
-    assert alice_wallet.call_balance_paise < 100_000
+    assert alice_wallet.total_seconds_consumed == 60
     await db_session.refresh(bob_wallet)
-    assert bob_wallet.call_balance_paise == 100_000
+    assert bob_wallet.total_seconds_consumed == 0
 
 
 @pytest.mark.asyncio

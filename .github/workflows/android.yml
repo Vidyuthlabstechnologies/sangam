@@ -13,11 +13,6 @@ on:
       - ".github/workflows/android.yml"
     tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      play_track:
-        description: "Play track to upload to (internal, alpha, beta, production). Empty = build only."
-        required: false
-        default: "internal"
 
 concurrency:
   group: android-${{ github.ref }}
@@ -64,11 +59,14 @@ jobs:
           path: android/app/build/outputs/apk/debug/*.apk
           retention-days: 7
 
-  # Signed Play Store bundle. Runs on a v* tag or a manual run.
+  # Signed release APK for direct distribution (no Play Store). Runs on a v*
+  # tag or a manual run. Signed with the same key as the earlier Play uploads,
+  # whose SHA-1 is registered in Firebase, so Google sign-in keeps working.
   release:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     needs: [debug-build]
     runs-on: ubuntu-latest
+    # The signing key and google-services.json live in this environment's secrets.
     environment: play-store
     defaults:
       run:
@@ -79,9 +77,6 @@ jobs:
       PRIVACY_POLICY_URL: ${{ vars.PRIVACY_POLICY_URL }}
       TERMS_URL: ${{ vars.TERMS_URL }}
       ACCOUNT_DELETION_URL: ${{ vars.ACCOUNT_DELETION_URL }}
-      # RevenueCat public Android SDK key (goog_...). Public by design, but kept
-      # as a secret so it is set in one place.
-      REVENUECAT_ANDROID_KEY: ${{ secrets.REVENUECAT_ANDROID_KEY }}
       # Either naming works: ANDROID_* (playbook) or SANGAM_* (earlier setup).
       SANGAM_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.SANGAM_KEYSTORE_PASSWORD }}
       SANGAM_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.SANGAM_KEY_PASSWORD }}
@@ -109,10 +104,6 @@ jobs:
           [ -n "$ANDROID_KEYSTORE_BASE64" ] || missing="$missing ANDROID_KEYSTORE_BASE64"
           [ -n "$SANGAM_KEYSTORE_PASSWORD" ] || missing="$missing SANGAM_KEYSTORE_PASSWORD"
           [ -n "$SANGAM_KEY_PASSWORD" ] || missing="$missing SANGAM_KEY_PASSWORD"
-          case "$REVENUECAT_ANDROID_KEY" in
-            goog_*) ;;
-            *) missing="$missing REVENUECAT_ANDROID_KEY(goog_...)";;
-          esac
           case "$API_BASE_URL" in
             https://*) ;;
             *) missing="$missing API_BASE_URL(https)";;
@@ -132,48 +123,52 @@ jobs:
             echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
           fi
 
-      - name: Build signed release bundle
+      - name: Build signed release APK
         run: |
           VERSION_NAME="${GITHUB_REF_NAME#v}"
-          case "$GITHUB_REF" in refs/tags/v*) ;; *) VERSION_NAME="1.1.${{ github.run_number }}";; esac
-          # Play needs a higher versionCode for every upload. 1000 + run number
-          # stays above the 1.0.x bundles uploaded by hand.
-          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          case "$GITHUB_REF" in refs/tags/v*) ;; *) VERSION_NAME="1.2.${{ github.run_number }}";; esac
+          # Stays above every versionCode already installed (Play builds used 1000 + run number),
+          # so the APK installs as an update over them.
+          VERSION_CODE=$((2000 + GITHUB_RUN_NUMBER))
           echo "Building $VERSION_NAME ($VERSION_CODE)"
-          echo "VERSION_NAME_OUT=$VERSION_NAME ($VERSION_CODE)" >> "$GITHUB_ENV"
-          ./gradlew --no-daemon bundleRelease -PVERSION_NAME="$VERSION_NAME" -PVERSION_CODE="$VERSION_CODE"
+          echo "VERSION_NAME_OUT=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "VERSION_CODE_OUT=$VERSION_CODE" >> "$GITHUB_ENV"
+          ./gradlew --no-daemon assembleRelease -PVERSION_NAME="$VERSION_NAME" -PVERSION_CODE="$VERSION_CODE"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/Sangamitra-$VERSION_NAME.apk"
 
-      # Prove the bundle before anyone uploads it: right key, version,
-      # billing permission and config compiled in. Prints prefixes only.
-      - name: Verify the release bundle
+      # Prove the APK before anyone installs it: right key, API URL compiled in,
+      # no billing permission. Prints fingerprints only.
+      - name: Verify the release APK
         env:
           UPLOAD_KEY_SHA1: ${{ vars.UPLOAD_KEY_SHA1 }}
         run: |
           set -euo pipefail
-          AAB=$(ls app/build/outputs/bundle/release/*.aab | head -1)
-          echo "Bundle: $AAB"
-          SHA1=$(keytool -printcert -jarfile "$AAB" | grep -m1 'SHA1:' | awk '{print $2}')
-          echo "Signed with SHA-1: $SHA1"
-          if [ -n "${UPLOAD_KEY_SHA1:-}" ] && [ "${UPLOAD_KEY_SHA1^^}" != "${SHA1^^}" ]; then
-            echo "::error::Bundle is signed with $SHA1, expected the upload key $UPLOAD_KEY_SHA1"
+          APK=$(ls dist/*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK" | tee certs.txt
+          SHA1=$(grep -m1 'SHA-1 digest' certs.txt | awk '{print $NF}' | sed 's/../&:/g; s/:$//' | tr a-f A-F)
+          SHA256=$(grep -m1 'SHA-256 digest' certs.txt | awk '{print $NF}' | sed 's/../&:/g; s/:$//' | tr a-f A-F)
+          if [ -n "${UPLOAD_KEY_SHA1:-}" ] && [ "${UPLOAD_KEY_SHA1^^}" != "$SHA1" ]; then
+            echo "::error::APK is signed with $SHA1, expected $UPLOAD_KEY_SHA1"
             exit 1
           fi
-          # Bundle manifests are protobuf (UTF-8 strings); dex strings are UTF-8.
-          MANIFEST=$(unzip -p "$AAB" base/manifest/AndroidManifest.xml | strings -a)
-          DEX=$(unzip -p "$AAB" 'base/dex/*.dex' | strings)
-          grep -q 'com.android.vending.BILLING' <<< "$MANIFEST" \
-            || { echo "::error::BILLING permission missing from the manifest"; exit 1; }
-          grep -q 'goog_' <<< "$DEX" \
-            || { echo "::error::RevenueCat key is not compiled into the app"; exit 1; }
-          echo "RevenueCat key prefix found: $(grep -o -m1 'goog_....' <<< "$DEX")..."
-          grep -qF "$API_BASE_URL" <<< "$DEX" \
+          MANIFEST=$("$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK")
+          if grep -q 'com.android.vending.BILLING' <<< "$MANIFEST"; then
+            echo "::error::The BILLING permission is back in the manifest"; exit 1
+          fi
+          grep -q 'com.mldynamic.sangamitra' <<< "$("$BT/aapt2" dump packagename "$APK")" \
+            || { echo "::error::Wrong package name"; exit 1; }
+          unzip -p "$APK" 'classes*.dex' | strings | grep -qF "$API_BASE_URL" \
             || { echo "::error::API_BASE_URL is not compiled into the app"; exit 1; }
+          sha256sum "$APK" | tee "$APK.sha256"
           {
-            echo "### Release bundle verified"
-            echo "- Version: $VERSION_NAME_OUT"
-            echo "- Upload key SHA-1: \`$SHA1\`"
-            echo "- Billing permission: present"
-            echo "- RevenueCat key: present"
+            echo "### Release APK verified"
+            echo "- Version: $VERSION_NAME_OUT ($VERSION_CODE_OUT)"
+            echo "- Package: com.mldynamic.sangamitra"
+            echo "- Signing SHA-1: \`$SHA1\`"
+            echo "- Signing SHA-256: \`$SHA256\`"
+            echo "- Backend: $API_BASE_URL"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove signing key from the runner
@@ -182,35 +177,9 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: app-release-aab
+          name: sangamitra-release-apk
           path: |
-            android/app/build/outputs/bundle/release/*.aab
+            android/dist/*.apk
+            android/dist/*.sha256
             android/app/build/outputs/mapping/release/mapping.txt
-          retention-days: 30
-
-      - name: Check for Play upload credentials
-        id: play
-        env:
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          EVENT: ${{ github.event_name }}
-          INPUT_TRACK: ${{ github.event.inputs.play_track }}
-        run: |
-          # A manual run uses the track as typed, so an empty track builds only.
-          # A tag push uploads to internal.
-          if [ "$EVENT" = "workflow_dispatch" ]; then TRACK="$INPUT_TRACK"; else TRACK="internal"; fi
-          if [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ] && [ -n "$TRACK" ]; then
-            echo "upload=true" >> "$GITHUB_OUTPUT"
-            echo "track=$TRACK" >> "$GITHUB_OUTPUT"
-          fi
-
-      # Uploads as a draft so a person still presses "Send for review" in Play Console.
-      - name: Upload to Google Play
-        if: steps.play.outputs.upload == 'true'
-        uses: r0adkll/upload-google-play@v1.1.3
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: com.mldynamic.sangamitra
-          releaseFiles: android/app/build/outputs/bundle/release/*.aab
-          mappingFile: android/app/build/outputs/mapping/release/mapping.txt
-          track: ${{ steps.play.outputs.track }}
-          status: draft
+          retention-days: 90

@@ -80,22 +80,6 @@ class TenantWalletModel(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, onupdate=utcnow_naive, nullable=False)
 
 
-class WalletOrderModel(Base):
-    """A server-priced Razorpay order. Payment verification trusts THIS row, never client-sent amounts."""
-    __tablename__ = "wallet_orders"
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    razorpay_order_id: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
-    tenant_id: Mapped[str] = mapped_column(String(100), index=True, nullable=False)
-    actor_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True, nullable=False)
-    purpose: Mapped[str] = mapped_column(String(48), nullable=False)  # "PLAN:<plan_id>" | "TOPUP"
-    base_paise: Mapped[int] = mapped_column(Integer, nullable=False)
-    total_paise: Mapped[int] = mapped_column(Integer, nullable=False)
-    status: Mapped[str] = mapped_column(String(16), nullable=False, default="CREATED")  # CREATED | PAID
-    razorpay_payment_id: Mapped[Optional[str]] = mapped_column(String(64), unique=True, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, nullable=False)
-
-
 class WalletLedgerEntryModel(Base):
     __tablename__ = "wallet_ledger_entries"
 

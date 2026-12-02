@@ -1,57 +1,88 @@
-# Backend on Cloud Run + Neon
+# Backend on Cloud Run + Cloud SQL (Mumbai)
 
-Runs the FastAPI backend in `backend/` on Google Cloud Run (Mumbai, `asia-south1`) with a free Neon Postgres. Redis is not needed (rate limits stay in-process); Temporal, RabbitMQ, MinIO and Qdrant are not touched at startup.
+Runs the FastAPI backend in `backend/` on Google Cloud Run with a Cloud SQL Postgres 17, both in Mumbai (`asia-south1`), in project `vidyuthlabs-514315`. Application data, database backups and the secrets the script creates stay in India. Firebase Authentication (project `sangamitra-ai`) is a global Google service and stays as it is. Redis is not needed (rate limits stay in-process); Temporal, RabbitMQ, MinIO and Qdrant are not touched at startup.
 
-## Before you run the script (two browser steps)
+There is no billing in the app any more (no Play Billing, RevenueCat or Razorpay). Calling is gated by agent bindings, which only an admin creates.
 
-1. **Billing** is already linked to `vidyuthlabs-514315`, the hosting project (the Firebase project `sangamitra-ai` stays as it is: it holds sign-in, and the backend only uses its id to verify tokens). Run `gcloud auth list` first and make sure the active account is the one that owns `vidyuthlabs-514315`.
-   The script keeps one instance warm (`-MinInstances 1`) so the first caller after a quiet spell does not wait for a cold start; that instance is billed while idle. Pass `-MinInstances 0` to stay inside the free tier on low traffic.
-2. **Create a Neon project.** `neon init --org-id <org> --region-id aws-ap-southeast-1 --project-name sangam --no-config` (Singapore is nearest to Mumbai) writes `DATABASE_URL_UNPOOLED` to the git-ignored `.env.local`, and the script offers to use it. Otherwise open the project at https://console.neon.tech, go to **Connect**, turn **Connection pooling off**, copy the string, and paste it into the script's hidden prompt, never into chat or a file.
+## Before you run it
 
-## Run it
+- Run `gcloud auth list` and make sure the active account owns `vidyuthlabs-514315`. Billing is already linked.
+- Install PowerShell 7 (`pwsh`) and the GitHub CLI (`gh`), signed in.
+- Cost: the default Cloud SQL machine (`db-custom-1-3840`: 1 vCPU, 3.75 GB, 10 GB SSD, backups) is roughly Rs 5,000 to 5,500 a month in Mumbai (list price, before any discounts). One warm Cloud Run instance (`-MinInstances 1`) adds about Rs 1,000 to 1,500. `-HighAvailability` doubles the database cost.
 
-From the repo root, in your own terminal (PowerShell 7):
+## Moving from Neon (Singapore) to Cloud SQL (Mumbai): once
+
+From the repo root, in PowerShell 7:
+
+```powershell
+git pull
+# 1. Create the Cloud SQL instance, database and user (5 to 10 minutes). Deploys nothing.
+pwsh -File .\deploy\cloudrun\deploy.ps1 -ProvisionDatabaseOnly
+
+# 2. Copy the data. Needs PostgreSQL 17 client tools and cloud-sql-proxy (see below).
+pwsh -File .\deploy\cloudrun\migrate-neon-to-cloudsql.ps1
+
+# 3. Straight after: switch the app to Cloud SQL and deploy.
+pwsh -File .\deploy\cloudrun\deploy.ps1 -SamvaadOrgId <org> -SamvaadWorkspaceId <workspace>
+```
+
+Tools for step 2, once:
+
+```powershell
+winget install PostgreSQL.PostgreSQL.17     # then add C:\Program Files\PostgreSQL\17\bin to PATH
+Invoke-WebRequest https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v2.14.1/cloud-sql-proxy.x64.exe -OutFile $env:USERPROFILE\cloud-sql-proxy.exe
+# pass -ProxyPath $env:USERPROFILE\cloud-sql-proxy.exe if it is not on PATH
+```
+
+The migration script reads the direct Neon string from `.env.local` or a hidden prompt, starts `cloud-sql-proxy` with your gcloud sign-in, refuses to write into a non-empty database (pass `-Force` to redo it), copies with `pg_dump`/`pg_restore` in one transaction, compares every table's row count, and wipes the dump file. The app stays on Neon until step 3, so do step 3 right after step 2. Anything written to Neon in between is not copied.
+
+Step 3 notices that `DATABASE_URL` still points at Neon and asks whether the migration finished before it switches. Keep the Neon project for a week as a fallback. To go back, store the old Neon URL in the `sangam-database-url` secret and redeploy.
+
+If there is nothing in Neon worth keeping, skip step 2 and pass `-FreshDatabase` in step 3.
+
+## Later deploys
 
 ```powershell
 pwsh -File .\deploy\cloudrun\deploy.ps1 -DryRun   # lists every step, creates nothing
 pwsh -File .\deploy\cloudrun\deploy.ps1
-pwsh -File .\deploy\cloudrun\deploy.ps1 -Launch   # at the public launch: sandbox purchases stop crediting
-pwsh -File .\deploy\cloudrun\deploy.ps1 -SamvaadOrgId <org> -SamvaadWorkspaceId <workspace>   # once, for Voice Agents
 ```
 
-The script enables the APIs, stores three secrets in Secret Manager (`sangam-database-url`, `sangam-jwt-secret`, `sangam-revenuecat-webhook-auth`), asks for `SARVAM_API_KEY` and `SARVAM_SAMVAAD_API_KEY` (the separate Voice Agents key) if they are not stored yet (Razorpay is not used; the app sells through Google Play Billing), builds `backend/Dockerfile` with Cloud Build, deploys `sangam-backend`, checks `/health`, and sets the GitHub variable `API_BASE_URL`.
+Each run is idempotent: the instance, database, user, secrets and scheduler job are created once and kept.
 
-The Neon string is rewritten for the app: `postgresql+asyncpg://` scheme, `sslmode` and `channel_binding` removed, `ssl=require` added. The pooled host (`-pooler`) is refused because asyncpg prepared statements break behind PgBouncer.
+## What the script sets up
+
+- **Cloud SQL** `sangam-pg`: Postgres 17, Enterprise edition, zonal, 10 GB SSD that grows by itself, daily backups at 02:30 IST, 7 days of point-in-time recovery, deletion protection, TLS required, `max_connections=100`. It has a public IP with no authorized networks, so only the Cloud SQL connector (Cloud Run, `cloud-sql-proxy`) can reach it, after an IAM check.
+- **Secrets** (Secret Manager, stored in `asia-south1`): `sangam-database-url`, `sangam-cloudsql-password`, `sangam-jwt-secret`, `sangam-campaign-tick-secret`, and the Sarvam keys `sangam-sarvam-api-key` and `sangam-sarvam-samvaad-api-key`, which it asks for while they are missing.
+- **Runtime account** `sangam-backend-run`: reads those secrets and has `roles/cloudsql.client`, nothing else.
+- **Cloud Run** `sangam-backend`, with the Cloud SQL socket mounted at `/cloudsql/vidyuthlabs-514315:asia-south1:sangam-pg`. `DATABASE_URL` is `postgresql+asyncpg://sangam:<password>@/sangam?host=/cloudsql/<connection>`.
+- **Cloud Scheduler** job `sangam-campaign-tick`: `POST <backend>/campaigns/tick` every minute with the `X-Scheduler-Secret` header. Running calling campaigns keep dialling with the app closed, and pick up again when calling hours open at 09:00 IST.
+- **GitHub variable** `API_BASE_URL`, used by the release APK build.
+- Settings from the old RevenueCat setup (`REVENUECAT_WEBHOOK_AUTH`, `REVENUECAT_ACCEPT_SANDBOX`) are removed from the service. The old secret `sangam-revenuecat-webhook-auth` can be deleted in the console.
 
 ## Capacity
 
 Measured with `backend/scripts/load_test.py` on one instance (1 vCPU, local Postgres, fixture AI replies), 2026-11-14:
 
-- Signed-in API traffic (the app's own mix): about 200 requests/s per instance before latency climbs; p50 90 to 180 ms at 80 concurrent users.
-- Live voice calls: 300 open calls on one instance, streaming audio both ways, with API traffic still served. Each call takes one of the instance's 80 concurrency slots, so in practice an instance holds about 60 calls plus app traffic, and Cloud Run adds instances.
-- The real limit is the database. Each instance opens up to `(NeonMaxConnections - 10) / MaxInstances` connections, so `-MaxInstances` and `-NeonMaxConnections` move together. The defaults (6 instances, Neon 0.25 CU with 104 connections) give 15 connections per instance and roughly 1,200 requests/s or 360 simultaneous calls in total. To go further, raise the Neon compute size first, then `-MaxInstances`:
+- Signed-in API traffic: about 200 requests/s per instance before latency climbs.
+- Live voice calls: 300 open calls on one instance. Each call takes one of the instance's 80 concurrency slots, so in practice an instance holds about 60 calls plus app traffic, and Cloud Run adds instances.
+- The limit is database connections. Each instance opens up to `(DbMaxConnections - 10) / MaxInstances`; the defaults (100 and 6) give 15 per instance. To grow, move to a bigger machine and raise both:
 
 ```powershell
-pwsh -File .\deploy\cloudrun\deploy.ps1 -NeonMaxConnections 450 -MaxInstances 20   # Neon 1 CU
+pwsh -File .\deploy\cloudrun\deploy.ps1 -DbMaxConnections 400 -MaxInstances 20
 ```
 
-Rate limits are per account (60 requests/min per path, 10/min on AI routes), with 6,000/min per IP so phones behind one carrier-NAT address are not throttled together. They are counted per instance; set `REDIS_URL` to share them.
+`-DbMaxConnections` is applied only when the instance is created. On an existing instance, change the machine and the flag first: `gcloud sql instances patch sangam-pg --tier db-custom-2-7680 --database-flags max_connections=400 --project vidyuthlabs-514315` (this restarts the database for a minute).
 
 ## After the first deploy
 
-- **RevenueCat webhook:** URL `<API_BASE_URL>/billing/revenuecat/webhook`, Authorization header value is the secret the script put on your clipboard (new secrets only). Clear the clipboard afterwards. To read it again later, use the Secret Manager page in the Cloud console.
-- **Provider keys:** without `SARVAM_API_KEY` voice agents answer with canned fixture replies, and the startup log says so. Skipped it? Run the script again; it asks only while the key is missing. Re-running uses `--update-env-vars` and `--update-secrets`, which change only the variables the script names. The service account `sangam-backend-run` can read only the secrets the script stores.
-- **Voice Agents (Samvaad):** the GitHub secret `SARVAM_SAMVAAD_API_KEY` does not reach Cloud Run by itself (this script runs on your machine, not in Actions). Paste the same key at the script's prompt; it goes to Secret Manager as `sangam-sarvam-samvaad-api-key`. Pass `-SamvaadOrgId` and `-SamvaadWorkspaceId` once (from the Samvaad dashboard URL or Settings); they stay on the service. Then give a business an agent with `PUT /voice-agents/bindings` as an admin. Outbound-call results come back to `<API_BASE_URL>/voice-agents/webhooks/outbound/<per-call secret>`, built automatically from the request URL, so nothing needs configuring in Samvaad. The `Samvaad key check` workflow (Actions tab) confirms the GitHub copy of the key works.
-- **Legal postal address:** set `LEGAL_POSTAL_ADDRESS` once you have it (it is also baked into `site/`, see `docs/PLAY_CONSOLE.md`).
+- **Voice Agents (Samvaad):** pass `-SamvaadOrgId` and `-SamvaadWorkspaceId` once; they stay on the service. Give a business an agent with `PUT /voice-agents/bindings` as an admin. Outbound-call results come back to `<API_BASE_URL>/voice-agents/webhooks/outbound/<per-call secret>` automatically.
 - **Logs:** `gcloud run services logs read sangam-backend --region asia-south1 --project vidyuthlabs-514315`.
+- **Database console:** Cloud SQL Studio in the Cloud console, or `cloud-sql-proxy vidyuthlabs-514315:asia-south1:sangam-pg` and `psql "host=127.0.0.1 dbname=sangam user=sangam"` with the password from `gcloud secrets versions access latest --secret sangam-cloudsql-password`.
 
 ## Notes
 
-- The org policy `iam.disableServiceAccountKeyCreation` is enforced on `vidyuthlabs-514315`, so no service-account keys can be made there. The deploy does not need any.
-- `--allow-unauthenticated` is intentional: the API verifies Firebase ID tokens itself, and the webhook checks its own Authorization secret.
+- `--allow-unauthenticated` is intentional: the API verifies Firebase ID tokens itself, and webhooks check their own secrets.
 - `backend/.dockerignore` and `backend/.gcloudignore` keep `.env`, local databases and keys out of the upload.
-- IAM: `sangam-backend-run` gets `secretAccessor` on the three secrets plus the provider keys it stored, nothing else. The default compute account gets `roles/run.builder` so Cloud Build can build from source. If the build fails on a permission error, the error names the missing role (not verified until the first real run).
-- Sandbox purchases: without `-Launch`, `REVENUECAT_ACCEPT_SANDBOX=true` credits license-tester purchases (right for closed testing). Run with `-Launch` for the public release.
-- Email accounts must verify their address (`FIREBASE_REQUIRE_VERIFIED_EMAIL=true`); the app sends the link and asks the user to sign in after opening it.
-- Client IP: `CLIENT_IP_FORWARDED_HOP=1` makes rate limits use the address Cloud Run appends to `X-Forwarded-For`, so a forged header cannot dodge them. Limits are still per instance (up to 3), so the effective ceiling is up to 3x the configured rate; set `REDIS_URL` to share one counter.
-- A new secret version becomes `:latest` before the deploy finishes, so a failed deploy leaves the old revision reading the new database URL on its next cold start. Re-run the script after fixing the failure.
+- Email accounts must verify their address (`FIREBASE_REQUIRE_VERIFIED_EMAIL=true`).
+- `CLIENT_IP_FORWARDED_HOP=1` makes rate limits use the address Cloud Run appends to `X-Forwarded-For`, so a forged header cannot dodge them.
+- A new secret version becomes `:latest` before the deploy finishes, so a failed deploy leaves the old revision reading the new value on its next cold start. Re-run the script after fixing the failure.

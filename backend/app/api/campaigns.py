@@ -9,19 +9,22 @@ Flow:
   GET  /campaigns/{id}/contacts/{cid}  one call, with transcript
   POST /campaigns/{id}/pause | resume | cancel
   POST /campaigns/demo                 a ready-made simulation with sample contacts
+  POST /campaigns/tick                 scheduler only: advance every running campaign
 
-Live campaigns dial through the business's bound Samvaad agent and spend call
-credit; simulations dial nobody and cost nothing. See app/core/campaign_engine.py
+Live campaigns dial through the business's bound Samvaad agent; simulations
+dial nobody. There is no billing. See app/core/campaign_engine.py
 for the dialling loop and the Indian calling rules it enforces.
 """
 from __future__ import annotations
 
+import hmac
+import logging
 import random
 from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,13 +33,13 @@ from app.api.dependencies import get_current_actor
 from app.api.onboarding import resolve_tenant
 from app.api.voice_agents import (
     _binding_for,
-    _require_balance,
     _validate_id,
     _webhook_url,
 )
 from app.core import campaign_engine as engine
-from app.core.billing_service import BillingService
+from app.core.tenants import TenantService
 from app.core.samvaad import LANGUAGE_NAMES
+from app.config import settings
 from app.db.session import get_session
 from app.models.actor import Actor
 from app.models.campaign import (
@@ -47,6 +50,7 @@ from app.models.campaign import (
 )
 
 router = APIRouter(prefix="/campaigns", tags=["campaigns"])
+logger = logging.getLogger("sangam.campaigns")
 
 
 def _webhook_url_for(request: Request):
@@ -214,8 +218,8 @@ async def _out(session: AsyncSession, campaign: CallCampaign) -> CampaignOut:
 # ---------------------------------------------------------------------------
 
 async def _default_business_name(session: AsyncSession, tenant_id: str) -> str:
-    wallet = await BillingService(session).get_wallet(tenant_id)
-    return (getattr(wallet, "business_name", None) or "").strip()
+    tenant = await TenantService(session).get(tenant_id)
+    return (getattr(tenant, "business_name", None) or "").strip()
 
 
 @router.post("", response_model=CampaignOut, status_code=201)
@@ -344,7 +348,6 @@ async def start_campaign(
                 detail="Confirm the list is scrubbed against DND (NCPR) or has opted in before calling",
             )
         await _binding_for(session, campaign.tenant_id, campaign.app_id or "")
-        await _require_balance(session, campaign.tenant_id)
     campaign.status = CampaignStatus.RUNNING
     campaign.started_at = campaign.started_at or engine.now()
     await session.commit()
@@ -579,3 +582,56 @@ async def create_demo(
         await session.commit()
         campaign = await _advance(session, campaign.id, _webhook_url_for(request))
     return await _out(session, campaign)
+
+
+# ---------------------------------------------------------------------------
+# Background advancement
+# ---------------------------------------------------------------------------
+
+# Campaigns advanced per tick. One advance places at most LIVE_DIALS_PER_TICK
+# calls, so a tick stays well inside Cloud Scheduler's request deadline.
+MAX_CAMPAIGNS_PER_TICK = 200
+
+
+@router.post("/tick", include_in_schema=False)
+async def tick_running_campaigns(
+    request: Request,
+    x_scheduler_secret: str | None = Header(default=None),
+    session: AsyncSession = Depends(get_session),
+):
+    """Advance every running campaign. Called by Cloud Scheduler once a minute.
+
+    Without this, a live campaign moved only when a call finished or someone
+    watched it, so it stalled overnight (outside calling hours nothing
+    finishes) and when the app was closed. Each advance() locks its campaign
+    row, so a tick racing a webhook or a poll never dials a contact twice.
+
+    Authenticated by CAMPAIGN_TICK_SECRET in the X-Scheduler-Secret header.
+    Unset secret means the route does not exist.
+    """
+    expected = (settings.campaign_tick_secret or "").strip()
+    if not expected:
+        raise HTTPException(status_code=404, detail="Not Found")
+    if not x_scheduler_secret or not hmac.compare_digest(x_scheduler_secret.encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="Invalid scheduler secret")
+
+    rows = await session.execute(
+        select(CallCampaign.id)
+        .where(CallCampaign.status == CampaignStatus.RUNNING)
+        .order_by(CallCampaign.started_at)
+        .limit(MAX_CAMPAIGNS_PER_TICK)
+    )
+    ids = list(rows.scalars().all())
+
+    advanced = failed = 0
+    webhook_url_for = _webhook_url_for(request)
+    for campaign_id in ids:
+        # advance() commits per campaign, so a failure in one rolls back only its own work.
+        try:
+            await engine.advance(session, campaign_id, webhook_url_for)
+            advanced += 1
+        except Exception:
+            await session.rollback()
+            failed += 1
+            logger.exception("Campaign tick failed for %s", campaign_id)
+    return {"running": len(ids), "advanced": advanced, "failed": failed}

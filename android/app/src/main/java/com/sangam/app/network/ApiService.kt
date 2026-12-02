@@ -363,7 +363,7 @@ interface SangamAiApi {
     suspend fun listVoices(): VoicesResponse
 }
 
-// ---- Sangamitra Mass-Launch Onboarding & Billing DTOs -----------------
+// ---- Sangamitra onboarding DTOs ----------------------------------------
 
 data class UrlIngestRequestDto(
     val url: String,
@@ -376,19 +376,6 @@ data class VoiceNarrationRequestDto(
     val transcript: String,
     val language_code: String = "kn-IN",
     val mascot_id: String = "v1",
-)
-
-data class StarterPackActivateRequestDto(
-    val user_id: String,
-    val amount_inr: Double = 499.0,
-    val upi_txn_id: String? = null,
-    val deployment_id: String? = null,
-)
-
-data class WalletTopupRequestDto(
-    val user_id: String,
-    val amount_inr: Double,
-    val upi_txn_id: String? = null,
 )
 
 data class ComposioConnectRequestDto(
@@ -409,31 +396,9 @@ data class AiReportRequestDto(
     val transcript_snippet: String? = null,
 )
 
-data class PlanDto(
-    val plan_id: String,
-    val name: String,
-    val audience: String,
-    val validity_days: Int,
-    val one_time: Boolean = false,
-    val price_inr: Double,
-    val gst_inr: Double,
-    val total_payable_inr: Double,
-    val included_minutes: Int,
-    val wallet_credit_inr: Double,
-    val overage_rate_per_min_inr: Double = 7.50,
-)
-
-data class PlansResponseDto(
-    val gst_pct: Int = 18,
-    val plans: List<PlanDto> = emptyList(),
-)
-
 interface SangamOnboardingApi {
     @GET("/onboarding/categories")
     suspend fun getCategories(): Map<String, Any>
-
-    @GET("/onboarding/plans")
-    suspend fun getPlans(): PlansResponseDto
 
     @GET("/onboarding/vertical-packs")
     suspend fun getVerticalPacks(): Map<String, Any>
@@ -450,23 +415,9 @@ interface SangamOnboardingApi {
     @POST("/onboarding/sim-forwarding-codes")
     suspend fun getSimForwardingCodes(@Body request: SimForwardingRequestDto): Map<String, Any>
 
-    @GET("/onboarding/wallet/me")
-    suspend fun getMyWallet(): Map<String, Any>
-
-    @GET("/onboarding/wallet/{userId}")
-    suspend fun getWallet(@Path("userId") userId: String): Map<String, Any>
-
-    @POST("/onboarding/wallet/activate-starter-499")
-    suspend fun activateStarter499(@Body request: StarterPackActivateRequestDto): Map<String, Any>
-
-    @POST("/onboarding/wallet/topup")
-    suspend fun topupWallet(@Body request: WalletTopupRequestDto): Map<String, Any>
-
-    @POST("/onboarding/wallet/referral")
-    suspend fun claimReferralBonus(@Body request: Map<String, String>): Map<String, Any>
-
-    @GET("/onboarding/gst-invoice/{tenantId}")
-    suspend fun getGstInvoice(@Path("tenantId") tenantId: String): Map<String, Any>
+    /** The caller's business profile (name, number, language). No money fields. */
+    @GET("/onboarding/business/me")
+    suspend fun getMyBusiness(): Map<String, Any>
 
     @GET("/onboarding/viral-kit/{tenantId}")
     suspend fun getViralKit(@Path("tenantId") tenantId: String): Map<String, Any>

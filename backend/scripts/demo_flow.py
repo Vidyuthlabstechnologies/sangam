@@ -167,40 +167,11 @@ async def main(base_url: str) -> int:
                 print(f"        spoken   : {approval_phrase}")
                 print(f"        heard    : {got}")
 
-        # 7 - Razorpay UPI escrow
-        payment_id = None
-        if workflow_id:
-            resp = await timed(
-                "8. Initiate UPI advance (Razorpay)",
-                c.post("/payments/initiate", json={
-                    "workflow_id": workflow_id,
-                    "amount": 250000.0,
-                    "method": "upi_intent",
-                    "description": "Advance against PO-4471",
-                }, headers=headers),
-                lambda r: r.json()["razorpay_order_id"],
-            )
-            payment_id = resp.json()["payment_id"] if resp else None
-
-        escrow_id = None
-        if workflow_id and payment_id:
-            resp = await timed(
-                "9. Hold advance in escrow",
-                c.post("/payments/escrow", json={
-                    "workflow_id": workflow_id,
-                    "payment_id": payment_id,
-                    "amount": 250000.0,
-                    "release_condition": "delivery_verified",
-                }, headers=headers),
-                lambda r: f"{r.json()['status']} INR {r.json()['amount']:,.0f}",
-            )
-            escrow_id = resp.json()["id"] if resp else None
-
         # 9 - Sarvam TTS confirmation
         resp = await timed(
             "10. Spoken settlement confirmation (TTS)",
             c.post("/ai/text-to-speech", json={
-                "text": "विक्रेता योग्यता स्वीकृत। अग्रिम राशि एस्क्रो में सुरक्षित है।",
+                "text": "विक्रेता योग्यता स्वीकृत।",
                 "target_language_code": "hi-IN",
                 "speaker": "anushka",
             }, headers=headers),

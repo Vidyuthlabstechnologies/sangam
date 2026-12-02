@@ -13,7 +13,6 @@ from app.api.approvals import router as approvals_router
 from app.api.coordination import router as coordination_router
 from app.api.sarvam_ai import router as sarvam_router
 from app.api.capabilities import router as capabilities_router
-from app.api.payments import router as payments_router
 from app.api.templates import router as templates_router
 from app.api.mcp import router as mcp_router
 from app.api.auth import router as auth_router
@@ -27,7 +26,6 @@ from app.api.voice import router as voice_router
 from app.api.agent_callbacks import router as agent_callbacks_router
 from app.api.agent_callbacks import webhook_router as agent_webhook_router
 from app.api.onboarding import router as onboarding_router
-from app.api.revenuecat import router as revenuecat_router
 from app.api.legal import router as legal_router
 from app.api.voice_agents import router as voice_agents_router
 from app.api.voice_agents import webhook_router as voice_agents_webhook_router
@@ -45,7 +43,7 @@ from app.core.middleware import (
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     validate_production_settings(settings)
-    await _ensure_billing_tables_and_seed()
+    await _ensure_tables_and_seed()
     yield
 
 
@@ -89,11 +87,11 @@ async def _ensure_added_columns() -> None:
         logging.getLogger("sangam.startup").exception("Column backfill skipped")
 
 
-async def _ensure_billing_tables_and_seed() -> None:
-    """Create wallet/ledger tables if missing and seed the two pilot tenants. Never blocks startup."""
+async def _ensure_tables_and_seed() -> None:
+    """Create missing tables and, outside production, seed the two pilot businesses. Never blocks startup."""
     import logging
 
-    from app.core.billing_service import seed_live_tenants
+    from app.core.tenants import seed_demo_tenants
     from app.db.base import Base
     from app.db.session import async_session_factory, engine
     from app.models import sangamitra_release  # noqa: F401  (registers the tables)
@@ -104,13 +102,13 @@ async def _ensure_billing_tables_and_seed() -> None:
         async with async_session_factory() as session:
             if settings.environment.strip().lower() == "production":
                 logging.getLogger("sangam.startup").info(
-                    "Skipping pilot wallet seed in production"
+                    "Skipping pilot tenant seed in production"
                 )
             else:
-                await seed_live_tenants(session)
+                await seed_demo_tenants(session)
         await _ensure_added_columns()
     except Exception:
-        logging.getLogger("sangam.startup").exception("Billing table setup/seed skipped")
+        logging.getLogger("sangam.startup").exception("Table setup/seed skipped")
 
 
 app = FastAPI(
@@ -180,7 +178,6 @@ app.include_router(approvals_router)
 app.include_router(coordination_router)
 app.include_router(sarvam_router)
 app.include_router(capabilities_router)
-app.include_router(payments_router)
 app.include_router(templates_router)
 app.include_router(mcp_router)
 app.include_router(auth_router)
@@ -194,7 +191,6 @@ app.include_router(voice_router)
 app.include_router(agent_callbacks_router)
 app.include_router(agent_webhook_router)
 app.include_router(onboarding_router)
-app.include_router(revenuecat_router)
 app.include_router(legal_router)
 app.include_router(voice_agents_router)
 app.include_router(voice_agents_webhook_router)

@@ -28,9 +28,9 @@ def _webhook_secret(monkeypatch):
 @pytest_asyncio.fixture(autouse=True)
 async def _bind_callback_to_caller(current_actor, db_session):
     """Callbacks are only listed for a tenant the server can prove."""
-    from app.core.billing_service import BillingService
+    from app.core.tenants import TenantService
 
-    wallet = await BillingService(db_session).get_or_create_wallet(
+    wallet = await TenantService(db_session).get_or_create(
         str(current_actor.id), owner_actor_id=current_actor.id, business_name=current_actor.name
     )
     await db_session.commit()
@@ -216,10 +216,10 @@ async def test_list_is_newest_first_and_can_filter_by_status(client, auth_header
 async def test_a_non_owner_cannot_read_or_update_another_tenants_callback(client, auth_headers, db_session):
     # The autouse fixture binds callbacks to the caller's own tenant, so prove
     # this one against a separate tenant the caller does not own.
-    from app.core.billing_service import BillingService
+    from app.core.tenants import TenantService
 
     other_tenant = str(uuid.uuid4())
-    other = await BillingService(db_session).get_or_create_wallet(other_tenant, business_name="Other business")
+    other = await TenantService(db_session).get_or_create(other_tenant, business_name="Other business")
     await db_session.commit()
     await db_session.refresh(other)
     created = (
