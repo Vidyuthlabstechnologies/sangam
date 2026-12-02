@@ -7,7 +7,6 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.media.MediaPlayer
 import android.net.Uri
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -57,7 +56,6 @@ import com.sangam.app.network.*
 import com.sangam.app.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.sangam.app.billing.Billing
 
 data class MascotOption(
     val id: String,
@@ -220,35 +218,10 @@ fun OnboardingWizardScreen(
     var playingAudioAsset by remember { mutableStateOf<String?>(null) }
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
 
-    var plans by remember {
-        mutableStateOf(
-            listOf(
-                PlanDto("pilot", "7-Day Live Pilot", "Try it on a real number", 7, true, 799.0, 143.82, 942.82, 85, 651.50),
-                PlanDto("personal", "Mitra Personal", "Individuals & Creators", 30, false, 999.0, 179.82, 1178.82, 113, 851.50),
-                PlanDto("vyapar", "Vyapar Starter", "Shops, Clinics & SMBs", 30, false, 2499.0, 449.82, 2948.82, 313, 2351.50),
-                PlanDto("udyog", "Udyog B2B Pro", "Manufacturing & B2B Desks", 30, false, 4999.0, 899.82, 5898.82, 646, 4851.50),
-                PlanDto("enterprise", "Enterprise", "Multi-Branch & High Volume", 30, false, 11999.0, 2159.82, 14158.82, 1579, 11851.50),
-            )
-        )
-    }
-    var selectedPlanId by remember { mutableStateOf("vyapar") }
-    var walletBalanceInr by remember { mutableStateOf(0.0) }
-    var isStarterActive by remember { mutableStateOf(false) }
-    var referralCode by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         try {
-            val response = ApiClient.onboardingApi.getPlans()
-            if (response.plans.isNotEmpty()) {
-                plans = response.plans
-            }
-        } catch (_: Exception) { }
-
-        try {
-            val w = ApiClient.onboardingApi.getMyWallet()
-            (w["call_balance_inr"] as? Number)?.toDouble()?.let { walletBalanceInr = it }
-            isStarterActive = (w["deployment_status"] as? String) == "ACTIVE"
-            (w["referral_code"] as? String)?.takeIf { it.isNotBlank() }?.let { referralCode = it }
+            val w = ApiClient.onboardingApi.getMyBusiness()
             (w["assigned_did"] as? String)?.takeIf { it.isNotBlank() }?.let { deployedPhone = it }
             (w["business_name"] as? String)?.takeIf { it.isNotBlank() }?.let { deployedBusiness = it }
             (w["primary_language"] as? String)?.takeIf { it.isNotBlank() }?.let { defaultLanguage = it }
@@ -266,47 +239,6 @@ fun OnboardingWizardScreen(
 
     DisposableEffect(Unit) {
         onDispose { mediaPlayer?.release() }
-    }
-
-    /**
-     * Google Play purchase through RevenueCat. The backend credits the wallet
-     * when RevenueCat's webhook confirms the payment, so poll briefly for it.
-     */
-    fun buyOnPlay(productId: String) {
-        val activity = context as? ComponentActivity
-        if (activity == null || !Billing.isEnabled) {
-            statusBanner = "Purchases are not available in this version of the app. Update it from Google Play."
-            return
-        }
-        scope.launch {
-            val before = walletBalanceInr
-            try {
-                Billing.purchase(activity, productId)
-            } catch (e: Billing.BillingFailure) {
-                statusBanner = e.message ?: "The purchase did not complete."
-                return@launch
-            } catch (_: Exception) {
-                statusBanner = "The purchase did not complete. You were not charged."
-                return@launch
-            }
-            statusBanner = "Payment received by Google Play. Activating..."
-            repeat(15) {
-                delay(2_000)
-                try {
-                    val w = ApiClient.onboardingApi.getMyWallet()
-                    val bal = (w["call_balance_inr"] as? Number)?.toDouble()
-                    val active = (w["deployment_status"] as? String) == "ACTIVE"
-                    if (bal != null && bal != before) {
-                        walletBalanceInr = bal
-                        isStarterActive = active
-                        statusBanner = "Done. Your plan is active."
-                        return@launch
-                    }
-                } catch (_: Exception) {
-                }
-            }
-            statusBanner = "Google Play confirmed the payment. Activation can take a minute; reopen this screen to check."
-        }
     }
 
     fun playVoiceSample(assetPath: String, label: String) {
@@ -356,7 +288,7 @@ fun OnboardingWizardScreen(
                 currentPose = "celebration"
                 val biz = res["business_name"]?.toString()?.takeIf { it.isNotBlank() }
                 if (biz != null) deployedBusiness = biz
-                statusBanner = "Your agent for ${biz ?: "your business"} is ready. Pick a plan below to get your number."
+                statusBanner = "Your agent for ${biz ?: "your business"} is ready. We will set up your business number and switch on live calling."
             } catch (e: Exception) {
                 currentPose = "guidance"
                 statusBanner = friendlyError(e, "read that link")
@@ -385,7 +317,7 @@ fun OnboardingWizardScreen(
                     )
                 )
                 currentPose = "celebration"
-                statusBanner = "Your agent is ready. Pick a plan below to get your number."
+                statusBanner = "Your agent is ready. We will set up your business number and switch on live calling."
             } catch (e: Exception) {
                 currentPose = "guidance"
                 statusBanner = friendlyError(e, "build your agent")
@@ -709,113 +641,39 @@ fun OnboardingWizardScreen(
                 }
             }
 
-            // 3. Plan and payment
+            // 3. Going live (no in-app purchases; the team sets up the number)
             item {
-                SetupSection(step = "Step 3", title = "Pick a plan") {
+                SetupSection(step = "Step 3", title = "Go live") {
                     Text(
-                        "Call balance: ₹${"%,.2f".format(walletBalanceInr)}",
-                        style = MaterialTheme.typography.headlineMedium,
-                    )
-                    Text(
-                        if (isStarterActive) "Plan active" else "No active plan",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = SangamZinc,
+                        if (deployedPhone != null) "Your business number is live." else "Get your business number",
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        plans.forEach { plan ->
-                            val isSelected = plan.plan_id == selectedPlanId
-                            OutlinedCard(
-                                modifier = Modifier
-                                    .widthIn(min = 150.dp, max = 180.dp)
-                                    .fillMaxHeight()
-                                    .selectable(
-                                        selected = isSelected,
-                                        role = Role.RadioButton,
-                                        onClick = { selectedPlanId = plan.plan_id },
-                                    ),
-                                colors = CardDefaults.outlinedCardColors(
-                                    containerColor = if (isSelected) SangamAlabaster else SangamPureWhite
-                                ),
-                                border = BorderStroke(
-                                    width = if (isSelected) 2.dp else 1.dp,
-                                    color = if (isSelected) SangamObsidian else SangamBorder
-                                ),
-                            ) {
-                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(plan.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        "₹${"%,d".format(plan.price_inr.toInt())}${if (plan.one_time) " for ${plan.validity_days} days" else " / month"}",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.ExtraBold,
-                                    )
-                                    Text("About ${plan.included_minutes} minutes of calls", style = MaterialTheme.typography.bodySmall, color = SangamZinc)
-                                    Text(plan.audience, style = MaterialTheme.typography.bodySmall, color = SangamZinc)
-                                }
-                            }
-                        }
-                    }
-
-                    val activePlan = plans.firstOrNull { it.plan_id == selectedPlanId } ?: plans.first()
                     Text(
-                        "${activePlan.name}: ₹${"%,.2f".format(activePlan.price_inr)} + 18% GST (₹${"%,.2f".format(activePlan.gst_inr)}) = " +
-                            "₹${"%,.2f".format(activePlan.total_payable_inr)}. Includes a dedicated +91 number and about " +
-                            "${activePlan.included_minutes} minutes. Extra minutes ₹${"%.2f".format(activePlan.overage_rate_per_min_inr)} each.",
+                        "The Sangamitra team assigns your dedicated +91 number and links your agent to it. " +
+                            "Write to us and we will set it up. Nothing is charged in the app.",
                         style = MaterialTheme.typography.bodySmall,
                         color = SangamZinc,
                     )
-
-                    PrimaryButton(
-                        onClick = { buyOnPlay(selectedPlanId) },
-                        enabled = Billing.isEnabled,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                    ) {
-                        Text("Activate ${activePlan.name}", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
                     SecondaryButton(
-                        onClick = { buyOnPlay(Billing.TOPUP_PRODUCT) },
-                        enabled = Billing.isEnabled,
+                        onClick = {
+                            val subject = "Sangamitra: set up my business number"
+                            val body = "Business: ${deployedBusiness ?: ""}\nAccount: ${TokenManager.getActorId() ?: ""}"
+                            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$SUPPORT_EMAIL")).apply {
+                                putExtra(Intent.EXTRA_SUBJECT, subject)
+                                putExtra(Intent.EXTRA_TEXT, body)
+                            }
+                            try {
+                                context.startActivity(intent)
+                            } catch (_: Exception) {
+                                statusBanner = "Write to $SUPPORT_EMAIL to get your number."
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
                     ) {
-                        Text("Add ₹500 call balance")
-                    }
-                    if (Billing.isEnabled) {
-                        Text(
-                            "Paid securely through Google Play. Prices on the Google Play sheet include taxes.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SangamZinc,
-                        )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = {
-                                scope.launch {
-                                    statusBanner = try {
-                                        Billing.restore()
-                                        "Purchases restored. Your plan updates within a minute."
-                                    } catch (e: Exception) {
-                                        e.message ?: "Could not restore purchases."
-                                    }
-                                }
-                            }) { Text("Restore purchases") }
-                            TextButton(onClick = { Billing.openManageSubscriptions(context) }) {
-                                Text("Manage subscription")
-                            }
-                        }
-                    } else {
-                        Text(
-                            "Purchases are not available in this version of the app. Install Sangamitra from Google Play to buy a plan.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SangamZinc,
-                        )
+                        Text("Email us to go live")
                     }
                 }
             }
@@ -842,7 +700,7 @@ fun OnboardingWizardScreen(
                             )
                             Surface(color = SangamPureWhite, shape = RoundedCornerShape(4.dp)) {
                                 Text(
-                                    if (isStarterActive) "LIVE" else "NOT LIVE",
+                                    if (phone != null) "LIVE" else "NOT LIVE",
                                     color = SangamObsidian,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
@@ -859,7 +717,7 @@ fun OnboardingWizardScreen(
                         )
                         Text(
                             if (phone == null) {
-                                "You get a dedicated +91 number when a plan is active."
+                                "Your dedicated +91 number appears here once the team sets it up."
                             } else {
                                 listOfNotNull(
                                     deployedBusiness,
@@ -964,37 +822,6 @@ fun OnboardingWizardScreen(
                 }
             }
 
-            // 6. Referral
-            if (referralCode.isNotBlank()) {
-                item {
-                    SetupSection(step = "Refer and earn", title = "Give ₹100, get ₹100") {
-                        Text(
-                            "Your code: $referralCode",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                        SecondaryButton(
-                            onClick = {
-                                val line = deployedPhone?.let { " (call it on $it)" }.orEmpty()
-                                val shareText = "Namaste! My business now has a 24/7 AI phone agent from Sangamitra$line. " +
-                                    "Set up yours in a minute and get ₹100 free call balance with code $referralCode: " +
-                                    "https://sangamitra.in/r/$referralCode"
-                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, shareText)
-                                }
-                                context.startActivity(Intent.createChooser(sendIntent, "Share your code"))
-                            },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Share code")
-                        }
-                    }
-                }
-            }
-
             // 7. Account and safety (Play policy: report AI output, delete account)
             item {
                 SetupSection(step = "Account", title = "Safety and privacy") {
@@ -1041,3 +868,6 @@ private fun SetupSection(step: String, title: String, content: @Composable Colum
         }
     }
 }
+
+/** Where a business asks to go live. Same mailbox as the legal pages (LEGAL_CONTACT_EMAIL). */
+private const val SUPPORT_EMAIL = "info@mldynamic.com"

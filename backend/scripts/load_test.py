@@ -51,7 +51,7 @@ ISSUER = f"https://securetoken.google.com/{PROJECT_ID}"
 # (weight, name, method, path, body). Weights follow how often the app makes each call.
 MIX: list[tuple[int, str, str, str, dict | None]] = [
     (10, "auth_me", "GET", "/auth/me", None),
-    (8, "wallet_me", "GET", "/onboarding/wallet/me", None),
+    (8, "business_me", "GET", "/onboarding/business/me", None),
     (8, "list_workflows", "GET", "/workflows", None),
     (4, "plans", "GET", "/onboarding/plans", None),
     (4, "categories", "GET", "/onboarding/categories", None),

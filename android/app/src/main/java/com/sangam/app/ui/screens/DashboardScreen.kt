@@ -201,7 +201,7 @@ fun DashboardScreen(
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                "Paste your website, pick a plan and get a number your agent answers. Takes about a minute.",
+                                "Paste your website and get a number your agent answers. Takes about a minute.",
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {

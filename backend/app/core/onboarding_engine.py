@@ -7,7 +7,7 @@ import ipaddress
 import json
 import re
 from dataclasses import dataclass, field, asdict
-from decimal import Decimal, ROUND_HALF_UP
+
 from typing import Any, Dict, List, Optional
 from urllib.parse import urljoin, urlparse
 
@@ -420,41 +420,9 @@ class CompiledVoiceAgentSpec:
     knowledge_base_markdown: str
     composio_tools: List[Dict[str, Any]]
     webhook_tool_schema: Dict[str, Any]
-    billing_plan: Dict[str, Any]
     sarvam_app_config_preview: Dict[str, Any] = field(default_factory=dict)
 
 
-DEFAULT_PLAN_PRICE_INR = Decimal("2499.00")  # Vyapar Starter, ex-GST. See app/core/pricing.py
-
-
-def calculate_60_40_economics(
-    upfront_inr: Decimal = DEFAULT_PLAN_PRICE_INR,
-    raw_sarvam_per_min_inr: Decimal = Decimal("3.00"),
-    did_monthly_cost_inr: Decimal = Decimal("59.00"),
-) -> Dict[str, Any]:
-    """Enforces a strict 60% pure profit commission and 40% Sarvam/Vobiz backend allocation."""
-    platform_profit = (upfront_inr * Decimal("0.60")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    backend_pool = (upfront_inr * Decimal("0.40")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    initial_call_credit_pool = (backend_pool - did_monthly_cost_inr).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-
-    customer_per_min_rate = (raw_sarvam_per_min_inr / Decimal("0.40")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    profit_per_min = (customer_per_min_rate - raw_sarvam_per_min_inr).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    included_starter_minutes = int((initial_call_credit_pool / raw_sarvam_per_min_inr).to_integral_value())
-
-    return {
-        "upfront_pack_inr": float(upfront_inr),
-        "platform_profit_commission_pct": 60.0,
-        "backend_provider_allocation_pct": 40.0,
-        "upfront_platform_profit_inr": float(platform_profit),
-        "upfront_backend_pool_inr": float(backend_pool),
-        "vobiz_did_cost_inr": float(did_monthly_cost_inr),
-        "initial_sarvam_call_budget_inr": float(initial_call_credit_pool),
-        "included_starter_minutes": included_starter_minutes,
-        "raw_sarvam_cost_per_min_inr": float(raw_sarvam_per_min_inr),
-        "customer_charge_per_min_inr": float(customer_per_min_rate),
-        "platform_profit_per_min_inr": float(profit_per_min),
-        "zero_balance_auto_pause": True,
-    }
 
 
 def _strip_tags(raw_html: str) -> str:
@@ -812,7 +780,6 @@ Once collected, invoke the `record_callback` tool immediately so {founder_inline
         knowledge_base_markdown=kb_markdown,
         composio_tools=composio_tools,
         webhook_tool_schema=webhook_schema,
-        billing_plan=calculate_60_40_economics(),
         sarvam_app_config_preview=sarvam_app_config_preview,
     )
 

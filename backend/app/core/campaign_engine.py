@@ -1,11 +1,13 @@
 """Bulk calling campaigns: who to dial next, how many at once, and when to stop.
 
-There is no background worker. Cloud Run may freeze an idle instance, so the
+There is no in-process worker (Cloud Run may freeze an idle instance), so the
 campaign moves forward whenever something touches it:
 
   * starting or resuming it,
   * a call outcome arriving on the Samvaad webhook (a line just came free),
-  * anyone viewing its progress (the app polls the live view every few seconds).
+  * anyone viewing its progress (the app polls the live view every few seconds),
+  * Cloud Scheduler calling POST /campaigns/tick once a minute, so a campaign
+    keeps going with the app closed and resumes when calling hours open.
 
 Each of those runs ``advance()``, which settles finished calls, then tops the
 campaign back up to ``concurrency`` live calls until the goal is met or the
@@ -21,7 +23,7 @@ Indian calling rules this enforces (TRAI TCCCPR 2018):
     list, which every later upload and dial checks.
 
 Simulation mode never dials: each call plays out on the server clock with a
-scripted conversation in the contact's language, and spends nothing.
+scripted conversation in the contact's language.
 """
 from __future__ import annotations
 
@@ -43,7 +45,6 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.core.billing_service import STATUS_PAUSED_ZERO, BillingService
 from app.core.samvaad import SamvaadClient
 from app.models.campaign import (
     CallCampaign,
@@ -599,9 +600,6 @@ async def _hold(campaign: CallCampaign, session: AsyncSession, now: datetime) ->
         start = max(campaign.window_start_hour, LEGAL_START_HOUR)
         end = min(campaign.window_end_hour, LEGAL_END_HOUR)
         return f"Waiting for calling hours ({start}:00 to {end}:00 IST)"
-    wallet = await BillingService(session).get_wallet(campaign.tenant_id)
-    if wallet is None or wallet.call_balance_paise <= 0 or wallet.deployment_status == STATUS_PAUSED_ZERO:
-        return "Out of call credit. Add credit to keep calling."
     return None
 
 

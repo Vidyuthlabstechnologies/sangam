@@ -1,12 +1,11 @@
-"""Onboarding, plans, prepaid wallet, tool connections and Play Store compliance endpoints.
+"""Onboarding, business profile, tool connections and account-deletion endpoints.
 
-Security model (this used to be wide open):
+Security model (multitenant):
   * Every tenant-scoped route needs a logged-in actor AND ownership of the tenant
-    (tenant_id == own actor id, or a wallet whose owner_actor_id is the caller).
+    (tenant_id == own actor id, or a business whose owner_actor_id is the caller).
     Unknown or foreign tenants answer 404 so ids cannot be probed.
-  * Money only moves after Razorpay signature verification against a SERVER-priced
-    order. No client-sent amount, plan price or phone number is ever trusted.
-  * Call metering is webhook-only (see api/agent_callbacks.py), never a public route.
+  * There is no billing. Call usage is counted from webhooks only (see
+    api/agent_callbacks.py and api/voice_agents.py), never from a public route.
 """
 from __future__ import annotations
 
@@ -14,34 +13,30 @@ import re
 import uuid
 from dataclasses import asdict
 from datetime import datetime, timezone
-from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_actor
-from app.config import settings
-from app.core import composio_router, pricing
+from app.core import composio_router
 from app.core.account_deletion import purge_actor_personal_data
 from app.core import legal_content
-from app.core.billing_service import BillingError, BillingService
+from app.core.tenants import TenantService
 from app.core.onboarding_engine import (
     BUSINESS_TAXONOMY,
     SUPPORTED_INDIAN_LANGUAGES,
     SUPPORTED_MASCOTS,
     VERTICAL_PACKS,
-    calculate_60_40_economics,
     generate_sim_forwarding_codes,
     generate_viral_marketing_kit,
     ingest_image_or_document_ocr,
     ingest_voice_or_text_narration,
     ingest_website_and_compile_agent,
 )
-from app.core.payments import RazorpayService, require_razorpay
 from app.core.sarvam import SarvamAI
 from app.db.session import get_session
 from app.models.actor import Actor
@@ -49,7 +44,6 @@ from app.models.sangamitra_release import (
     AccountDeletionAuditModel,
     AiSafetyReportModel,
     TenantAgentProfile,
-    WalletOrderModel,
 )
 
 router = APIRouter(prefix="/onboarding", tags=["onboarding"])
@@ -80,12 +74,12 @@ async def resolve_tenant(
         return tid
     if _looks_like_uuid(tid) or not _TENANT_RE.match(tid):
         raise HTTPException(status_code=404, detail="Business not found")
-    wallet = await BillingService(session).get_wallet(tid)
-    if wallet is None:
+    tenant = await TenantService(session).get(tid)
+    if tenant is None:
         if create:
             return tid
         raise HTTPException(status_code=404, detail="Business not found")
-    if wallet.owner_actor_id == actor.id or _is_admin(actor):
+    if tenant.owner_actor_id == actor.id or _is_admin(actor):
         return tid
     raise HTTPException(status_code=404, detail="Business not found")
 
@@ -100,10 +94,6 @@ async def owned_tenant_ids(session: AsyncSession, actor: Actor) -> set[str]:
     )
     ids.update(rows.scalars().all())
     return ids
-
-
-def _billing_http(exc: BillingError) -> HTTPException:
-    return HTTPException(status_code=exc.status_code, detail=exc.detail)
 
 
 # -------------------------------------------------------------------- requests
@@ -128,46 +118,6 @@ class IngestImageOcrRequest(BaseModel):
     extracted_text: str = Field(..., max_length=20000, description="OCR text from shop board, menu, brochure or card")
     filename: str = Field(default="shop_board.jpg", max_length=200)
     languages: List[str] = Field(default=["kn-IN", "hi-IN", "en-IN"], max_length=22)
-
-
-class EconomicsRequest(BaseModel):
-    upfront_inr: float = Field(default=2499.0, gt=0, le=1_000_000)
-    raw_sarvam_per_min_inr: float = Field(default=3.0, gt=0, le=100)
-    did_monthly_cost_inr: float = Field(default=59.0, ge=0, le=10_000)
-
-
-class CreateOrderRequest(BaseModel):
-    plan_id: Optional[str] = None
-    topup_amount_inr: Optional[float] = Field(default=None, gt=0)
-    tenant_id: Optional[str] = None
-    business_name: Optional[str] = Field(default=None, max_length=200)
-    mascot_id: Optional[str] = None
-    primary_language: Optional[str] = Field(default=None, max_length=16)
-    gstin: Optional[str] = Field(default=None, max_length=15)
-
-    @model_validator(mode="after")
-    def _one_purpose(self):
-        if bool(self.plan_id) == bool(self.topup_amount_inr):
-            raise ValueError("Send exactly one of plan_id or topup_amount_inr")
-        return self
-
-
-class VerifyPaymentRequest(BaseModel):
-    razorpay_order_id: str = Field(..., max_length=64)
-    razorpay_payment_id: str = Field(..., max_length=64)
-    razorpay_signature: str = Field(..., max_length=256)
-
-
-class UpiAutopayRequest(BaseModel):
-    tenant_id: Optional[str] = None
-    enabled: bool = True
-    threshold_inr: float = 30.0
-    autopay_amount_inr: float = 299.0
-
-
-class ApplyReferralRequest(BaseModel):
-    tenant_id: Optional[str] = None
-    referral_code: str = Field(..., max_length=40)
 
 
 class ComposioConnectRequest(BaseModel):
@@ -217,28 +167,12 @@ async def list_onboarding_categories() -> Dict[str, Any]:
         "mascots": SUPPORTED_MASCOTS,
         "categories": BUSINESS_TAXONOMY,
         "vertical_packs": VERTICAL_PACKS,
-        "plans": pricing.plan_catalog(),
-        "default_economics": calculate_60_40_economics(),
     }
-
-
-@router.get("/plans", response_model=Dict[str, Any])
-async def list_plans() -> Dict[str, Any]:
-    return {"gst_pct": pricing.GST_RATE_PCT, "plans": pricing.plan_catalog()}
 
 
 @router.get("/vertical-packs", response_model=Dict[str, Any])
 async def list_vertical_packs() -> Dict[str, Any]:
     return {"count": len(VERTICAL_PACKS), "vertical_packs": VERTICAL_PACKS}
-
-
-@router.post("/calculate-economics", response_model=Dict[str, Any])
-async def compute_economics(req: EconomicsRequest) -> Dict[str, Any]:
-    return calculate_60_40_economics(
-        upfront_inr=Decimal(str(req.upfront_inr)),
-        raw_sarvam_per_min_inr=Decimal(str(req.raw_sarvam_per_min_inr)),
-        did_monthly_cost_inr=Decimal(str(req.did_monthly_cost_inr)),
-    )
 
 
 @router.get("/sim-forwarding-codes", response_model=Dict[str, Any])
@@ -339,212 +273,29 @@ async def simulate_multilingual_agent_turn(
     }
 
 
-# ------------------------------------------------------------- wallet and money
-@router.get("/wallet/me", response_model=Dict[str, Any])
-async def get_my_wallet(
+# ------------------------------------------------------------ business profile
+# /wallet/* are the old paths; installed app builds still call /wallet/me.
+@router.get("/business/me", response_model=Dict[str, Any])
+@router.get("/wallet/me", response_model=Dict[str, Any], include_in_schema=False)
+async def get_my_business(
     session: AsyncSession = Depends(get_session), actor: Actor = Depends(get_current_actor)
 ) -> Dict[str, Any]:
-    svc = BillingService(session)
-    wallet = await svc.get_or_create_wallet(str(actor.id), owner_actor_id=actor.id, business_name=actor.name)
-    out = await svc.serialize(wallet)
+    tenant = await TenantService(session).get_or_create(str(actor.id), owner_actor_id=actor.id, business_name=actor.name)
+    out = TenantService.serialize(tenant)
     await session.commit()
     return out
 
 
-@router.get("/wallet/{tenant_id}", response_model=Dict[str, Any])
-async def get_tenant_wallet(
+@router.get("/business/{tenant_id}", response_model=Dict[str, Any])
+@router.get("/wallet/{tenant_id}", response_model=Dict[str, Any], include_in_schema=False)
+async def get_business(
     tenant_id: str, session: AsyncSession = Depends(get_session), actor: Actor = Depends(get_current_actor)
 ) -> Dict[str, Any]:
     tid = await resolve_tenant(session, actor, tenant_id)
-    svc = BillingService(session)
-    wallet = await svc.get_or_create_wallet(tid, owner_actor_id=actor.id if tid == str(actor.id) else None)
-    out = await svc.serialize(wallet)
+    tenant = await TenantService(session).get_or_create(tid, owner_actor_id=actor.id if tid == str(actor.id) else None)
+    out = TenantService.serialize(tenant)
     await session.commit()
     return out
-
-
-@router.post("/wallet/create-order", response_model=Dict[str, Any], dependencies=[Depends(require_razorpay)])
-async def create_payment_order(
-    req: CreateOrderRequest,
-    session: AsyncSession = Depends(get_session),
-    actor: Actor = Depends(get_current_actor),
-) -> Dict[str, Any]:
-    """Create a Razorpay order priced by the SERVER. The app opens Razorpay Checkout with the returned order id."""
-    tid = await resolve_tenant(session, actor, req.tenant_id, create=True)
-    if req.plan_id:
-        plan = pricing.get_plan(req.plan_id)
-        if plan is None:
-            raise HTTPException(status_code=422, detail="Unknown plan")
-        split = pricing.split_plan(plan)
-        purpose = f"PLAN:{plan.plan_id}"
-    else:
-        if req.topup_amount_inr is None:
-            raise HTTPException(status_code=422, detail="Send exactly one of plan_id or topup_amount_inr")
-        base = int(round(req.topup_amount_inr * 100))
-        if not (pricing.MIN_TOPUP_PAISE <= base <= pricing.MAX_TOPUP_PAISE):
-            raise HTTPException(
-                status_code=422,
-                detail=f"Top-up must be between Rs. {pricing.MIN_TOPUP_PAISE // 100} and Rs. {pricing.MAX_TOPUP_PAISE // 100}",
-            )
-        split = pricing.split_topup(base)
-        purpose = "TOPUP"
-
-    svc = BillingService(session)
-    wallet = await svc.get_or_create_wallet(
-        tid,
-        owner_actor_id=actor.id,
-        business_name=req.business_name,
-        mascot_id=req.mascot_id,
-        primary_language=req.primary_language,
-        gstin=req.gstin,
-        lock=True,
-    )
-    if purpose == "TOPUP" and wallet.deployment_status == "UNPROVISIONED":
-        raise HTTPException(status_code=409, detail="Buy a plan first, then you can top up")
-    # Keep the business profile draft on the wallet so the plan payment can finish activation.
-    if req.business_name:
-        wallet.business_name = req.business_name
-    if req.mascot_id in ("v1", "v2", "v3"):
-        wallet.mascot_id = req.mascot_id
-    if req.primary_language:
-        wallet.primary_language = req.primary_language
-    if req.gstin:
-        wallet.gstin = req.gstin.strip().upper()
-
-    receipt = f"sg_{uuid.uuid4().hex[:24]}"
-    order = await RazorpayService().create_order(
-        amount=split.total_paise / 100,
-        receipt=receipt,
-        notes={"tenant_id": tid, "purpose": purpose},
-    )
-    session.add(
-        WalletOrderModel(
-            razorpay_order_id=order["id"],
-            tenant_id=tid,
-            actor_id=actor.id,
-            purpose=purpose,
-            base_paise=split.base_paise,
-            total_paise=split.total_paise,
-        )
-    )
-    await session.commit()
-    return {
-        "order_id": order["id"],
-        "key_id": settings.razorpay_key_id,
-        "currency": "INR",
-        "tenant_id": tid,
-        "purpose": purpose,
-        "price_inr": split.base_paise / 100,
-        "gst_inr": split.gst_paise / 100,
-        "amount_payable_inr": split.total_paise / 100,
-        "amount_paise": split.total_paise,
-        "included_minutes": split.included_minutes,
-        "wallet_credit_inr": split.wallet_credit_paise / 100,
-    }
-
-
-@router.post("/wallet/verify-payment", response_model=Dict[str, Any], dependencies=[Depends(require_razorpay)])
-async def verify_payment_and_credit(
-    req: VerifyPaymentRequest,
-    session: AsyncSession = Depends(get_session),
-    actor: Actor = Depends(get_current_actor),
-) -> Dict[str, Any]:
-    """Verify the Razorpay signature for one of the caller's own orders, then credit the wallet exactly once."""
-    order = (
-        await session.execute(
-            select(WalletOrderModel)
-            .where(WalletOrderModel.razorpay_order_id == req.razorpay_order_id)
-            .with_for_update()
-        )
-    ).scalar_one_or_none()
-    if order is None or order.actor_id != actor.id:
-        raise HTTPException(status_code=404, detail="Order not found")
-
-    rzp = RazorpayService()
-    if not await rzp.verify_payment(req.razorpay_order_id, req.razorpay_payment_id, req.razorpay_signature):
-        raise HTTPException(status_code=400, detail="Payment signature verification failed")
-
-    if not rzp.use_fixtures:
-        # Belt and braces: confirm with Razorpay that the money really is the amount we priced.
-        details = await rzp.get_payment_details(req.razorpay_payment_id)
-        if details.get("order_id") != order.razorpay_order_id or int(details.get("amount", -1)) != order.total_paise:
-            raise HTTPException(status_code=400, detail="Payment does not match the order")
-        if details.get("status") not in ("captured", "authorized"):
-            raise HTTPException(status_code=400, detail="Payment not completed")
-
-    svc = BillingService(session)
-    try:
-        if order.purpose.startswith("PLAN:"):
-            plan = pricing.get_plan(order.purpose.split(":", 1)[1])
-            if plan is None:
-                raise HTTPException(status_code=409, detail="Plan no longer exists")
-            result = await svc.credit_plan(
-                order.tenant_id, plan, req.razorpay_payment_id, owner_actor_id=actor.id
-            )
-        else:
-            result = await svc.credit_topup(order.tenant_id, order.base_paise, req.razorpay_payment_id)
-    except BillingError as exc:
-        raise _billing_http(exc)
-
-    order.status = "PAID"
-    order.razorpay_payment_id = req.razorpay_payment_id
-    await session.commit()
-    return result
-
-
-@router.post("/wallet/autopay", response_model=Dict[str, Any], dependencies=[Depends(require_razorpay)])
-async def configure_autopay(
-    req: UpiAutopayRequest,
-    session: AsyncSession = Depends(get_session),
-    actor: Actor = Depends(get_current_actor),
-) -> Dict[str, Any]:
-    """Saves the auto-recharge preference. A real UPI mandate is not connected yet, so nothing is charged."""
-    tid = await resolve_tenant(session, actor, req.tenant_id)
-    try:
-        out = await BillingService(session).configure_autopay(
-            tid, req.enabled, req.threshold_inr, req.autopay_amount_inr
-        )
-    except BillingError as exc:
-        raise _billing_http(exc)
-    await session.commit()
-    return out
-
-
-@router.post("/wallet/referral", response_model=Dict[str, Any])
-async def claim_referral_bonus(
-    req: ApplyReferralRequest,
-    session: AsyncSession = Depends(get_session),
-    actor: Actor = Depends(get_current_actor),
-) -> Dict[str, Any]:
-    tid = await resolve_tenant(session, actor, req.tenant_id)
-    try:
-        out = await BillingService(session).apply_referral(tid, req.referral_code)
-    except BillingError as exc:
-        raise _billing_http(exc)
-    await session.commit()
-    return out
-
-
-@router.get("/gst-invoice/{tenant_id}", response_model=Dict[str, Any])
-async def get_gst_invoice(
-    tenant_id: str, session: AsyncSession = Depends(get_session), actor: Actor = Depends(get_current_actor)
-) -> Dict[str, Any]:
-    """Every GST tax invoice for the business, newest first. SAC 998315."""
-    tid = await resolve_tenant(session, actor, tenant_id)
-    try:
-        invoices = await BillingService(session).invoices(tid)
-    except BillingError as exc:
-        raise _billing_http(exc)
-    return {"tenant_id": tid, "count": len(invoices), "invoices": list(reversed(invoices))}
-
-
-@router.get("/admin/economics", response_model=Dict[str, Any])
-async def get_founder_economics_dashboard(
-    session: AsyncSession = Depends(get_session), actor: Actor = Depends(get_current_actor)
-) -> Dict[str, Any]:
-    if not _is_admin(actor):
-        raise HTTPException(status_code=403, detail="Admin only")
-    return await BillingService(session).platform_summary()
 
 
 # --------------------------------------------------------------- tool connections
@@ -621,14 +372,14 @@ async def get_tenant_viral_marketing_kit(
     tenant_id: str, session: AsyncSession = Depends(get_session), actor: Actor = Depends(get_current_actor)
 ) -> Dict[str, Any]:
     tid = await resolve_tenant(session, actor, tenant_id)
-    wallet = await BillingService(session).get_or_create_wallet(tid, owner_actor_id=actor.id if tid == str(actor.id) else None)
+    tenant = await TenantService(session).get_or_create(tid, owner_actor_id=actor.id if tid == str(actor.id) else None)
     await session.commit()
     return generate_viral_marketing_kit(
         tenant_id=tid,
-        business_name=wallet.business_name,
-        assigned_did=wallet.assigned_did or "your Sangamitra number",
-        mascot_id=wallet.mascot_id,
-        referral_code=wallet.referral_code,
+        business_name=tenant.business_name,
+        assigned_did=tenant.assigned_did or "your Sangamitra number",
+        mascot_id=tenant.mascot_id,
+        referral_code=tenant.referral_code,
     )
 
 
@@ -666,9 +417,9 @@ async def report_ai_output(
 async def delete_tenant_account_and_data(
     tenant_id: str, session: AsyncSession = Depends(get_session), actor: Actor = Depends(get_current_actor)
 ) -> Dict[str, Any]:
-    """Play Store account and data deletion (DPDP Act 2023). GST ledger rows are retained, anonymised."""
+    """Account and data deletion (DPDP Act 2023). Old GST ledger rows from paid plans stay, anonymised."""
     tid = await resolve_tenant(session, actor, tenant_id)
-    deleted = await BillingService(session).delete_tenant(tid)
+    deleted = await TenantService(session).delete(tid)
     deleted.extend(await purge_actor_personal_data(session, actor, tid))
     profile = (
         await session.execute(select(TenantAgentProfile).where(TenantAgentProfile.tenant_id == tid))

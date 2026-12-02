@@ -33,13 +33,6 @@ android {
             ?: ""
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", buildConfigString(googleWebClientId))
 
-        // RevenueCat public Android SDK key (goog_...). It is a public key, safe
-        // in the app. Empty disables in-app purchases instead of crashing.
-        val revenueCatKey = (project.findProperty("REVENUECAT_ANDROID_KEY") as String?)
-            ?: System.getenv("REVENUECAT_ANDROID_KEY")
-            ?: ""
-        buildConfigField("String", "REVENUECAT_ANDROID_KEY", buildConfigString(revenueCatKey))
-
         // Public legal pages linked from the login and settings screens. Empty
         // falls back to the privacy page the backend serves.
         fun urlSetting(name: String) = (project.findProperty(name) as String?) ?: System.getenv(name) ?: ""
@@ -175,9 +168,6 @@ dependencies {
 
     // Sarvam Voice SDK (for speech-to-text)
     // implementation("ai.sarvam:sarvam-android:1.0.0")
-
-    // Google Play Billing through RevenueCat (Billing Library 8)
-    implementation("com.revenuecat.purchases:purchases:9.29.1")
 
     // Room
     implementation("androidx.room:room-runtime:2.6.1")

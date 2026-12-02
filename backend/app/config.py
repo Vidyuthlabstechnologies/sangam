@@ -68,10 +68,10 @@ class Settings(BaseSettings):
     # cap only as far as the Samvaad plan and telephony trunk allow.
     campaign_max_concurrency: int = 50
     campaign_max_concurrency_sim: int = 300
-
-    razorpay_key_id: Optional[str] = None
-    razorpay_key_secret: Optional[str] = None
-    razorpay_webhook_secret: Optional[str] = None
+    # Shared secret Cloud Scheduler sends (X-Scheduler-Secret) to POST
+    # /campaigns/tick each minute, so running campaigns keep dialling when no
+    # one has the app open. Unset disables the route.
+    campaign_tick_secret: Optional[str] = None
 
     # When true (or when a service's credentials are absent), external
     # clients return deterministic canned responses through identical code
@@ -157,14 +157,6 @@ class Settings(BaseSettings):
     # sends the verification link and asks the user to sign in after tapping it.
     firebase_require_verified_email: bool = True
 
-    # RevenueCat (Google Play Billing). The webhook is accepted only with this
-    # exact Authorization header value, set in RevenueCat -> Integrations ->
-    # Webhooks. Unset means the webhook rejects everything.
-    revenuecat_webhook_auth: Optional[str] = None
-    # Credit license-tester (sandbox) purchases. Keep true through closed
-    # testing so testers can exercise paid features; set false at launch if
-    # test purchases should not grant real call minutes.
-    revenuecat_accept_sandbox: bool = True
 
     # Public legal pages (/legal/privacy, /legal/terms, /legal/delete-account).
     # Google Play shows these to users, so set them to real, monitored values.
@@ -203,8 +195,8 @@ def validate_production_settings(s: Settings) -> None:
 
     Sangam mints no tokens. Firebase (the Android app) or self-hosted Zitadel
     (the web dashboard) issues them, and at least one must be configured, or
-    every request would be a 401. Fixture mode returns canned payment and AI
-    responses and must not run as production.
+    every request would be a 401. Fixture mode returns canned AI responses and
+    must not run as production.
     """
     if s.environment.strip().lower() != "production":
         return
@@ -241,7 +233,7 @@ _PLACEHOLDER_LEGAL_EMAIL = "dpo@sangamitra.in"
 def _warn_on_placeholder_legal_details(s: Settings) -> None:
     """Warn, but do not refuse to boot, on settings that are fine for testing but not for launch.
 
-    Covers placeholder legal details, canned AI replies and sandbox purchases.
+    Covers placeholder legal details and canned AI replies.
 
     Play and the DPDP Act expect a monitored grievance contact. A missing
     mailbox should not take the API down, so this is a loud log line only.
@@ -268,11 +260,6 @@ def _warn_on_placeholder_legal_details(s: Settings) -> None:
         log.warning(
             "SARVAM_SAMVAAD_API_KEY is set but SAMVAAD_ORG_ID or SAMVAAD_WORKSPACE_ID is missing; "
             "/voice-agents answers 503 until both are set"
-        )
-    if s.revenuecat_accept_sandbox:
-        log.warning(
-            "REVENUECAT_ACCEPT_SANDBOX is on; Play license-tester purchases credit real wallets. "
-            "Turn it off before the public launch"
         )
     if not s.firebase_require_verified_email and (s.firebase_project_id or "").strip():
         log.warning("FIREBASE_REQUIRE_VERIFIED_EMAIL is off; unverified email accounts can sign in")

@@ -2,15 +2,12 @@
 - Zero-prompt website ingestion (https://abhishek-industries.pages.dev/ in Kannada, Malayalam, Telugu)
 - Zero-prompt voice narration ingestion (Business & Personal Assistant)
 - All 3 user-selectable mascots (v1 Mitra, v2 Swar, v3 Vani)
-- plan pricing and the 60/40 split (wallet behaviour lives in test_billing_wallet.py)
+- no plans or pricing are offered (billing was removed)
 """
 import pytest
 from httpx import AsyncClient
 
-from app.core.onboarding_engine import (
-    calculate_60_40_economics,
-    ingest_website_and_compile_agent,
-)
+from app.core.onboarding_engine import ingest_website_and_compile_agent
 
 
 @pytest.mark.asyncio
@@ -42,12 +39,7 @@ async def test_ingest_abhishek_industries_live_kn_ml_te():
     assert "നമസ്കാരം സർ!" in spec.greetings_by_language["ml-IN"]
     assert "నమస్కారం సార్!" in spec.greetings_by_language["te-IN"]
     assert "DEFAULT TO KANNADA" in spec.system_prompt
-
-    assert spec.billing_plan["upfront_pack_inr"] == 2499.0
-    assert spec.billing_plan["upfront_platform_profit_inr"] == 1499.40
-    assert spec.billing_plan["upfront_backend_pool_inr"] == 999.60
-    assert spec.billing_plan["platform_profit_commission_pct"] == 60.0
-    assert spec.billing_plan["backend_provider_allocation_pct"] == 40.0
+    assert not hasattr(spec, "billing_plan")
 
 
 @pytest.mark.asyncio
@@ -64,7 +56,7 @@ async def test_onboarding_categories_and_three_mascots(client: AsyncClient):
     assert [m["mascot_id"] for m in mascots] == ["v1", "v2", "v3"]
     assert [m["name"] for m in mascots] == ["Mitra", "Swar", "Vani"]
 
-    assert [p["plan_id"] for p in data["plans"]] == ["pilot", "personal", "vyapar", "udyog", "enterprise"]
+    assert "plans" not in data
 
 
 @pytest.mark.asyncio

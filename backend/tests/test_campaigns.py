@@ -1,7 +1,7 @@
 """Bulk AI calling campaigns, in fixture mode.
 
 What these pin: CSV contacts are normalised and DND/do-not-call numbers are
-never dialled; a live campaign needs consent, credit and calling hours; it keeps
+never dialled; a live campaign needs consent and calling hours (no credit); it keeps
 exactly `concurrency` calls live and refills a line when a webhook frees one;
 it stops dialling the moment the goal is met; opt-outs land on the do-not-call
 list; simulations reach their target with scripted multilingual transcripts and
@@ -12,12 +12,13 @@ from datetime import datetime, timedelta
 import httpx
 import pytest
 import pytest_asyncio
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.core import campaign_engine as engine
-from app.core.billing_service import BillingService
+from app.config import settings
+from app.core.tenants import TenantService
 from app.core.samvaad import SamvaadClient
-from app.models.campaign import CampaignContact, DoNotCallEntry
+from app.models.campaign import CallCampaign, CampaignContact, CampaignStatus, DoNotCallEntry
 from app.models.samvaad import SamvaadAgentBinding
 from app.models.sangamitra_release import utcnow_naive
 from tests.identity_tokens import login
@@ -30,11 +31,9 @@ APP_ID = "realty-caller"
 @pytest_asyncio.fixture
 async def tenant(current_actor, db_session):
     tid = str(current_actor.id)
-    wallet = await BillingService(db_session).get_or_create_wallet(
+    await TenantService(db_session).get_or_create(
         tid, owner_actor_id=current_actor.id, business_name="Sri Sai Developers"
     )
-    wallet.call_balance_paise = 100_000
-    wallet.deployment_status = "ACTIVE"
     db_session.add(SamvaadAgentBinding(
         tenant_id=tid, app_id=APP_ID, app_version=3, label="Sales",
         connection_id="conn-exotel-001", agent_phone_number="+918047168000",
@@ -242,18 +241,55 @@ async def test_opt_out_lands_on_do_not_call_list(client, auth_headers, tenant, m
     assert r.json()["suppressed"] == 1
 
 
-async def test_live_campaign_holds_when_credit_runs_out(client, auth_headers, tenant, monkeypatch, placed, db_session):
+async def test_live_campaign_calls_without_any_balance(client, auth_headers, tenant, monkeypatch, placed, db_session):
+    """Billing is gone: a business with a bound agent dials with a zero balance."""
     Clock(monkeypatch)
+    row = await TenantService(db_session).get(tenant)
+    assert row.call_balance_paise == 0
     c = await _live_campaign(client, auth_headers, concurrency=1)
     await client.post(f"/campaigns/{c['id']}/contacts", json={"csv": _csv(3)}, headers=auth_headers)
-    await client.post(f"/campaigns/{c['id']}/start", json={}, headers=auth_headers)
-    wallet = await BillingService(db_session).get_wallet(tenant)
-    wallet.call_balance_paise = 0
-    await db_session.commit()
+    r = await client.post(f"/campaigns/{c['id']}/start", json={}, headers=auth_headers)
+    assert r.status_code == 200 and r.json()["hold_reason"] is None
     await _webhook(client, placed[0], status="busy", duration=0)
-    live = (await client.get(f"/campaigns/{c['id']}/live", headers=auth_headers)).json()
-    assert "credit" in live["campaign"]["hold_reason"]
-    assert len(placed) == 1
+    assert len(placed) == 2
+
+
+async def test_tick_route_is_off_without_a_secret(client, monkeypatch):
+    monkeypatch.setattr(settings, "campaign_tick_secret", None)
+    assert (await client.post("/campaigns/tick")).status_code == 404
+
+
+async def test_tick_rejects_a_wrong_secret(client, monkeypatch):
+    monkeypatch.setattr(settings, "campaign_tick_secret", "s3cret-tick-value")
+    r = await client.post("/campaigns/tick", headers={"X-Scheduler-Secret": "nope"})
+    assert r.status_code == 401
+
+
+async def test_tick_resumes_a_campaign_when_calling_hours_open(
+    client, auth_headers, tenant, monkeypatch, placed, db_session
+):
+    """Nobody has the app open and no call is in flight: only the scheduler moves it."""
+    # The test database is shared; park campaigns other tests left running.
+    await db_session.execute(
+        update(CallCampaign).where(CallCampaign.status == CampaignStatus.RUNNING).values(status=CampaignStatus.PAUSED)
+    )
+    await db_session.commit()
+    monkeypatch.setattr(settings, "campaign_tick_secret", "s3cret-tick-value")
+    clock = Clock(monkeypatch)
+    clock.now = datetime(2026, 11, 16, 3, 0)  # 08:30 IST, before calling hours
+    c = await _live_campaign(client, auth_headers, concurrency=2)
+    await client.post(f"/campaigns/{c['id']}/contacts", json={"csv": _csv(4)}, headers=auth_headers)
+    r = await client.post(f"/campaigns/{c['id']}/start", json={}, headers=auth_headers)
+    assert "calling hours" in r.json()["hold_reason"] and placed == []
+
+    clock.now = datetime(2026, 11, 16, 3, 45)  # 09:15 IST
+    r = await client.post("/campaigns/tick", headers={"X-Scheduler-Secret": "s3cret-tick-value"})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"running": 1, "advanced": 1, "failed": 0}
+    assert len(placed) == 2
+    # A second tick with both lines busy dials nobody new.
+    await client.post("/campaigns/tick", headers={"X-Scheduler-Secret": "s3cret-tick-value"})
+    assert len(placed) == 2
 
 
 async def test_pause_stops_new_calls(client, auth_headers, tenant, monkeypatch, placed):

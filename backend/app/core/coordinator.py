@@ -165,9 +165,9 @@ class Coordinator:
         if not handoff:
             raise ValueError("Handoff not found")
 
-        # Verification auto-releases escrow, so it is a money action: only the
-        # actor the artifact was handed TO can confirm receipt. Without this
-        # the sender (or anyone logged in) could verify their own delivery.
+        # Only the actor the artifact was handed TO can confirm receipt.
+        # Without this the sender (or anyone logged in) could verify their
+        # own delivery.
         if actor_id != handoff.to_actor_id:
             raise PermissionError("Only the receiving actor can verify a handoff")
 
@@ -176,71 +176,7 @@ class Coordinator:
         await self.session.commit()
         await self.session.refresh(handoff)
 
-        await self._maybe_release_escrow(handoff, verifier_id=actor_id)
         return handoff
-
-    async def _maybe_release_escrow(self, handoff: Handoff, verifier_id: UUID) -> None:
-        """Release any held escrow whose condition this handoff satisfies.
-
-        This is the automatic half of "advance held, released on delivery".
-        Without it every release is a manual API call, which defeats the
-        point of holding funds in the first place.
-
-        Escrow release must never break handoff verification: the goods
-        physically arrived, and recording that fact cannot depend on the
-        payment gateway being reachable. Failures are logged and the funds
-        stay held for retry.
-        """
-        from app.core.payments import PaymentManager
-        from app.models.payment import Escrow, EscrowStatus, Payment
-
-        result = await self.session.execute(
-            select(Escrow).where(
-                Escrow.workflow_id == handoff.workflow_id,
-                Escrow.status == EscrowStatus.HELD,
-            )
-        )
-        escrows = result.scalars().all()
-        if not escrows:
-            return
-
-        context = {
-            "delivery_verified": True,
-            "handoff_verified": True,
-            "artifact_type": handoff.artifact_type or "",
-            "artifact": handoff.artifact or "",
-        }
-
-        manager = PaymentManager(self.session)
-        for escrow in escrows:
-            # Confirming delivery must not pay the person confirming it: skip
-            # release when the verifier is the payee, or the sender who made
-            # the handoff, and leave the funds held for someone else to confirm.
-            payment = await self.session.get(Payment, escrow.payment_id)
-            if verifier_id == handoff.from_actor_id or (
-                payment is not None and verifier_id == payment.payee_actor_id
-            ):
-                logger.warning(
-                    "Escrow %s not released: verifier %s is the sender or the payee",
-                    escrow.id, verifier_id,
-                )
-                continue
-            if not ConditionEvaluator(context).evaluate(escrow.release_condition or ""):
-                logger.info(
-                    "Escrow %s condition %r not satisfied by handoff %s",
-                    escrow.id, escrow.release_condition, handoff.id,
-                )
-                continue
-            try:
-                await manager.release_escrow(
-                    escrow.id, release_trigger=f"handoff_verified:{handoff.id}"
-                )
-                logger.info("Released escrow %s on handoff %s", escrow.id, handoff.id)
-            except Exception:
-                logger.exception(
-                    "Escrow %s release failed after handoff %s; funds remain held",
-                    escrow.id, handoff.id,
-                )
 
     async def execute_parallel(
         self,
