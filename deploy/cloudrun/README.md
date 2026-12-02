@@ -8,7 +8,7 @@ There is no billing in the app any more (no Play Billing, RevenueCat or Razorpay
 
 - Run `gcloud auth list` and make sure the active account owns `vidyuthlabs-514315`. Billing is already linked.
 - Install PowerShell 7 (`pwsh`) and the GitHub CLI (`gh`), signed in.
-- Cost: the default Cloud SQL machine (`db-custom-1-3840`: 1 vCPU, 3.75 GB, 10 GB SSD, backups) is roughly Rs 5,000 to 5,500 a month in Mumbai (list price, before any discounts). One warm Cloud Run instance (`-MinInstances 1`) adds about Rs 1,000 to 1,500. `-HighAvailability` doubles the database cost.
+- Cost: about Rs 1,000 to 1,300 a month at pilot scale. The database is `db-f1-micro` (shared vCPU, 0.6 GB, 10 GB SSD, daily backups, 7 days of point-in-time recovery): about Rs 800 for the machine plus Rs 200 for storage and backups in Mumbai, at list price. Cloud Run runs with `-MinInstances 0` and is billed only while it serves a request, which at pilot traffic mostly stays inside Cloud Run's free monthly allowance. Cloud Scheduler's first 3 jobs are free. Shared-core machines have no Cloud SQL SLA; see Capacity for when to move up.
 
 ## Moving from Neon (Singapore) to Cloud SQL (Mumbai): once
 
@@ -65,13 +65,16 @@ Measured with `backend/scripts/load_test.py` on one instance (1 vCPU, local Post
 
 - Signed-in API traffic: about 200 requests/s per instance before latency climbs.
 - Live voice calls: 300 open calls on one instance. Each call takes one of the instance's 80 concurrency slots, so in practice an instance holds about 60 calls plus app traffic, and Cloud Run adds instances.
-- The limit is database connections. Each instance opens up to `(DbMaxConnections - 10) / MaxInstances`; the defaults (100 and 6) give 15 per instance. To grow, move to a bigger machine and raise both:
+- The limit is database connections. Each instance opens up to `(DbMaxConnections - 10) / MaxInstances`; the defaults (40 and 4) give 7 per instance, enough for a pilot of a few businesses.
+- Move up when calls queue or the database CPU stays high (Cloud SQL page in the console). The patch restarts the database for about a minute:
 
-```powershell
-pwsh -File .\deploy\cloudrun\deploy.ps1 -DbMaxConnections 400 -MaxInstances 20
-```
+| Tier | Mumbai, about | Command |
+|---|---|---|
+| `db-f1-micro` (default) | Rs 1,000 | |
+| `db-g1-small` (1.7 GB) | Rs 2,700 | `gcloud sql instances patch sangam-pg --tier db-g1-small --database-flags max_connections=100 --project vidyuthlabs-514315`, then deploy with `-DbMaxConnections 100 -MaxInstances 6` |
+| `db-custom-1-3840` (dedicated vCPU, SLA) | Rs 5,000 | same, with `--tier db-custom-1-3840` |
 
-`-DbMaxConnections` is applied only when the instance is created. On an existing instance, change the machine and the flag first: `gcloud sql instances patch sangam-pg --tier db-custom-2-7680 --database-flags max_connections=400 --project vidyuthlabs-514315` (this restarts the database for a minute).
+`-DbMaxConnections` is applied only when the instance is created, so on an existing instance change the flag with the patch command first. `-MinInstances 1` keeps one instance always warm for about Rs 1,000 to 1,500 more.
 
 ## After the first deploy
 

@@ -35,16 +35,21 @@
   data. Only for a deployment with nothing worth keeping.
 
 .PARAMETER SqlTier
-  Cloud SQL machine. db-custom-1-3840 (1 vCPU, 3.75 GB, about Rs 5,000 a month
-  in Mumbai) is the default. db-custom-2-7680 doubles it.
+  Cloud SQL machine. db-f1-micro (shared vCPU, 0.6 GB, about Rs 1,000 a month
+  in Mumbai with storage and backups) is the default and fits a pilot of a few
+  businesses. Shared-core machines have no Cloud SQL SLA. Move up later with
+  `gcloud sql instances patch sangam-pg --tier db-g1-small` (about Rs 2,700)
+  or db-custom-1-3840 (about Rs 5,000); a patch restarts the database for a
+  minute.
 
 .PARAMETER DbMaxConnections
-  max_connections set on the instance (default 100). Every Cloud Run
+  max_connections set on the instance (default 40, sized for db-f1-micro). Every Cloud Run
   instance's pool must fit inside it, keeping 10 back for the console and
   migrations.
 
 .PARAMETER HighAvailability
   Regional (two-zone) instance with automatic failover. Doubles the database cost.
+  Not available on the shared-core tiers (db-f1-micro, db-g1-small).
 
 .PARAMETER SamvaadOrgId
   Sarvam Voice Agents organization id (from the Samvaad dashboard URL or Settings).
@@ -54,11 +59,13 @@
   Sarvam Voice Agents workspace id, same place. Needed with SARVAM_SAMVAAD_API_KEY.
 
 .PARAMETER MinInstances
-  Instances kept warm (default 1). 0 saves the idle cost, but the first caller
-  after a quiet spell waits for a cold start of several seconds.
+  Instances kept warm (default 0, which costs nothing while idle). The
+  once-a-minute campaign tick from Cloud Scheduler usually keeps an instance
+  alive anyway, so cold starts are rare. 1 keeps one always warm for about
+  Rs 1,000 to 1,500 a month.
 
 .PARAMETER MaxInstances
-  Autoscaling ceiling (default 6). Raise it together with -DbMaxConnections
+  Autoscaling ceiling (default 4). Raise it together with -DbMaxConnections
   (and a larger -SqlTier): each instance opens up to
   (DbMaxConnections - 10) / MaxInstances connections.
 
@@ -79,8 +86,8 @@ param(
     [string]$RuntimeAccountName = 'sangam-backend-run',
     [string]$Repo = 'Vidyuthlabstechnologies/sangam',
     [string]$SqlInstance = 'sangam-pg',
-    [string]$SqlTier = 'db-custom-1-3840',
-    [ValidateRange(25, 5000)][int]$DbMaxConnections = 100,
+    [string]$SqlTier = 'db-f1-micro',
+    [ValidateRange(25, 5000)][int]$DbMaxConnections = 40,
     [switch]$HighAvailability,
     [switch]$DryRun,
     [switch]$ProvisionDatabaseOnly,
@@ -90,8 +97,8 @@ param(
     [string]$SamvaadWorkspaceId = '',
     # Capacity. One instance served ~200 signed-in requests/s, or 300 live voice
     # calls, in the load test (backend/scripts/load_test.py). See the README.
-    [ValidateRange(0, 100)][int]$MinInstances = 1,
-    [ValidateRange(1, 100)][int]$MaxInstances = 6
+    [ValidateRange(0, 100)][int]$MinInstances = 0,
+    [ValidateRange(1, 100)][int]$MaxInstances = 4
 )
 
 Set-StrictMode -Version Latest
@@ -196,12 +203,15 @@ if ($instanceExists) {
     Write-Host "  $SqlInstance exists; keeping it as it is"
 } else {
     # Choices:
-    #  --edition=enterprise   custom tiers (db-custom-*) need it; Enterprise Plus starts much larger
+    #  --edition=enterprise   shared-core and custom tiers need it; Enterprise Plus starts much larger
     #  public IP, no authorized networks: only the Cloud SQL connector (Cloud Run,
     #     cloud-sql-proxy) can reach it, always over TLS with IAM-checked access
     #  --ssl-mode=ENCRYPTED_ONLY   refuses unencrypted direct connections
     #  daily backups at 02:30 IST, 7 days of point-in-time recovery
     #  --deletion-protection   a stray delete command cannot drop the database
+    if ($HighAvailability -and $SqlTier -in 'db-f1-micro', 'db-g1-small') {
+        throw "-HighAvailability needs a dedicated-core tier, for example -SqlTier db-custom-1-3840."
+    }
     $availability = if ($HighAvailability) { 'regional' } else { 'zonal' }
     Invoke-Cloud "create $SqlInstance ($SqlTier, $availability, POSTGRES_17; takes 5 to 10 minutes)" {
         gcloud sql instances create $SqlInstance --project $ProjectId --region $Region `
