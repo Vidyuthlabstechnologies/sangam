@@ -314,7 +314,7 @@ foreach ($envName in $ProviderSecrets.Keys) {
     $secretName = $ProviderSecrets[$envName]
     if ($DryRun) { Write-Host "  ${secretName}: would prompt for $envName if missing"; continue }
     if (-not (Test-Secret $secretName)) {
-        $value = ConvertFrom-Secure (Read-Host -AsSecureString "Paste $envName (hidden, Enter to skip)")
+        $value = if ([Console]::IsInputRedirected) { '' } else { ConvertFrom-Secure (Read-Host -AsSecureString "Paste $envName (hidden, Enter to skip)") }
         if ($value.Trim()) {
             Set-SecretValue $secretName $value.Trim()
             Write-Host "  stored $secretName"
@@ -436,7 +436,8 @@ if (-not $DryRun) {
 
     Write-Host "  setting GitHub variable API_BASE_URL"
     gh variable set API_BASE_URL --body $url -R $Repo
-    if ($LASTEXITCODE -ne 0) { throw 'Could not set API_BASE_URL.' }
+    # The service URL never changes, so a failure here only matters on the first deploy.
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Could not set the GitHub variable API_BASE_URL. Set it to $url under Settings > Secrets and variables > Actions." }
     Write-Host "`nBackend URL: $url" -ForegroundColor Green
 } else {
     Write-Host "  would check /health and /ready, create scheduler job $SchedulerJob (every minute), set API_BASE_URL"
