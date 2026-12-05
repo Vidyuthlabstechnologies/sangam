@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 from app.db.session import get_session
 from app.models.actor import Actor
@@ -42,7 +42,7 @@ router = APIRouter(prefix="/ai", tags=["sarvam-ai"])
 
 
 class TTSRequest(BaseModel):
-    text: str
+    text: str = Field(..., max_length=2500)
     target_language_code: str = "hi-IN"
     speaker: str = "priya"
     pace: float = 1.0
@@ -51,28 +51,69 @@ class TTSRequest(BaseModel):
 
 
 class TranslateRequest(BaseModel):
-    text: str
+    text: str = Field(..., max_length=5000)
     source_language_code: str = "auto"
     target_language_code: str = "en-IN"
     model: str = "mayura:v1"
     mode: str = "formal"
 
 
+# Any app user can reach /ai/llm, so it must not be a free general-purpose
+# proxy to the platform's Sarvam account: bounded input, bounded output,
+# known models only.
+_LLM_MODELS = {"sarvam-30b", "sarvam-m", "sarvam-105b", "sarvam-105b-conversations"}
+_LLM_MAX_MESSAGES = 40
+_LLM_MAX_CHARS = 20000
+
+
 class LLMRequest(BaseModel):
-    messages: List[dict]
+    messages: List[dict] = Field(..., min_length=1, max_length=500)
     model: str = "sarvam-30b"
-    temperature: float = 0.7
-    max_tokens: Optional[int] = None
+    temperature: float = Field(0.7, ge=0.0, le=2.0)
+    # sarvam-30b reasons before answering; 4096 is the starter-tier ceiling.
+    max_tokens: Optional[int] = Field(None, ge=1, le=4096)
+
+    @field_validator("model")
+    @classmethod
+    def _model(cls, v: str) -> str:
+        if v not in _LLM_MODELS:
+            raise ValueError(f"model must be one of {sorted(_LLM_MODELS)}")
+        return v
+
+    @field_validator("messages")
+    @classmethod
+    def _messages(cls, v: List[dict]) -> List[dict]:
+        """Keep the conversation the app sends, but only its recent part.
+
+        The assistant screen posts the whole chat each turn. Rather than fail a
+        long chat, keep a leading system message and the newest turns that fit.
+        """
+        for m in v:
+            if not isinstance(m, dict) or not isinstance(m.get("content"), str):
+                raise ValueError("each message needs a text content")
+            if len(m["content"]) > _LLM_MAX_CHARS:
+                raise ValueError(f"a message is too long ({_LLM_MAX_CHARS} characters at most)")
+        head = [v[0]] if v[0].get("role") == "system" else []
+        budget = _LLM_MAX_CHARS - sum(len(m["content"]) for m in head)
+        tail: List[dict] = []
+        for m in reversed(v[len(head):]):
+            if len(tail) >= _LLM_MAX_MESSAGES or len(m["content"]) > budget:
+                break
+            tail.append(m)
+            budget -= len(m["content"])
+        if not tail:
+            raise ValueError("messages are too long")
+        return head + list(reversed(tail))
 
 
 class TextAnalyticsRequest(BaseModel):
-    text: str
+    text: str = Field(..., max_length=10000)
     questions: Optional[List[dict]] = None
     task: Optional[str] = None  # Support "sentiment", "entities", "summary", etc.
 
 
 class BoundaryDetectionRequest(BaseModel):
-    text: str
+    text: str = Field(..., max_length=10000)
     language_code: str = "en-IN"
     workflow_name: Optional[str] = None
     workflow_description: Optional[str] = None
@@ -82,7 +123,7 @@ class BoundaryDetectionRequest(BaseModel):
 
 
 class TransliterateRequest(BaseModel):
-    text: str
+    text: str = Field(..., max_length=5000)
     source_language_code: str = "auto"
     target_language_code: str = "en-IN"
 
@@ -298,7 +339,7 @@ async def list_voices(
 
 
 class IdentifyLanguageRequest(BaseModel):
-    text: str
+    text: str = Field(..., max_length=2000)
 
 
 @router.post("/identify-language", response_model=dict)
@@ -354,4 +395,4 @@ async def detect_semantic_boundaries(
             "summary": result.summary,
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise _upstream_error(e)

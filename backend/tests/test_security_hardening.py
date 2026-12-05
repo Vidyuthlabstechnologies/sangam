@@ -417,3 +417,27 @@ async def test_closed_socket_leaves_its_workflow_subscriptions():
     await manager.disconnect(ws)
     assert "wf:123" not in manager._connections
     assert "actor-1" not in manager._connections
+
+
+# ------------------------------------------------------------ round 3
+def test_llm_route_is_not_an_open_proxy():
+    from pydantic import ValidationError
+
+    from app.api.sarvam_ai import LLMRequest
+
+    with pytest.raises(ValidationError):
+        LLMRequest(messages=[{"role": "user", "content": "hi"}], model="gpt-4o")
+    with pytest.raises(ValidationError):
+        LLMRequest(messages=[{"role": "user", "content": "hi"}], max_tokens=100_000)
+    with pytest.raises(ValidationError):
+        LLMRequest(messages=[{"role": "user", "content": "x" * 20_001}])
+
+    # A long chat from the assistant screen is trimmed, not refused.
+    chat = [{"role": "system", "content": "be brief"}] + [
+        {"role": "user" if i % 2 == 0 else "assistant", "content": f"turn {i} " + "y" * 900} for i in range(100)
+    ]
+    trimmed = LLMRequest(messages=chat).messages
+    assert trimmed[0]["content"] == "be brief"
+    assert trimmed[-1]["content"].startswith("turn 99 ")
+    assert len(trimmed) <= 41
+    assert sum(len(m["content"]) for m in trimmed) <= 20_000
