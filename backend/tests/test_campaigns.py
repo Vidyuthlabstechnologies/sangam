@@ -285,7 +285,7 @@ async def test_tick_resumes_a_campaign_when_calling_hours_open(
     clock.now = datetime(2026, 11, 16, 3, 45)  # 09:15 IST
     r = await client.post("/campaigns/tick", headers={"X-Scheduler-Secret": "s3cret-tick-value"})
     assert r.status_code == 200, r.text
-    assert r.json() == {"running": 1, "advanced": 1, "failed": 0}
+    assert r.json() == {"running": 1, "advanced": 1, "failed": 0, "transcripts_purged": 0}
     assert len(placed) == 2
     # A second tick with both lines busy dials nobody new.
     await client.post("/campaigns/tick", headers={"X-Scheduler-Secret": "s3cret-tick-value"})
@@ -384,3 +384,35 @@ def test_dialling_pauses_when_live_calls_should_cover_the_goal():
     assert engine._enough_in_flight(c, {"connected": 20, "no_answer": 20, "dialing": 10}) is None
     # Too few finished calls to know the hit rate yet.
     assert engine._enough_in_flight(c, {"connected": 5, "dialing": 30}) is None
+
+
+def test_dialling_stops_short_of_overshooting_the_goal():
+    """Once the hit rate is known, only enough new calls are placed to reach the goal (plus a margin)."""
+    from app.core import campaign_engine as engine
+    from app.models.campaign import CallCampaign, ContactStatus
+
+    c = CallCampaign(target_count=50, success_count=10, concurrency=100)
+    # 40 finished, 10 yes: 25% hit rate. 20 live are worth about 5 more.
+    by_status = {ContactStatus.CONNECTED: 30, ContactStatus.NO_ANSWER: 10, ContactStatus.DIALING: 20}
+    assert engine._dials_needed(c, by_status) == 168  # (50-10-5)/0.25 * 1.2
+    c.success_count = 48
+    assert engine._dials_needed(c, by_status) == 0  # live calls already cover the last 2
+    assert engine._dials_needed(c, {ContactStatus.CONNECTED: 5}) is None  # rate not known yet
+
+
+async def test_callback_request_reaches_the_call_inbox(client, auth_headers, tenant, monkeypatch, placed, db_session):
+    """'Our team will call you back' must put the person in the business's inbox."""
+    Clock(monkeypatch)
+    c = await _live_campaign(client, auth_headers, concurrency=1)
+    await client.post(f"/campaigns/{c['id']}/contacts", json={"csv": _csv(2)}, headers=auth_headers)
+    await client.post(f"/campaigns/{c['id']}/start", json={}, headers=auth_headers)
+    await _webhook(client, placed[0], final={"callback_requested": "yes", "callback_time": "after 6 pm",
+                                             "summary": "Busy now, asked for an evening call"})
+    # Retried webhook: still one entry.
+    await _webhook(client, placed[0], final={"callback_requested": "yes"})
+    inbox = (await client.get("/agent-callbacks", headers=auth_headers)).json()
+    items = inbox if isinstance(inbox, list) else inbox.get("items", inbox.get("callbacks", []))
+    assert len(items) == 1
+    entry = items[0]
+    assert entry["preferred_time"] == "after 6 pm"
+    assert "evening call" in (entry.get("notes") or "")

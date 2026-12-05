@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 data class ChatMessage(
     val role: String,
     val content: String,
+    val isError: Boolean = false,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -69,8 +70,12 @@ fun AIAssistantScreen(
                 shadowElevation = 8.dp,
             ) {
                 Row(
+                    // Edge-to-edge: without these the box sat under the gesture/nav bar,
+                    // and the keyboard covered it, so nothing could be typed.
                     modifier = Modifier
                         .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -91,13 +96,23 @@ fun AIAssistantScreen(
                                 loading = true
                                 scope.launch {
                                     try {
-                                        val llmMessages = messages.map { LLMMessage(it.role, it.content) }
+                                        // Our own error notes are not part of the conversation, and a
+                                        // long chat is trimmed so every send does not grow the prompt.
+                                        val llmMessages = messages
+                                            .filterNot { it.isError }
+                                            .takeLast(20)
+                                            .map { LLMMessage(it.role, it.content) }
                                         val response = ApiClient.aiApi.llmComplete(
                                             LLMRequest(messages = llmMessages)
                                         )
-                                        messages = messages + ChatMessage("assistant", response.content)
+                                        val answer = response.content?.trim().orEmpty()
+                                        messages = messages + if (answer.isNotEmpty()) {
+                                            ChatMessage("assistant", answer)
+                                        } else {
+                                            ChatMessage("assistant", str(R.string.no_answer_came_back), isError = true)
+                                        }
                                     } catch (e: Exception) {
-                                        messages = messages + ChatMessage("assistant", friendlyError(e, str(R.string.get_an_answer)))
+                                        messages = messages + ChatMessage("assistant", friendlyError(e, str(R.string.get_an_answer)), isError = true)
                                     }
                                     loading = false
                                 }

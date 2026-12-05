@@ -3,6 +3,8 @@ package com.sangam.app.ui.screens
 import com.sangam.app.ui.components.displayPhone
 import com.sangam.app.ui.components.nativeLanguageName
 import com.sangam.app.ui.components.str
+import com.sangam.app.network.PhoneNumbers
+import com.sangam.app.util.csvRow
 
 import com.sangam.app.ui.components.SecondaryButton
 import com.sangam.app.ui.components.PrimaryButton
@@ -166,10 +168,8 @@ fun CallInboxScreen(
                             val csv = buildString {
                                 appendLine("Caller Name,Phone,Service,Language,Urgency,Preferred Time,Status,Notes")
                                 leads.forEach {
-                                    appendLine(
-                                        listOf(it.callerName, it.callerPhone, it.service, it.language, it.urgency, it.preferredTime, it.status, it.notes)
-                                            .joinToString(",", transform = ::csvCell)
-                                    )
+                                    // Escaped: these fields hold what callers said, and must not run as formulas.
+                                    appendLine(csvRow(it.callerName, it.callerPhone, it.service, it.language, it.urgency, it.preferredTime, it.status, it.notes))
                                 }
                             }
                             val share = Intent(Intent.ACTION_SEND).apply {
@@ -326,8 +326,13 @@ fun CallInboxScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             PrimaryButton(
                                 onClick = {
-                                    val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${lead.callerPhone}"))
-                                    context.startActivity(dial)
+                                    val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(lead.callerPhone)))
+                                    // Tablets and some work profiles have no dialer; that must not crash the app.
+                                    try {
+                                        context.startActivity(dial)
+                                    } catch (_: android.content.ActivityNotFoundException) {
+                                        actionError = str(R.string.device_cannot_call_number, displayPhone(lead.callerPhone))
+                                    }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = SangamObsidian),
                                 modifier = Modifier.weight(1f),
@@ -340,10 +345,23 @@ fun CallInboxScreen(
 
                             SecondaryButton(
                                 onClick = {
-                                    val msg = Uri.encode(str(R.string.hello_following_up_on_your_enquiry, lead.callerName, lead.service))
-                                    val digits = lead.callerPhone.filter { it.isDigit() }.let { if (it.length == 10) "91$it" else it }
-                                    val wa = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=$msg"))
-                                    context.startActivity(wa)
+                                    // "site_visit" is the backend's id; "Caller" is our placeholder, not a name.
+                                    val name = lead.callerName.takeIf { it.isNotBlank() && it != "Caller" }
+                                    val topic = lead.service.replace('_', ' ').takeIf { it.isNotBlank() && it != "unclear" }
+                                    val text = when {
+                                        name != null && topic != null -> str(R.string.hello_following_up_on_your_enquiry, name, topic)
+                                        topic != null -> str(R.string.wa_follow_up_topic, topic)
+                                        name != null -> str(R.string.wa_follow_up_named, name)
+                                        else -> str(R.string.wa_follow_up_plain)
+                                    }
+                                    val digits = PhoneNumbers.toE164(lead.callerPhone)?.removePrefix("+")
+                                        ?: lead.callerPhone.filter { it.isDigit() }
+                                    val wa = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=" + Uri.encode(text)))
+                                    try {
+                                        context.startActivity(wa)
+                                    } catch (_: android.content.ActivityNotFoundException) {
+                                        actionError = str(R.string.err_install_whatsapp)
+                                    }
                                 },
                                 border = BorderStroke(1.dp, SangamObsidian),
                                 modifier = Modifier.weight(1f),
@@ -401,13 +419,3 @@ fun CallInboxScreen(
     }
 }
 
-/**
- * One CSV cell. Names and notes come from what callers said, so they can contain quotes,
- * commas or newlines, or start with = + - @ and run as a formula when the sheet is opened
- * in Excel or Google Sheets. Quote everything, double inner quotes, and defuse formulas.
- */
-internal fun csvCell(value: String): String {
-    val plainNumber = Regex("^\\+?[0-9 ]+$").matches(value)
-    val v = if (!plainNumber && value.isNotEmpty() && value[0] in "=+-@\t\r") "'$value" else value
-    return "\"" + v.replace("\"", "\"\"") + "\""
-}

@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sangam.app.network.serverDetail
 import retrofit2.HttpException
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -53,6 +54,8 @@ fun friendlyError(e: Throwable?, action: String = str(R.string.load_this)): Stri
         401, 403 -> str(R.string.your_session_has_expired_sign_out)
         404 -> str(R.string.could_not_it_may_have_been, action)
         429 -> str(R.string.too_many_requests_wait_a_minute)
+        // The server says why it refused (wrong hours, missing field); that beats a code number.
+        400, 409, 413, 422 -> e.serverDetail() ?: str(R.string.could_not_error_try_again, action, e.code())
         in 500..599 -> str(R.string.sangamitra_is_having_trouble_right_now, action)
         else -> str(R.string.could_not_error_try_again, action, e.code())
     }

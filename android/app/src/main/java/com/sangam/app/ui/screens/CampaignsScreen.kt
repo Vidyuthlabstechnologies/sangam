@@ -2,6 +2,7 @@ package com.sangam.app.ui.screens
 
 import com.sangam.app.R
 import com.sangam.app.ui.components.str
+import androidx.activity.compose.BackHandler
 
 import android.content.Context
 import android.net.Uri
@@ -39,6 +40,7 @@ import com.sangam.app.ui.theme.SangamMuted
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.sangam.app.network.serverDetail
 import retrofit2.HttpException
 
 /**
@@ -100,6 +102,8 @@ fun CampaignsScreen(onBack: () -> Unit = {}, onOpenCampaign: (String) -> Unit = 
             }
         },
     ) { padding ->
+        // System back closes the form first, like its Cancel button.
+        BackHandler(enabled = creating) { creating = false }
         if (creating) {
             NewCampaignForm(
                 agents = agents,
@@ -219,7 +223,7 @@ private fun NewCampaignForm(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
-    var goal by remember { mutableStateOf("Site visit booked") }
+    var goal by remember { mutableStateOf(str(R.string.default_campaign_goal)) }
     var target by remember { mutableStateOf("50") }
     var pitch by remember { mutableStateOf("") }
     var business by remember { mutableStateOf("") }
@@ -232,6 +236,12 @@ private fun NewCampaignForm(
     var csvLabel by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    // A failed start (outside calling hours, a bad file) must not leave a new
+    // duplicate campaign behind on every retry. The draft made on the first try
+    // is reused while its settings and file stay the same.
+    var draftId by remember { mutableStateOf<String?>(null) }
+    var draftRequest by remember { mutableStateOf<CampaignCreateRequest?>(null) }
+    var uploadedCsv by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         // Default to the business's own language rather than a fixed one.
@@ -350,27 +360,43 @@ private fun NewCampaignForm(
                         scope.launch {
                             try {
                                 val api = ApiClient.campaignApi
-                                val c = api.create(
-                                    CampaignCreateRequest(
-                                        name = name.trim(),
-                                        mode = if (simulate) "simulation" else "live",
-                                        app_id = if (simulate) null else agent?.app_id,
-                                        goal = goal.trim(),
-                                        target_count = targetN,
-                                        language = language,
-                                        pitch = pitch.trim().ifBlank { null },
-                                        business_name = business.trim().ifBlank { null },
-                                        concurrency = concurrency.toInt(),
-                                        consent_confirmed = consent,
-                                    )
+                                val request = CampaignCreateRequest(
+                                    name = name.trim(),
+                                    mode = if (simulate) "simulation" else "live",
+                                    app_id = if (simulate) null else agent?.app_id,
+                                    goal = goal.trim(),
+                                    target_count = targetN,
+                                    language = language,
+                                    pitch = pitch.trim().ifBlank { null },
+                                    business_name = business.trim().ifBlank { null },
+                                    concurrency = concurrency.toInt(),
+                                    consent_confirmed = consent,
                                 )
-                                val up = api.uploadContacts(c.id, ContactsUploadRequest(csv))
-                                if (up.added == 0) {
-                                    message = str(R.string.no_callable_numbers_in_that_file, up.invalid_count, up.suppressed)
-                                } else {
-                                    api.start(c.id)
-                                    onStarted(c.id)
+                                var id = draftId
+                                if (id != null && (request != draftRequest || (uploadedCsv != null && uploadedCsv != csv))) {
+                                    // Settings or the file changed since the last try: drop that draft
+                                    // so no one from the old list gets called, and start clean.
+                                    try { api.cancel(id) } catch (_: Exception) { }
+                                    id = null
+                                    draftId = null
+                                    uploadedCsv = null
                                 }
+                                if (id == null) {
+                                    id = api.create(request).id
+                                    draftId = id
+                                    draftRequest = request
+                                }
+                                if (uploadedCsv != csv) {
+                                    val up = api.uploadContacts(id, ContactsUploadRequest(csv))
+                                    if (up.campaign.contacts_total == 0) {
+                                        message = str(R.string.no_callable_numbers_in_that_file, up.invalid_count, up.suppressed)
+                                        busy = false
+                                        return@launch
+                                    }
+                                    uploadedCsv = csv
+                                }
+                                api.start(id)
+                                onStarted(id)
                             } catch (e: Exception) {
                                 message = describeCampaignError(e)
                             }
@@ -421,13 +447,7 @@ private fun readText(context: Context, uri: Uri): String? = try {
 
 fun describeCampaignError(e: Exception): String = when (e) {
     is HttpException -> {
-        val detail = try {
-            e.response()?.errorBody()?.string()?.let { body ->
-                Regex("\"detail\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1)
-            }
-        } catch (_: Exception) {
-            null
-        }
+        val detail = e.serverDetail()
         when (e.code()) {
             402 -> str(R.string.calling_not_switched_on)
             404 -> str(R.string.that_campaign_or_agent_is_not)

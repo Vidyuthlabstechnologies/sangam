@@ -43,9 +43,18 @@ fun ApprovalsScreen(onWorkflowClick: (String) -> Unit, onBack: () -> Unit = {}) 
 
     suspend fun refresh() {
         try {
-            val resp = ApiClient.api.listWorkflows(pageSize = 50)
+            // Approvals live on workflows; read every page, not only the newest
+            // 50 workflows, or an older one waiting for a decision never shows.
+            val all = mutableListOf<com.sangam.app.network.WorkflowResponse>()
+            var page = 1
+            while (page <= 20) {
+                val resp = ApiClient.api.listWorkflows(page = page, pageSize = 50)
+                all += resp.items
+                if (resp.items.isEmpty() || all.size >= resp.total) break
+                page++
+            }
             // Gson ignores Kotlin defaults, so a missing list arrives as null.
-            approvals = resp.items.flatMap { wf ->
+            approvals = all.flatMap { wf ->
                 @Suppress("USELESS_ELVIS")
                 (wf.approvals ?: emptyList()).map { ApprovalListItem(it.id, wf.id, wf.name, it.status, it.required_actors) }
             }

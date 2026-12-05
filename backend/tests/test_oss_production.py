@@ -251,3 +251,17 @@ async def test_metrics_do_not_include_raw_paths(client):
     assert "sangam_http_requests_total" in body
     assert 'path="/health"' in body
     assert "9876543210" not in body
+
+
+@pytest.mark.asyncio
+async def test_metrics_are_private_in_production(client, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "metrics_token", None)
+    assert (await client.get("/metrics")).status_code == 404
+    monkeypatch.setattr(settings, "metrics_token", "m3trics-token")
+    assert (await client.get("/metrics", headers={"Authorization": "Bearer wrong"})).status_code == 404
+    ok = await client.get("/metrics", headers={"Authorization": "Bearer m3trics-token"})
+    assert ok.status_code == 200
+    assert "sangam_http_requests_total" in ok.text

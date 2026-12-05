@@ -103,21 +103,13 @@ class SangamFirebaseService : FirebaseMessagingService() {
                     description = getString(R.string.channel_sla_desc)
                 },
             )
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_PAYMENT,
-                    getString(R.string.channel_payment),
-                    NotificationManager.IMPORTANCE_DEFAULT,
-                ).apply {
-                    description = getString(R.string.channel_payment_desc)
-                },
-            )
+            // Billing was removed: drop the payments channel older builds created.
+            manager.deleteNotificationChannel("sangam_payment")
         }
     }
 
     companion object {
         const val CHANNEL_GENERAL = "sangam_general"
         const val CHANNEL_SLA = "sangam_sla"
-        const val CHANNEL_PAYMENT = "sangam_payment"
     }
 }

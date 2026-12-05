@@ -92,6 +92,8 @@ class TenantService:
             tenant.gstin = None
             tenant.assigned_did = None
             tenant.owner_actor_id = None
+            tenant.dlt_entity_id = None
+            tenant.caller_id = None
             tenant.metering_key = None
             tenant.deployment_status = STATUS_DELETED
             deleted += ["business_profile", "assigned_did_binding"]
@@ -119,6 +121,9 @@ class TenantService:
             "total_minutes_consumed": round((tenant.total_seconds_consumed or 0) / 60, 2),
             "referral_code": tenant.referral_code,
             "metering_key": tenant.metering_key,
+            "dlt_entity_id": tenant.dlt_entity_id,
+            "caller_id": tenant.caller_id,
+            "retention_days": tenant.retention_days or 90,
         }
 
     async def record_usage(self, tenant_id: str, duration_seconds: int) -> None:

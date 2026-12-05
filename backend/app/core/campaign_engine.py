@@ -58,6 +58,8 @@ from app.models.samvaad import (
     SamvaadCallAttempt,
     SamvaadCallStatus,
 )
+from app.core.compliance import ai_identity_variables, disclosed_opener
+from app.models.voice_callback import VoiceCallback
 from app.models.sangamitra_release import utcnow_naive
 
 logger = logging.getLogger("sangam.campaigns")
@@ -256,6 +258,43 @@ async def _add_dnc(session: AsyncSession, tenant_id: str, phone: str, reason: st
         session.add(DoNotCallEntry(tenant_id=tenant_id, phone=phone, reason=reason))
 
 
+# Variables an agent sets when the person wants a human or a call back later.
+_HANDOFF_VARIABLES = ("callback_requested", "wants_callback", "human_handoff", "transfer_to_human", "needs_human")
+
+
+def _wants_a_person(final_vars: dict[str, Any] | None) -> bool:
+    if not final_vars:
+        return False
+    return any(str(final_vars.get(k, "")).strip().lower() in _TRUTHY for k in _HANDOFF_VARIABLES)
+
+
+def _hand_off_to_staff(
+    session: AsyncSession, campaign: CallCampaign, contact: CampaignContact, final_vars: dict[str, Any]
+) -> None:
+    """Put the person in the business's call inbox so a human calls them back.
+
+    The agent tells people "our team will call you back"; before this nothing
+    reached the team, so those promises were silently broken.
+    """
+    preferred = next(
+        (str(final_vars[k]) for k in ("callback_time", "preferred_time", "call_back_at") if final_vars.get(k)), None
+    )
+    session.add(
+        VoiceCallback(
+            call_id=f"campaign-{contact.id}-{contact.attempts}"[:64],
+            tenant_id=campaign.tenant_id,
+            caller_name=(contact.name or None) and contact.name[:100],
+            caller_phone=contact.phone[:16],
+            service=(campaign.goal or "campaign")[:64],
+            preferred_time=preferred[:100] if preferred else None,
+            language=(contact.language or campaign.language or "")[:16] or None,
+            urgency="high" if str(final_vars.get("urgency", "")).lower() == "high" else "normal",
+            notes=f"From campaign \"{campaign.name}\". {contact.summary or ''}".strip()[:1000],
+            duration_seconds=int(contact.duration_seconds or 0),
+        )
+    )
+
+
 async def apply_outcome(
     session: AsyncSession,
     campaign: CallCampaign,
@@ -280,6 +319,8 @@ async def apply_outcome(
         if final_vars and _truthy(final_vars.get("opt_out", "")):
             contact.opted_out = True
             await _add_dnc(session, campaign.tenant_id, contact.phone, "opted_out")
+        if not contact.opted_out and campaign.mode == "live" and _wants_a_person(final_vars):
+            _hand_off_to_staff(session, campaign, contact, final_vars or {})
     if contact.succeeded:
         campaign.success_count += 1
     if (
@@ -292,6 +333,36 @@ async def apply_outcome(
         contact.status = status
 
 
+async def _single_call_finished(session: AsyncSession, call: SamvaadCallAttempt) -> None:
+    """A one-off call from Voice Agents: honour "stop calling" and "call me back" like campaigns do."""
+    final_vars = call.final_agent_variables or {}
+    if call.status != ContactStatus.CONNECTED or not call.user_phone or not final_vars:
+        return
+    if _truthy(final_vars.get("opt_out", "")):
+        await _add_dnc(session, call.tenant_id, call.user_phone, "opted_out")
+    elif _wants_a_person(final_vars):
+        exists = await session.scalar(
+            select(VoiceCallback.id).where(VoiceCallback.call_id == f"call-{call.id}")
+        )
+        if exists is None:
+            preferred = next(
+                (str(final_vars[k]) for k in ("callback_time", "preferred_time", "call_back_at") if final_vars.get(k)),
+                None,
+            )
+            session.add(
+                VoiceCallback(
+                    call_id=f"call-{call.id}",
+                    tenant_id=call.tenant_id,
+                    caller_phone=call.user_phone[:16],
+                    service="callback",
+                    preferred_time=preferred[:100] if preferred else None,
+                    notes=summarize(call.status, final_vars, call.transcript)[:1000],
+                    duration_seconds=int(call.duration_seconds or 0),
+                )
+            )
+    await session.commit()
+
+
 async def on_call_finished(
     session: AsyncSession, call: SamvaadCallAttempt, webhook_url_for: WebhookUrlFor
 ) -> None:
@@ -300,6 +371,7 @@ async def on_call_finished(
         await session.execute(select(CampaignContact).where(CampaignContact.call_id == call.id))
     ).scalar_one_or_none()
     if contact is None:
+        await _single_call_finished(session, call)
         return
     campaign = await _lock_campaign(session, contact.campaign_id)
     if campaign is None:
@@ -592,6 +664,27 @@ def _enough_in_flight(campaign: CallCampaign, by_status: dict[str, int]) -> str 
     return None
 
 
+def _dials_needed(campaign: CallCampaign, by_status: dict[str, int]) -> int | None:
+    """How many more calls are likely needed to reach the goal, once the hit rate is known.
+
+    _enough_in_flight only stops dialling when live calls already cover the
+    goal; without this cap each tick still filled every free line, so a demo
+    with a goal of 50 ended near 90 yeses (and live campaigns would ring
+    dozens of people after the goal was certain). A 20% margin covers bad luck;
+    a shortfall is dialled on the next tick.
+    """
+    finished = sum(by_status.get(s, 0) for s in (ContactStatus.CONNECTED, ContactStatus.NO_ANSWER,
+                                                  ContactStatus.BUSY, ContactStatus.FAILED))
+    if finished < 20 or campaign.success_count == 0:
+        return None
+    rate = campaign.success_count / finished
+    live = by_status.get(ContactStatus.DIALING, 0)
+    remaining = campaign.target_count - campaign.success_count - live * rate
+    if remaining <= 0:
+        return 0
+    return max(1, math.ceil(remaining / rate * 1.2))
+
+
 async def _hold(campaign: CallCampaign, session: AsyncSession, now: datetime) -> str | None:
     """Why this campaign may not dial right now, or None."""
     if campaign.mode == "simulation":
@@ -629,6 +722,9 @@ async def advance(session: AsyncSession, campaign_id: Any, webhook_url_for: Webh
         return campaign
 
     batch = min(free, SIM_DIALS_PER_TICK if campaign.mode == "simulation" else LIVE_DIALS_PER_TICK)
+    needed = _dials_needed(campaign, by_status)
+    if needed is not None:
+        batch = min(batch, needed)
     rows = await session.execute(
         select(CampaignContact)
         .where(CampaignContact.campaign_id == campaign.id, CampaignContact.status == ContactStatus.PENDING)
@@ -723,10 +819,15 @@ async def _dial_live(
             "goal": campaign.goal,
             "pitch": campaign.pitch or "",
             **(contact.variables or {}),
+            # Last, so a CSV column cannot switch the disclosure off.
+            **ai_identity_variables(campaign.business_name),
         }
         overrides: dict[str, Any] = {"initial_language_name": contact.language or campaign.language}
-        if campaign.opening_line:
-            overrides["initial_bot_message"] = campaign.opening_line.replace("{name}", contact.name or "")[:500]
+        opener = disclosed_opener(
+            (campaign.opening_line or "").replace("{name}", contact.name or ""), campaign.business_name
+        )
+        if opener:
+            overrides["initial_bot_message"] = opener
         async with gate:
             try:
                 return await client.create_outbound_call(

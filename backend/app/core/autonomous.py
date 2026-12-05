@@ -14,6 +14,7 @@ from app.core.sarvam import SarvamAI
 from app.core.audit import AuditService
 from app.core.notifications import notify_workflow_event
 from app.core.safe_eval import safe_evaluate
+from app.core.access import org_column_match
 
 logger = logging.getLogger("sangam.autonomous")
 
@@ -42,11 +43,18 @@ async def auto_approve_low_risk(
         return False
 
     try:
+        # The approving agent must belong to the workflow's own organization:
+        # an agent from another customer must never sign this customer's
+        # approval, and its id must not leak into their approval record.
         auto_approver_result = await session.execute(
-            select(Actor).where(
+            select(Actor)
+            .where(
                 Actor.type == ActorType.AGENT,
                 Actor.is_active == True,
+                org_column_match(Actor.zitadel_org_id, workflow.organization_id),
             )
+            .order_by(Actor.created_at)
+            .limit(1)
         )
         auto_approver = auto_approver_result.scalar_one_or_none()
         if not auto_approver:
@@ -164,10 +172,13 @@ async def agent_auto_execute(
         return False
 
     result = await session.execute(
-        select(Actor).where(
+        select(Actor)
+        .where(
             Actor.type == ActorType.AGENT,
             Actor.is_active == True,
+            org_column_match(Actor.zitadel_org_id, workflow.organization_id),
         )
+        .order_by(Actor.created_at)
     )
     agents = result.scalars().all()
     if not agents:

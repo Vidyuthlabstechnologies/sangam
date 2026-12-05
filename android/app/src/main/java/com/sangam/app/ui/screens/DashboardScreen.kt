@@ -54,6 +54,7 @@ fun DashboardScreen(
     onNavigateToVendors: () -> Unit = {},
     onOpenWorkflow: (String) -> Unit = {},
     onSignOut: () -> Unit = {},
+    onNavigateToBusinessSettings: () -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var confirmSignOut by remember { mutableStateOf(false) }
@@ -148,6 +149,9 @@ fun DashboardScreen(
                 actions = {
                     IconButton(onClick = { showLanguages = true }) {
                         Icon(Icons.Default.Translate, contentDescription = str(R.string.app_language))
+                    }
+                    IconButton(onClick = onNavigateToBusinessSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = str(R.string.bs_title))
                     }
                     IconButton(onClick = { confirmSignOut = true }) {
                         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = str(R.string.sign_out_2))

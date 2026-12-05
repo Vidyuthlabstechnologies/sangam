@@ -1,12 +1,10 @@
 package com.sangam.app.ui.screens
 
 import com.sangam.app.R
-import com.sangam.app.ui.components.formatServerTime
 import com.sangam.app.ui.components.displayPhone
 import com.sangam.app.ui.components.AGENT_LANGUAGE_LABELS
 import com.sangam.app.ui.components.agentLanguageForCode
 import com.sangam.app.ui.components.agentLanguageLabel
-import com.sangam.app.ui.components.normalizePhone
 import com.sangam.app.ui.components.str
 
 import com.sangam.app.ui.components.SecondaryButton
@@ -35,6 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.sangam.app.network.ApiClient
 import com.sangam.app.network.OutboundCallRequest
+import com.sangam.app.network.PhoneNumbers
+import com.sangam.app.network.serverDetail
+import com.sangam.app.util.ServerTime
 import com.sangam.app.network.TranscriptMessageDto
 import com.sangam.app.network.VOICE_AGENT_LANGUAGES
 import com.sangam.app.network.VoiceAgentCallDto
@@ -239,8 +240,9 @@ private fun OutboundCallCard(agent: VoiceAgentDto, language: String, onPlaced: (
     var phone by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    val normalized = normalizePhone(phone)
-    val valid = normalized != null
+    // Folds 98765 43210, 098765..., +91 0987... to one E.164 number before dialling.
+    val e164 = PhoneNumbers.toE164(phone)
+    val valid = e164 != null
     val showInvalid = phone.count { it.isDigit() } >= 10 && !valid
 
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
@@ -261,12 +263,13 @@ private fun OutboundCallCard(agent: VoiceAgentDto, language: String, onPlaced: (
             )
             PrimaryButton(
                 onClick = {
+                    val number = e164 ?: return@PrimaryButton
                     busy = true
                     message = null
                     scope.launch {
                         message = try {
                             ApiClient.voiceAgentApi.placeCall(
-                                OutboundCallRequest(agent.app_id, normalized ?: phone.trim(), language)
+                                OutboundCallRequest(agent.app_id, number, language)
                             )
                             onPlaced()
                             str(R.string.calling_now_the_result_shows_under)
@@ -300,7 +303,7 @@ private fun CallRow(call: VoiceAgentCallDto, onClick: () -> Unit) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(displayPhone(call.user_phone), fontWeight = FontWeight.Bold)
                 Text(
-                    formatServerTime(call.created_at),
+                    ServerTime.label(call.created_at),
                     style = MaterialTheme.typography.bodySmall,
                     color = SangamMuted,
                 )
@@ -473,11 +476,7 @@ private fun describeError(e: Exception): String = when (e) {
         402 -> str(R.string.calling_not_switched_on)
         404 -> str(R.string.this_agent_is_not_set_up)
         409 -> {
-            val detail = runCatching {
-                e.response()?.errorBody()?.string()?.let { body ->
-                    Regex("\"detail\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1)
-                }
-            }.getOrNull().orEmpty()
+            val detail = e.serverDetail().orEmpty()
             when {
                 detail.contains("outbound phone number", ignoreCase = true) -> str(R.string.err_agent_no_outbound_number)
                 detail.contains("21:00") || detail.contains("IST") -> str(R.string.calls_go_out_only_between_9)
