@@ -103,7 +103,7 @@ async def test_client_cannot_set_risk_score_to_force_auto_approval(client, db_se
         "/approvals/",
         json={
             "workflow_id": wf.json()["id"],
-            "required_actors": [str(uuid.uuid4())],
+            "required_actors": [actor_id],
             "strategy": "any",
             "condition": "True",
         },
@@ -366,3 +366,54 @@ async def test_provider_errors_do_not_reach_the_client(client, monkeypatch):
     )
     assert resp.status_code == 502
     assert "SECRET" not in resp.text and "sarvam.ai" not in resp.text
+
+
+# ------------------------------------------------------------ round 2
+@pytest.mark.asyncio
+async def test_approvals_cannot_name_people_from_another_organization(client):
+    headers, me = await _user(client, "org-p-owner", organization_id="org-p")
+    _, outsider = await _user(client, "org-q-person", organization_id="org-q")
+    wf = await client.post("/workflows/", json={"name": "Internal"}, headers=headers)
+    created = await client.post(
+        "/approvals/", json={"workflow_id": wf.json()["id"], "required_actors": [outsider]}, headers=headers
+    )
+    assert created.status_code == 404
+
+    mine = await client.post(
+        "/approvals/", json={"workflow_id": wf.json()["id"], "required_actors": [me]}, headers=headers
+    )
+    assert mine.status_code == 201
+    approval_id = mine.json()["id"]
+    escalated = await client.post(f"/approvals/{approval_id}/escalate", json={"escalated_to": outsider}, headers=headers)
+    assert escalated.status_code == 404
+    delegated = await client.post(
+        f"/approvals/{approval_id}/delegate", json={"from_actor": me, "to_actor": outsider}, headers=headers
+    )
+    assert delegated.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_socket_transcription_is_capped_in_size_and_pace():
+    from app.core.streaming import MAX_STT_PER_MINUTE, MAX_VOICE_CHUNK_B64, StreamManager
+
+    manager = StreamManager()
+    ws = object()
+    assert manager.allow_transcription(ws, "a" * (MAX_VOICE_CHUNK_B64 + 1)) == "Audio chunk too large"
+    assert manager.allow_transcription(ws, {"not": "a string"}) == "Audio chunk too large"
+    for _ in range(MAX_STT_PER_MINUTE):
+        assert manager.allow_transcription(ws, "AAAA") is None
+    assert manager.allow_transcription(ws, "AAAA") is not None
+
+
+@pytest.mark.asyncio
+async def test_closed_socket_leaves_its_workflow_subscriptions():
+    from app.core.streaming import StreamManager
+
+    manager = StreamManager()
+    ws = object()
+    manager._ws_actor[id(ws)] = "actor-1"
+    manager._connections["actor-1"] = {ws}
+    manager._connections["wf:123"] = {ws}
+    await manager.disconnect(ws)
+    assert "wf:123" not in manager._connections
+    assert "actor-1" not in manager._connections
