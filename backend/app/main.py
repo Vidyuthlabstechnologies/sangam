@@ -74,6 +74,7 @@ async def _ensure_added_columns() -> None:
         ("tenant_wallets", "caller_id", "VARCHAR(20)"),
         ("tenant_wallets", "retention_days", "INTEGER"),
         ("call_campaigns", "purpose", "VARCHAR(16) NOT NULL DEFAULT 'service'"),
+        ("samvaad_call_attempts", "user_phone", "VARCHAR(20)"),
     )
     try:
         async with engine.begin() as conn:

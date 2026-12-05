@@ -333,6 +333,36 @@ async def apply_outcome(
         contact.status = status
 
 
+async def _single_call_finished(session: AsyncSession, call: SamvaadCallAttempt) -> None:
+    """A one-off call from Voice Agents: honour "stop calling" and "call me back" like campaigns do."""
+    final_vars = call.final_agent_variables or {}
+    if call.status != ContactStatus.CONNECTED or not call.user_phone or not final_vars:
+        return
+    if _truthy(final_vars.get("opt_out", "")):
+        await _add_dnc(session, call.tenant_id, call.user_phone, "opted_out")
+    elif _wants_a_person(final_vars):
+        exists = await session.scalar(
+            select(VoiceCallback.id).where(VoiceCallback.call_id == f"call-{call.id}")
+        )
+        if exists is None:
+            preferred = next(
+                (str(final_vars[k]) for k in ("callback_time", "preferred_time", "call_back_at") if final_vars.get(k)),
+                None,
+            )
+            session.add(
+                VoiceCallback(
+                    call_id=f"call-{call.id}",
+                    tenant_id=call.tenant_id,
+                    caller_phone=call.user_phone[:16],
+                    service="callback",
+                    preferred_time=preferred[:100] if preferred else None,
+                    notes=summarize(call.status, final_vars, call.transcript)[:1000],
+                    duration_seconds=int(call.duration_seconds or 0),
+                )
+            )
+    await session.commit()
+
+
 async def on_call_finished(
     session: AsyncSession, call: SamvaadCallAttempt, webhook_url_for: WebhookUrlFor
 ) -> None:
@@ -341,6 +371,7 @@ async def on_call_finished(
         await session.execute(select(CampaignContact).where(CampaignContact.call_id == call.id))
     ).scalar_one_or_none()
     if contact is None:
+        await _single_call_finished(session, call)
         return
     campaign = await _lock_campaign(session, contact.campaign_id)
     if campaign is None:

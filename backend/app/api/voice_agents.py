@@ -495,6 +495,7 @@ async def place_outbound_call(
         app_id=binding.app_id,
         app_version=binding.app_version,
         user_phone_masked=_mask_phone(body.user_phone_number),
+        user_phone=body.user_phone_number,
         webhook_token_hash=_hash_token(token),
     )
     session.add(attempt)

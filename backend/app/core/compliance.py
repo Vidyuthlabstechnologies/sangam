@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from datetime import timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.campaign import CallCampaign, CampaignContact, DoNotCallEntry
@@ -86,7 +86,7 @@ async def purge_expired(session: AsyncSession, now=None) -> int:
     rows = (
         await session.execute(
             select(SamvaadCallAttempt.id, SamvaadCallAttempt.created_at, SamvaadCallAttempt.tenant_id)
-            .where(SamvaadCallAttempt.transcript.is_not(None))
+            .where(or_(SamvaadCallAttempt.transcript.is_not(None), SamvaadCallAttempt.user_phone.is_not(None)))
             .where(SamvaadCallAttempt.created_at < now - timedelta(days=MIN_RETENTION_DAYS))
             .limit(PURGE_BATCH * 4)
         )
@@ -99,7 +99,7 @@ async def purge_expired(session: AsyncSession, now=None) -> int:
         await session.execute(
             update(SamvaadCallAttempt)
             .where(SamvaadCallAttempt.id.in_(expired))
-            .values(transcript=None, final_agent_variables=None)
+            .values(transcript=None, final_agent_variables=None, user_phone=None)
         )
         wiped += len(expired)
     if wiped:
@@ -127,12 +127,19 @@ async def erase_number(session: AsyncSession, tenant_id: str, phone: str) -> int
         await session.execute(
             update(SamvaadCallAttempt)
             .where(SamvaadCallAttempt.tenant_id == tenant_id, SamvaadCallAttempt.id.in_(call_ids))
-            .values(transcript=None, final_agent_variables=None)
+            .values(transcript=None, final_agent_variables=None, user_phone=None)
         )
+    # One-off calls to this person from Voice Agents.
+    single = await session.execute(
+        update(SamvaadCallAttempt)
+        .where(SamvaadCallAttempt.tenant_id == tenant_id, SamvaadCallAttempt.user_phone == phone)
+        .values(transcript=None, final_agent_variables=None, user_phone=None)
+    )
+    erased_single = single.rowcount or 0
     existing = await session.scalar(
         select(DoNotCallEntry.id).where(DoNotCallEntry.tenant_id == tenant_id, DoNotCallEntry.phone == phone)
     )
     if existing is None:
         session.add(DoNotCallEntry(tenant_id=tenant_id, phone=phone, reason="erased"))
     await session.commit()
-    return len(contacts)
+    return len(contacts) + erased_single
