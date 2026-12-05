@@ -430,4 +430,5 @@
     <string name="hold_calling_hours">Waiting for calling hours (%1$d:00 to %2$d:00 IST).</string>
     <string name="hold_platform_busy">The calling network is busy. Retrying shortly.</string>
     <string name="hold_enough_live">Enough calls are live to reach the goal. Waiting for them before dialling more.</string>
+    <string name="versus_assumptions">One telecaller dials one number at a time: talk time (or 30 s ringing) plus 60 s to dial and take notes per call.</string>
 </resources>

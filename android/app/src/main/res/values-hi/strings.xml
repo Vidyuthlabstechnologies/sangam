@@ -70,7 +70,7 @@
     <string name="stop">रोकें</string>
     <string name="listen">सुनें</string>
     <string name="update_this_call">यह कॉल अपडेट नहीं कर सके</string>
-    <string name="mark">%1$s चिह्नित करें</string>
+    <string name="mark">मार्क करें: %1$s</string>
     <string name="sign_out">साइन आउट करें?</string>
     <string name="you_can_sign_back_in_any">आप कभी भी Google या अपने ईमेल से फिर साइन इन कर सकते हैं।</string>
     <string name="sign_out_2">साइन आउट</string>
@@ -426,4 +426,5 @@
     <string name="hold_calling_hours">कॉलिंग समय का इंतज़ार (%1$d:00 से %2$d:00 IST)।</string>
     <string name="hold_platform_busy">कॉलिंग नेटवर्क व्यस्त है। थोड़ी देर में फिर कोशिश होगी।</string>
     <string name="hold_enough_live">लक्ष्य तक पहुँचने लायक कॉल चल रही हैं। और डायल करने से पहले उनका इंतज़ार है।</string>
+    <string name="versus_assumptions">एक टेलीकॉलर एक बार में एक नंबर डायल करता है: बात का समय (या 30 सेकंड घंटी) और हर कॉल पर डायल करने व नोट लिखने के 60 सेकंड।</string>
 </resources>

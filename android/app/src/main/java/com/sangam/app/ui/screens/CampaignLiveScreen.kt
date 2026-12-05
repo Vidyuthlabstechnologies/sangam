@@ -267,7 +267,7 @@ private fun VersusCard(v: VersusTelecallerDto) {
                 str(R.string.calls_done_keeping_this_pace_by, v.calls_finished, v.telecallers_to_match),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            v.assumptions?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = SangamMuted) }
+            v.assumptions?.let { Text(if (it.startsWith("One telecaller dials one number")) str(R.string.versus_assumptions) else it, style = MaterialTheme.typography.bodySmall, color = SangamMuted) }
         }
     }
 }

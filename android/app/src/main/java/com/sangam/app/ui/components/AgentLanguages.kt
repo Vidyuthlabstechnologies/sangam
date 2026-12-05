@@ -45,3 +45,10 @@ fun languageNameForCode(code: String?): String {
     val name = CODE_TO_NAME[code.substringBefore('-').lowercase()] ?: return code
     return NATIVE_NAMES[name] ?: name
 }
+
+/** A language as the server wrote it ("Kannada", "kn-IN" or already native) in its own script. */
+fun nativeLanguageName(raw: String?): String {
+    if (raw.isNullOrBlank()) return ""
+    NATIVE_NAMES[raw.trim().replaceFirstChar { it.uppercase() }]?.let { return it }
+    return languageNameForCode(raw)
+}

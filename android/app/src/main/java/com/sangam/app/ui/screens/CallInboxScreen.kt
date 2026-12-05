@@ -1,6 +1,7 @@
 package com.sangam.app.ui.screens
 
 import com.sangam.app.ui.components.displayPhone
+import com.sangam.app.ui.components.nativeLanguageName
 import com.sangam.app.ui.components.str
 
 import com.sangam.app.ui.components.SecondaryButton
@@ -288,7 +289,7 @@ fun CallInboxScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(lead.callerName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    listOf(displayPhone(lead.callerPhone), lead.language).filter { it.isNotBlank() }.joinToString(" · "),
+                                    listOf(displayPhone(lead.callerPhone), nativeLanguageName(lead.language)).filter { it.isNotBlank() }.joinToString(" · "),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = SangamMuted,
                                 )

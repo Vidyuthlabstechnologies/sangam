@@ -426,4 +426,5 @@
     <string name="hold_calling_hours">কলের সময়ের অপেক্ষা (%1$d:00 থেকে %2$d:00 IST)।</string>
     <string name="hold_platform_busy">কলিং নেটওয়ার্ক ব্যস্ত। একটু পরে আবার চেষ্টা হবে।</string>
     <string name="hold_enough_live">লক্ষ্যে পৌঁছানোর মতো যথেষ্ট কল চলছে। আরও ডায়াল করার আগে সেগুলোর অপেক্ষা।</string>
+    <string name="versus_assumptions">একজন টেলিকলার একবারে একটি নম্বর ডায়াল করেন: কথার সময় (বা ৩০ সেকেন্ড রিং) আর প্রতি কলে ডায়াল ও নোট নিতে ৬০ সেকেন্ড।</string>
 </resources>

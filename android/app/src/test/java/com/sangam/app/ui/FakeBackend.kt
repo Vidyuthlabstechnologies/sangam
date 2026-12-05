@@ -64,7 +64,7 @@ object FakeBackend {
                       {"id":"k2","name":"Lakshmi Devi","phone":"+919845022222","language":"kn-IN","phase":"ringing","elapsed_seconds":6,"line":null}],
             "recent":[{"id":"k3","name":"Prakash Hegde","phone":"+919845033333","language":"kn-IN","status":"connected","attempts":1,"succeeded":true,"opted_out":false,"summary":"Booked a site visit for Sunday 11 AM","duration_seconds":122.0,"completed_at":"2026-12-05T10:12:00"},
                       {"id":"k4","name":"Asha K","phone":"+919845044444","language":"kn-IN","status":"no_answer","attempts":1,"succeeded":false,"opted_out":false,"summary":"Not interested right now","duration_seconds":35.0,"completed_at":"2026-12-05T10:11:00"}],
-            "versus_telecaller":{"calls_finished":178,"ai_elapsed_seconds":720,"one_telecaller_seconds":32040,"telecallers_to_match":44,"assumptions":"3 min per call"},"simulated":true}"""
+            "versus_telecaller":{"calls_finished":178,"ai_elapsed_seconds":720,"one_telecaller_seconds":32040,"telecallers_to_match":44,"assumptions":"One telecaller dials one number at a time: talk time (or 30 s ringing) plus 60 s to dial and take notes per call."},"simulated":true}"""
         else -> null
     }
 }

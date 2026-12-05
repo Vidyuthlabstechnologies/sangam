@@ -426,4 +426,5 @@
     <string name="hold_calling_hours">कॉलिंगच्या वेळेची वाट पाहत आहे (%1$d:00 ते %2$d:00 IST).</string>
     <string name="hold_platform_busy">कॉलिंग नेटवर्क व्यस्त आहे. थोड्या वेळाने पुन्हा प्रयत्न होईल.</string>
     <string name="hold_enough_live">लक्ष्य गाठण्याइतके कॉल सुरू आहेत. आणखी डायल करण्यापूर्वी त्यांची वाट पाहत आहे.</string>
+    <string name="versus_assumptions">एक टेलिकॉलर एका वेळी एकच नंबर डायल करतो: बोलण्याचा वेळ (किंवा 30 से. रिंग) आणि प्रत्येक कॉलला डायल करून नोंद घेण्यासाठी 60 से.</string>
 </resources>

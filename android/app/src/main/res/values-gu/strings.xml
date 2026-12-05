@@ -426,4 +426,5 @@
     <string name="hold_calling_hours">કૉલિંગ સમયની રાહ (%1$d:00 થી %2$d:00 IST).</string>
     <string name="hold_platform_busy">કૉલિંગ નેટવર્ક વ્યસ્ત છે. થોડી વારમાં ફરી પ્રયાસ થશે.</string>
     <string name="hold_enough_live">લક્ષ્ય સુધી પહોંચવા પૂરતા કૉલ ચાલુ છે. વધુ ડાયલ કરતાં પહેલાં તેની રાહ જોવાય છે.</string>
+    <string name="versus_assumptions">એક ટેલિકૉલર એક સમયે એક જ નંબર ડાયલ કરે છે: વાતનો સમય (અથવા 30 સે. રિંગ) અને દરેક કૉલ પર ડાયલ કરી નોંધ લખવા 60 સે.</string>
 </resources>

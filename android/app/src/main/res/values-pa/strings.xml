@@ -426,4 +426,5 @@
     <string name="hold_calling_hours">ਕਾਲਿੰਗ ਸਮੇਂ ਦੀ ਉਡੀਕ (%1$d:00 ਤੋਂ %2$d:00 IST)।</string>
     <string name="hold_platform_busy">ਕਾਲਿੰਗ ਨੈੱਟਵਰਕ ਰੁੱਝਿਆ ਹੈ। ਥੋੜ੍ਹੀ ਦੇਰ ਵਿੱਚ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਹੋਵੇਗੀ।</string>
     <string name="hold_enough_live">ਟੀਚੇ ਤੱਕ ਪਹੁੰਚਣ ਲਈ ਕਾਫ਼ੀ ਕਾਲਾਂ ਚੱਲ ਰਹੀਆਂ ਹਨ। ਹੋਰ ਡਾਇਲ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਉਨ੍ਹਾਂ ਦੀ ਉਡੀਕ।</string>
+    <string name="versus_assumptions">ਇੱਕ ਟੈਲੀਕਾਲਰ ਇੱਕ ਵੇਲੇ ਇੱਕ ਨੰਬਰ ਡਾਇਲ ਕਰਦਾ ਹੈ: ਗੱਲ ਦਾ ਸਮਾਂ (ਜਾਂ 30 ਸਕਿੰਟ ਘੰਟੀ) ਅਤੇ ਹਰ ਕਾਲ ਤੇ ਡਾਇਲ ਕਰਨ ਤੇ ਨੋਟ ਲਿਖਣ ਲਈ 60 ਸਕਿੰਟ।</string>
 </resources>
