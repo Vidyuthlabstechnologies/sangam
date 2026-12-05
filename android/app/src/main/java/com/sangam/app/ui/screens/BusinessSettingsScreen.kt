@@ -254,7 +254,7 @@ fun BusinessSettingsScreen(onBack: () -> Unit = {}) {
                                 "erased" -> "Asked to be forgotten"
                                 "manual" -> "Added by you"
                                 else -> entry.reason.replace('_', ' ')
-                            } + " · " + formatLocalTime(entry.created_at),
+                            } + " · " + com.sangam.app.util.ServerTime.label(entry.created_at),
                             style = MaterialTheme.typography.bodySmall, color = SangamMuted,
                         )
                     }
@@ -336,21 +336,4 @@ private fun serverMessage(e: Exception, action: String): String {
         }
     }
     return com.sangam.app.ui.components.friendlyError(e, action)
-}
-
-/** A server timestamp (UTC, with or without zone) in the phone's own time, like "5 Dec, 6:00 pm". */
-private fun formatLocalTime(raw: String?): String {
-    if (raw.isNullOrBlank()) return ""
-    return try {
-        val instant = if (raw.endsWith("Z") || Regex("[+-]\\d{2}:\\d{2}$").containsMatchIn(raw)) {
-            java.time.OffsetDateTime.parse(raw).toInstant()
-        } else {
-            java.time.LocalDateTime.parse(raw).toInstant(java.time.ZoneOffset.UTC)
-        }
-        java.time.format.DateTimeFormatter.ofPattern("d MMM, h:mm a")
-            .withZone(java.time.ZoneId.systemDefault())
-            .format(instant)
-    } catch (_: Exception) {
-        raw.take(16).replace('T', ' ')
-    }
 }
