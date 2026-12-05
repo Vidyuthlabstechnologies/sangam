@@ -400,6 +400,33 @@ def test_dialling_stops_short_of_overshooting_the_goal():
     assert engine._dials_needed(c, {ContactStatus.CONNECTED: 5}) is None  # rate not known yet
 
 
+def test_long_running_live_calls_count_as_likely_yeses():
+    """Failures end in seconds and yeses take minutes, so a call that has run long is probably a yes."""
+    from app.core import campaign_engine as engine
+    from app.models.campaign import CallCampaign, ContactStatus
+
+    # 30 quick failures (10-20 s) and 10 yeses (150-240 s) have finished: a flat rate says 25%.
+    finished = [(10.0 + i % 10, False) for i in range(30)] + [(150.0 + i * 10, True) for i in range(10)]
+    # 20 calls are 2 minutes in: every finished call that lasted that long was a yes.
+    expected = engine.expected_yeses_from_live(finished, [120.0] * 20)
+    assert expected == 20
+    # Calls 5 s in look like the whole finished pile.
+    assert engine.expected_yeses_from_live(finished, [5.0] * 4) == 1
+    # A call older than any finished one is judged by the longest finished calls.
+    assert engine.expected_yeses_from_live(finished, [999.0]) == 1
+    assert engine.expected_yeses_from_live([], [60.0]) == 0
+
+    c = CallCampaign(target_count=50, success_count=10, concurrency=100)
+    by_status = {ContactStatus.CONNECTED: 10, ContactStatus.NO_ANSWER: 30, ContactStatus.DIALING: 20}
+    # Flat rate: 20 live are worth 5, so dialling continues; duration-aware: they are worth 20.
+    assert engine._enough_in_flight(c, by_status) is None
+    c.success_count = 31
+    assert engine._enough_in_flight(c, by_status, expected_live=20.0) is not None
+    c.success_count = 10
+    # Projected rate (10+20)/60 = 50%; 20 more yeses needed: 40 calls, plus 20% margin.
+    assert engine._dials_needed(c, by_status, expected_live=20.0) == 48
+
+
 async def test_callback_request_reaches_the_call_inbox(client, auth_headers, tenant, monkeypatch, placed, db_session):
     """'Our team will call you back' must put the person in the business's inbox."""
     Clock(monkeypatch)
