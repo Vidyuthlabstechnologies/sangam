@@ -17,14 +17,16 @@ for the dialling loop and the Indian calling rules it enforces.
 """
 from __future__ import annotations
 
+import csv
 import hmac
+import io
 import logging
 import random
 from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,6 +39,7 @@ from app.api.voice_agents import (
     _webhook_url,
 )
 from app.core import campaign_engine as engine
+from app.core import compliance
 from app.core.tenants import TenantService
 from app.core.samvaad import LANGUAGE_NAMES
 from app.config import settings
@@ -47,6 +50,7 @@ from app.models.campaign import (
     CampaignContact,
     CampaignStatus,
     ContactStatus,
+    DoNotCallEntry,
 )
 
 router = APIRouter(prefix="/campaigns", tags=["campaigns"])
@@ -78,6 +82,7 @@ class CampaignIn(BaseModel):
     success_variable: str = Field("goal_achieved", min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_]+$")
     success_values: list[str] = Field(default_factory=lambda: ["true", "yes"], max_length=10)
     consent_confirmed: bool = False
+    purpose: Literal["service", "promotional"] = "service"
     sim_speed: float = Field(1.0, ge=1.0, le=20.0)
     tenant_id: str | None = None
 
@@ -125,6 +130,7 @@ class CampaignOut(BaseModel):
     window_start_hour: int
     window_end_hour: int
     consent_confirmed: bool
+    purpose: str = "service"
     status: str
     hold_reason: str | None
     sim_speed: float
@@ -179,7 +185,8 @@ def _campaign_out(c: CallCampaign, by_status: dict[str, int]) -> CampaignOut:
         id=c.id, tenant_id=c.tenant_id, name=c.name, mode=c.mode, app_id=c.app_id, goal=c.goal,
         target_count=c.target_count, language=c.language, pitch=c.pitch, business_name=c.business_name,
         concurrency=c.concurrency, max_attempts=c.max_attempts, window_start_hour=c.window_start_hour,
-        window_end_hour=c.window_end_hour, consent_confirmed=c.consent_confirmed, status=c.status,
+        window_end_hour=c.window_end_hour, consent_confirmed=c.consent_confirmed,
+        purpose=c.purpose or "service", status=c.status,
         hold_reason=c.hold_reason, sim_speed=c.sim_speed, success_count=c.success_count,
         contacts_total=sum(by_status.values()), counts=by_status, started_at=c.started_at,
         finished_at=c.finished_at, created_at=c.created_at,
@@ -211,6 +218,87 @@ async def _advance(session: AsyncSession, campaign_id: UUID, webhook_url_for: An
 
 async def _out(session: AsyncSession, campaign: CallCampaign) -> CampaignOut:
     return _campaign_out(campaign, await engine.counts(session, campaign.id))
+
+
+# ---------------------------------------------------------------------------
+# Do-not-call list and erasure (TRAI opt-out, DPDP right to erasure)
+# ---------------------------------------------------------------------------
+
+class DoNotCallIn(BaseModel):
+    phone: str = Field(..., min_length=3, max_length=24)
+    # Also wipe what this business holds about the person (transcripts, CSV
+    # columns, name). The number stays blocked either way.
+    erase: bool = False
+    tenant_id: str | None = None
+
+
+class DoNotCallOut(BaseModel):
+    id: UUID
+    phone: str
+    reason: str
+    created_at: datetime
+
+
+@router.get("/do-not-call", response_model=list[DoNotCallOut])
+async def list_do_not_call(
+    tenant_id: str | None = Query(None),
+    limit: int = Query(200, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
+    session: AsyncSession = Depends(get_session),
+    current_actor: Actor = Depends(get_current_actor),
+):
+    tid = await resolve_tenant(session, current_actor, tenant_id)
+    rows = await session.execute(
+        select(DoNotCallEntry)
+        .where(DoNotCallEntry.tenant_id == tid)
+        .order_by(DoNotCallEntry.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    return [
+        DoNotCallOut(id=e.id, phone=engine.mask_phone(e.phone), reason=e.reason, created_at=e.created_at)
+        for e in rows.scalars().all()
+    ]
+
+
+@router.post("/do-not-call", status_code=201)
+async def add_do_not_call(
+    body: DoNotCallIn,
+    session: AsyncSession = Depends(get_session),
+    current_actor: Actor = Depends(get_current_actor),
+) -> dict[str, Any]:
+    """Block a number for this business; with erase, also forget the person."""
+    tid = await resolve_tenant(session, current_actor, body.tenant_id)
+    phone = engine.normalize_phone(body.phone)
+    if not phone:
+        raise HTTPException(status_code=422, detail="Enter a valid phone number, such as 9876543210")
+    if body.erase:
+        erased = await compliance.erase_number(session, tid, phone)
+        return {"phone": engine.mask_phone(phone), "blocked": True, "calls_erased": erased}
+    exists = await session.scalar(
+        select(DoNotCallEntry.id).where(DoNotCallEntry.tenant_id == tid, DoNotCallEntry.phone == phone)
+    )
+    if exists is None:
+        session.add(DoNotCallEntry(tenant_id=tid, phone=phone, reason="manual"))
+        await session.commit()
+    return {"phone": engine.mask_phone(phone), "blocked": True, "calls_erased": 0}
+
+
+@router.delete("/do-not-call/{entry_id}", status_code=204)
+async def remove_do_not_call(
+    entry_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    current_actor: Actor = Depends(get_current_actor),
+):
+    entry = await session.get(DoNotCallEntry, entry_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    await resolve_tenant(session, current_actor, entry.tenant_id)
+    if entry.reason in ("opted_out", "erased"):
+        # The person asked; only they can undo it, not the business.
+        raise HTTPException(status_code=409, detail="This person asked not to be called; it cannot be removed")
+    await session.delete(entry)
+    await session.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -252,6 +340,7 @@ async def create_campaign(
         success_variable=body.success_variable,
         success_values=[v.strip().lower() for v in body.success_values if v.strip()],
         consent_confirmed=body.consent_confirmed,
+        purpose=body.purpose,
         sim_speed=body.sim_speed if body.mode == "simulation" else 1.0,
     )
     session.add(campaign)
@@ -347,6 +436,16 @@ async def start_campaign(
                 status_code=409,
                 detail="Confirm the list is scrubbed against DND (NCPR) or has opted in before calling",
             )
+        if campaign.purpose == "promotional":
+            tenant = await TenantService(session).get(campaign.tenant_id)
+            if not (tenant and tenant.dlt_entity_id and tenant.caller_id):
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "Promotional calls need your DLT entity id and 140/1600-series caller id "
+                        "(TRAI). Add them in Business profile, or mark the campaign as service."
+                    ),
+                )
         await _binding_for(session, campaign.tenant_id, campaign.app_id or "")
     campaign.status = CampaignStatus.RUNNING
     campaign.started_at = campaign.started_at or engine.now()
@@ -497,6 +596,56 @@ async def list_contacts(
     return [_contact_out(c) for c in rows.scalars().all()]
 
 
+_CSV_FORMULA = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_cell(value: Any) -> str:
+    """A cell Excel and Sheets will not run as a formula (names come from uploads)."""
+    text = "" if value is None else str(value)
+    return "'" + text if text.startswith(_CSV_FORMULA) else text
+
+
+@router.get("/{campaign_id}/export.csv")
+async def export_campaign_csv(
+    campaign_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    current_actor: Actor = Depends(get_current_actor),
+):
+    """Every contact's outcome as a spreadsheet, in upload order.
+
+    Numbers are masked like everywhere else in the API; the row number matches
+    the uploaded list, so results can be joined back to it.
+    """
+    campaign = await _own_campaign(session, current_actor, campaign_id)
+    rows = (
+        await session.execute(
+            select(CampaignContact)
+            .where(CampaignContact.campaign_id == campaign.id)
+            .order_by(CampaignContact.position)
+        )
+    ).scalars().all()
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        ["row", "name", "phone", "language", "status", "goal_met", "opted_out",
+         "attempts", "duration_seconds", "summary", "called_at_ist"]
+    )
+    for c in rows:
+        called = engine.ist_now(c.dialed_at).strftime("%Y-%m-%d %H:%M") if c.dialed_at else ""
+        writer.writerow([
+            c.position + 1, _csv_cell(c.name), engine.mask_phone(c.phone), c.language or "", c.status,
+            "yes" if c.succeeded else "no", "yes" if c.opted_out else "no", c.attempts,
+            int(c.duration_seconds) if c.duration_seconds is not None else "",
+            _csv_cell(c.summary), called,
+        ])
+    safe = "".join(ch if ch.isalnum() else "-" for ch in campaign.name)[:40].strip("-") or "campaign"
+    return Response(
+        content="\ufeff" + buf.getvalue(),  # BOM so Excel reads Indian scripts correctly
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{safe}-results.csv"'},
+    )
+
+
 @router.get("/{campaign_id}/contacts/{contact_id}", response_model=ContactDetailOut)
 async def get_contact(
     campaign_id: UUID,
@@ -634,4 +783,11 @@ async def tick_running_campaigns(
             await session.rollback()
             failed += 1
             logger.exception("Campaign tick failed for %s", campaign_id)
-    return {"running": len(ids), "advanced": advanced, "failed": failed}
+    # DPDP: transcripts past each business's retention are wiped a batch per tick.
+    try:
+        purged = await compliance.purge_expired(session)
+    except Exception:
+        await session.rollback()
+        purged = 0
+        logger.exception("Transcript retention purge failed")
+    return {"running": len(ids), "advanced": advanced, "failed": failed, "transcripts_purged": purged}

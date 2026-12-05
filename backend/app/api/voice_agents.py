@@ -58,6 +58,7 @@ from app.api.dependencies import get_current_actor
 from app.api.onboarding import _is_admin, resolve_tenant
 from app.config import settings
 from app.core import campaign_engine
+from app.core.compliance import ai_identity_variables, disclosed_opener
 from app.core.campaign_engine import LEGAL_END_HOUR, LEGAL_START_HOUR, normalize_phone
 from app.core.tenants import TenantService
 from app.core.oidc import InvalidAccessToken, link_actor, verify_access_token_async, websocket_token
@@ -499,11 +500,13 @@ async def place_outbound_call(
     session.add(attempt)
     await session.commit()
 
+    tenant = await TenantService(session).get(tid)
+    business_name = tenant.business_name if tenant else None
     overrides = {
         k: v
         for k, v in {
             "initial_language_name": body.initial_language_name,
-            "initial_bot_message": body.initial_bot_message,
+            "initial_bot_message": disclosed_opener(body.initial_bot_message, business_name),
         }.items()
         if v
     }
@@ -516,7 +519,7 @@ async def place_outbound_call(
             user_phone_number=body.user_phone_number,
             webhook_url=_webhook_url(request, token),
             webhook_metadata={"call_id": str(attempt.id)},
-            agent_variables=body.agent_variables,
+            agent_variables={**(body.agent_variables or {}), **ai_identity_variables(business_name)},
             overrides=overrides or None,
         )
     except HTTPException as exc:

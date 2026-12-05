@@ -58,6 +58,7 @@ from app.models.samvaad import (
     SamvaadCallAttempt,
     SamvaadCallStatus,
 )
+from app.core.compliance import ai_identity_variables, disclosed_opener
 from app.models.sangamitra_release import utcnow_naive
 
 logger = logging.getLogger("sangam.campaigns")
@@ -723,10 +724,15 @@ async def _dial_live(
             "goal": campaign.goal,
             "pitch": campaign.pitch or "",
             **(contact.variables or {}),
+            # Last, so a CSV column cannot switch the disclosure off.
+            **ai_identity_variables(campaign.business_name),
         }
         overrides: dict[str, Any] = {"initial_language_name": contact.language or campaign.language}
-        if campaign.opening_line:
-            overrides["initial_bot_message"] = campaign.opening_line.replace("{name}", contact.name or "")[:500]
+        opener = disclosed_opener(
+            (campaign.opening_line or "").replace("{name}", contact.name or ""), campaign.business_name
+        )
+        if opener:
+            overrides["initial_bot_message"] = opener
         async with gate:
             try:
                 return await client.create_outbound_call(

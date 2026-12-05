@@ -285,7 +285,7 @@ async def test_tick_resumes_a_campaign_when_calling_hours_open(
     clock.now = datetime(2026, 11, 16, 3, 45)  # 09:15 IST
     r = await client.post("/campaigns/tick", headers={"X-Scheduler-Secret": "s3cret-tick-value"})
     assert r.status_code == 200, r.text
-    assert r.json() == {"running": 1, "advanced": 1, "failed": 0}
+    assert r.json() == {"running": 1, "advanced": 1, "failed": 0, "transcripts_purged": 0}
     assert len(placed) == 2
     # A second tick with both lines busy dials nobody new.
     await client.post("/campaigns/tick", headers={"X-Scheduler-Secret": "s3cret-tick-value"})
