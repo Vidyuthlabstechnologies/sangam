@@ -336,7 +336,7 @@
     <string name="ai_calling_campaigns">AI कॉलिंग मोहिमा</string>
     <string name="new_campaign">नवीन मोहीम</string>
     <string name="hundreds_of_calls_at_once">एकाच वेळी शेकडो कॉल</string>
-    <string name="give_your_agent_a_list_and">तुमच्या एजंटला यादी आणि लक्ष्य द्या, उदा. 50 साइट भेटी बुक. तो सर्वांना एकाच वेळी तेलुगु, हिंदी किंवा इंग्रजीत कॉल करतो आणि लक्ष्य गाठताच थांबतो.</string>
+    <string name="give_your_agent_a_list_and">तुमच्या एजंटला एक यादी आणि लक्ष्य द्या, उदा. 50 साइट व्हिजिट बुक. तो 11 भारतीय भाषांपैकी कोणत्याही भाषेत सर्वांना एकाच वेळी कॉल करतो आणि लक्ष्य पूर्ण होताच थांबतो.</string>
     <string name="starting">सुरू करत आहे</string>
     <string name="try_a_simulation_no_real_calls">सिम्युलेशन वापरून पहा (खरे कॉल नाहीत)</string>
     <string name="your_campaigns">तुमच्या मोहिमा</string>
@@ -418,8 +418,9 @@
     <string name="phone_number_not_valid">हा योग्य नंबर वाटत नाही</string>
     <string name="calling_not_switched_on">तुमच्या व्यवसायासाठी कॉलिंग अजून सुरू झालेले नाही. लाइव्ह होण्यासाठी आम्हाला लिहा.</string>
     <string name="err_agent_no_outbound_number">या एजंटकडे बाहेर कॉल करण्यासाठी अजून नंबर नाही. सेट करण्यासाठी आम्हाला लिहा.</string>
-    <string name="err_campaign_ended">हे कॅम्पेन संपले आहे. पुन्हा कॉल करण्यासाठी नवीन सुरू करा.</string>
+    <string name="err_campaign_ended">ही मोहीम संपली आहे. पुन्हा कॉल करण्यासाठी नवीन मोहीम सुरू करा.</string>
     <string name="err_upload_contacts_first">आधी तुमची संपर्क यादी जोडा.</string>
     <string name="err_confirm_dnd_first">यादी DND (NCPR) शी तपासली आहे किंवा लोकांनी कॉलला संमती दिली आहे याची खात्री करा.</string>
-    <string name="err_campaign_state_changed">दरम्यान कॅम्पेन बदलले आहे. रिफ्रेश करून पुन्हा प्रयत्न करा.</string>
+    <string name="err_campaign_state_changed">दरम्यान मोहीम बदलली आहे. रिफ्रेश करून पुन्हा प्रयत्न करा.</string>
+    <string name="err_number_on_do_not_call">हा नंबर तुमच्या \'कॉल करू नका\' यादीत आहे.</string>
 </resources>

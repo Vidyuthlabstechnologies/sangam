@@ -194,22 +194,22 @@ private fun GoalCard(l: CampaignLiveDto) {
     val progress by animateFloatAsState(l.progress.toFloat().coerceIn(0f, 1f), animationSpec = tween(800), label = "goal")
     val reached = c.status == "target_reached"
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(132.dp)) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(112.dp)) {
                 CircularProgressIndicator(
                     progress = { progress },
                     modifier = Modifier.fillMaxSize(),
-                    strokeWidth = 12.dp,
+                    strokeWidth = 10.dp,
                     color = if (reached) SuccessGreen else MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 )
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${c.success_count}", fontSize = 40.sp, fontWeight = FontWeight.Bold)
+                    Text("${c.success_count}", fontSize = 34.sp, fontWeight = FontWeight.Bold)
                     Text(str(R.string.of, c.target_count), style = MaterialTheme.typography.bodyMedium, color = SangamMuted)
                 }
             }
-            Spacer(Modifier.width(20.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Spacer(Modifier.width(16.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
                 Text(c.goal, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 CampaignStatusChip(c)
                 Text(

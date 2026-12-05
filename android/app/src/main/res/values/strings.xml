@@ -340,7 +340,7 @@
     <string name="ai_calling_campaigns">AI Calling Campaigns</string>
     <string name="new_campaign">New campaign</string>
     <string name="hundreds_of_calls_at_once">Hundreds of calls at once</string>
-    <string name="give_your_agent_a_list_and">Give your agent a list and a goal, such as 50 site visits booked. It calls everyone in parallel in Telugu, Hindi or English, and stops the moment the goal is met.</string>
+    <string name="give_your_agent_a_list_and">Give your agent a list and a goal, such as 50 site visits booked. It calls everyone in parallel in any of 11 Indian languages, and stops the moment the goal is met.</string>
     <string name="starting">Starting</string>
     <string name="try_a_simulation_no_real_calls">Try a simulation (no real calls)</string>
     <string name="your_campaigns">Your campaigns</string>
@@ -426,4 +426,5 @@
     <string name="err_upload_contacts_first">Add your contact list first.</string>
     <string name="err_confirm_dnd_first">Confirm the list is checked against DND (NCPR) or the people agreed to be called.</string>
     <string name="err_campaign_state_changed">This campaign changed in the meantime. Refresh and try again.</string>
+    <string name="err_number_on_do_not_call">This number is on your do-not-call list.</string>
 </resources>

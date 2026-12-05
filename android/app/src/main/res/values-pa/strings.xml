@@ -336,7 +336,7 @@
     <string name="ai_calling_campaigns">AI ਕਾਲਿੰਗ ਮੁਹਿੰਮਾਂ</string>
     <string name="new_campaign">ਨਵੀਂ ਮੁਹਿੰਮ</string>
     <string name="hundreds_of_calls_at_once">ਇੱਕੋ ਵਾਰ ਸੈਂਕੜੇ ਕਾਲਾਂ</string>
-    <string name="give_your_agent_a_list_and">ਆਪਣੇ ਏਜੰਟ ਨੂੰ ਸੂਚੀ ਅਤੇ ਟੀਚਾ ਦਿਓ, ਜਿਵੇਂ 50 ਸਾਈਟ ਮੁਲਾਕਾਤਾਂ ਬੁੱਕ। ਇਹ ਸਭ ਨੂੰ ਇੱਕੋ ਵਾਰ ਤੇਲਗੂ, ਹਿੰਦੀ ਜਾਂ ਅੰਗਰੇਜ਼ੀ ਵਿੱਚ ਕਾਲ ਕਰਦਾ ਹੈ ਅਤੇ ਟੀਚਾ ਪੂਰਾ ਹੁੰਦੇ ਹੀ ਰੁਕ ਜਾਂਦਾ ਹੈ।</string>
+    <string name="give_your_agent_a_list_and">ਆਪਣੇ ਏਜੰਟ ਨੂੰ ਇੱਕ ਸੂਚੀ ਅਤੇ ਟੀਚਾ ਦਿਓ, ਜਿਵੇਂ 50 ਸਾਈਟ ਵਿਜ਼ਿਟ ਬੁੱਕ। ਇਹ 11 ਭਾਰਤੀ ਭਾਸ਼ਾਵਾਂ ਵਿੱਚੋਂ ਕਿਸੇ ਵਿੱਚ ਵੀ ਸਭ ਨੂੰ ਇੱਕੋ ਵੇਲੇ ਕਾਲ ਕਰਦਾ ਹੈ ਅਤੇ ਟੀਚਾ ਪੂਰਾ ਹੁੰਦੇ ਹੀ ਰੁਕ ਜਾਂਦਾ ਹੈ।</string>
     <string name="starting">ਸ਼ੁਰੂ ਹੋ ਰਿਹਾ ਹੈ</string>
     <string name="try_a_simulation_no_real_calls">ਸਿਮੂਲੇਸ਼ਨ ਅਜ਼ਮਾਓ (ਅਸਲੀ ਕਾਲਾਂ ਨਹੀਂ)</string>
     <string name="your_campaigns">ਤੁਹਾਡੀਆਂ ਮੁਹਿੰਮਾਂ</string>
@@ -418,8 +418,9 @@
     <string name="phone_number_not_valid">ਇਹ ਸਹੀ ਨੰਬਰ ਨਹੀਂ ਲੱਗਦਾ</string>
     <string name="calling_not_switched_on">ਤੁਹਾਡੇ ਕਾਰੋਬਾਰ ਲਈ ਕਾਲਿੰਗ ਅਜੇ ਚਾਲੂ ਨਹੀਂ ਹੈ। ਲਾਈਵ ਹੋਣ ਲਈ ਸਾਨੂੰ ਲਿਖੋ।</string>
     <string name="err_agent_no_outbound_number">ਇਸ ਏਜੰਟ ਕੋਲ ਬਾਹਰ ਕਾਲ ਕਰਨ ਲਈ ਅਜੇ ਨੰਬਰ ਨਹੀਂ ਹੈ। ਸੈੱਟ ਕਰਵਾਉਣ ਲਈ ਸਾਨੂੰ ਲਿਖੋ।</string>
-    <string name="err_campaign_ended">ਇਹ ਕੈਂਪੇਨ ਖ਼ਤਮ ਹੋ ਗਿਆ ਹੈ। ਦੁਬਾਰਾ ਕਾਲ ਕਰਨ ਲਈ ਨਵਾਂ ਸ਼ੁਰੂ ਕਰੋ।</string>
+    <string name="err_campaign_ended">ਇਹ ਮੁਹਿੰਮ ਖ਼ਤਮ ਹੋ ਗਈ ਹੈ। ਦੁਬਾਰਾ ਕਾਲ ਕਰਨ ਲਈ ਨਵੀਂ ਮੁਹਿੰਮ ਸ਼ੁਰੂ ਕਰੋ।</string>
     <string name="err_upload_contacts_first">ਪਹਿਲਾਂ ਆਪਣੀ ਸੰਪਰਕ ਸੂਚੀ ਜੋੜੋ।</string>
     <string name="err_confirm_dnd_first">ਪੱਕਾ ਕਰੋ ਕਿ ਸੂਚੀ DND (NCPR) ਨਾਲ ਜਾਂਚੀ ਗਈ ਹੈ ਜਾਂ ਲੋਕਾਂ ਨੇ ਕਾਲ ਲਈ ਸਹਿਮਤੀ ਦਿੱਤੀ ਹੈ।</string>
-    <string name="err_campaign_state_changed">ਇਸ ਦੌਰਾਨ ਕੈਂਪੇਨ ਬਦਲ ਗਿਆ ਹੈ। ਰੀਫ੍ਰੈਸ਼ ਕਰਕੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।</string>
+    <string name="err_campaign_state_changed">ਇਸ ਦੌਰਾਨ ਮੁਹਿੰਮ ਬਦਲ ਗਈ ਹੈ। ਰੀਫ੍ਰੈਸ਼ ਕਰਕੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।</string>
+    <string name="err_number_on_do_not_call">ਇਹ ਨੰਬਰ ਤੁਹਾਡੀ \'ਕਾਲ ਨਾ ਕਰੋ\' ਸੂਚੀ ਵਿੱਚ ਹੈ।</string>
 </resources>

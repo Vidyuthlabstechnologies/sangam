@@ -336,7 +336,7 @@
     <string name="ai_calling_campaigns">AI ಕರೆ ಅಭಿಯಾನಗಳು</string>
     <string name="new_campaign">ಹೊಸ ಅಭಿಯಾನ</string>
     <string name="hundreds_of_calls_at_once">ಒಂದೇ ಬಾರಿಗೆ ನೂರಾರು ಕರೆಗಳು</string>
-    <string name="give_your_agent_a_list_and">ನಿಮ್ಮ ಏಜೆಂಟ್‌ಗೆ ಒಂದು ಪಟ್ಟಿ ಮತ್ತು ಗುರಿ ನೀಡಿ, ಉದಾ. 50 ಸೈಟ್ ಭೇಟಿ ಬುಕ್ಕಿಂಗ್. ಅದು ಎಲ್ಲರಿಗೂ ಒಟ್ಟಿಗೆ ತೆಲುಗು, ಹಿಂದಿ ಅಥವಾ ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಕರೆ ಮಾಡಿ, ಗುರಿ ತಲುಪಿದ ಕ್ಷಣ ನಿಲ್ಲಿಸುತ್ತದೆ.</string>
+    <string name="give_your_agent_a_list_and">ನಿಮ್ಮ ಏಜೆಂಟ್‌ಗೆ ಒಂದು ಪಟ್ಟಿ ಮತ್ತು ಗುರಿ ನೀಡಿ, ಉದಾ. 50 ಸೈಟ್ ವಿಸಿಟ್ ಬುಕ್. ಇದು 11 ಭಾರತೀಯ ಭಾಷೆಗಳಲ್ಲಿ ಯಾವುದರಲ್ಲಾದರೂ ಎಲ್ಲರಿಗೂ ಒಟ್ಟಿಗೆ ಕರೆ ಮಾಡಿ, ಗುರಿ ತಲುಪಿದ ಕೂಡಲೇ ನಿಲ್ಲುತ್ತದೆ.</string>
     <string name="starting">ಆರಂಭವಾಗುತ್ತಿದೆ</string>
     <string name="try_a_simulation_no_real_calls">ಸಿಮ್ಯುಲೇಶನ್ ಪ್ರಯತ್ನಿಸಿ (ನಿಜವಾದ ಕರೆಗಳಿಲ್ಲ)</string>
     <string name="your_campaigns">ನಿಮ್ಮ ಅಭಿಯಾನಗಳು</string>
@@ -422,4 +422,5 @@
     <string name="err_upload_contacts_first">ಮೊದಲು ನಿಮ್ಮ ಸಂಪರ್ಕ ಪಟ್ಟಿಯನ್ನು ಸೇರಿಸಿ.</string>
     <string name="err_confirm_dnd_first">ಪಟ್ಟಿಯನ್ನು DND (NCPR) ಜೊತೆ ಪರಿಶೀಲಿಸಲಾಗಿದೆ ಅಥವಾ ಜನರು ಕರೆಗೆ ಒಪ್ಪಿದ್ದಾರೆ ಎಂದು ಖಚಿತಪಡಿಸಿ.</string>
     <string name="err_campaign_state_changed">ಈ ನಡುವೆ ಅಭಿಯಾನ ಬದಲಾಗಿದೆ. ರಿಫ್ರೆಶ್ ಮಾಡಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</string>
+    <string name="err_number_on_do_not_call">ಈ ಸಂಖ್ಯೆ ನಿಮ್ಮ \'ಕರೆ ಮಾಡಬೇಡಿ\' ಪಟ್ಟಿಯಲ್ಲಿದೆ.</string>
 </resources>

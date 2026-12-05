@@ -336,7 +336,7 @@
     <string name="ai_calling_campaigns">AI కాలింగ్ క్యాంపెయిన్లు</string>
     <string name="new_campaign">కొత్త క్యాంపెయిన్</string>
     <string name="hundreds_of_calls_at_once">ఒకేసారి వందల కాల్స్</string>
-    <string name="give_your_agent_a_list_and">మీ ఏజెంట్‌కు ఒక జాబితా, ఒక లక్ష్యం ఇవ్వండి, ఉదా. 50 సైట్ విజిట్ బుకింగ్‌లు. అది అందరికీ ఒకేసారి తెలుగు, హిందీ లేదా ఇంగ్లీష్‌లో కాల్ చేసి, లక్ష్యం చేరిన వెంటనే ఆపుతుంది.</string>
+    <string name="give_your_agent_a_list_and">మీ ఏజెంట్‌కు ఒక జాబితా, లక్ష్యం ఇవ్వండి, ఉదా. 50 సైట్ విజిట్‌లు బుక్. ఇది 11 భారతీయ భాషల్లో దేనిలోనైనా అందరికీ ఒకేసారి కాల్ చేసి, లక్ష్యం చేరగానే ఆగుతుంది.</string>
     <string name="starting">ప్రారంభమవుతోంది</string>
     <string name="try_a_simulation_no_real_calls">సిమ్యులేషన్ ప్రయత్నించండి (నిజమైన కాల్స్ లేవు)</string>
     <string name="your_campaigns">మీ క్యాంపెయిన్లు</string>
@@ -422,4 +422,5 @@
     <string name="err_upload_contacts_first">ముందుగా మీ కాంటాక్ట్ జాబితాను జోడించండి.</string>
     <string name="err_confirm_dnd_first">జాబితాను DND (NCPR) తో తనిఖీ చేశారని లేదా వారు కాల్‌కు అంగీకరించారని నిర్ధారించండి.</string>
     <string name="err_campaign_state_changed">ఈలోగా క్యాంపెయిన్ మారింది. రిఫ్రెష్ చేసి మళ్లీ ప్రయత్నించండి.</string>
+    <string name="err_number_on_do_not_call">ఈ నంబర్ మీ \'కాల్ చేయవద్దు\' జాబితాలో ఉంది.</string>
 </resources>

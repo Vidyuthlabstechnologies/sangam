@@ -336,7 +336,7 @@
     <string name="ai_calling_campaigns">AI କଲିଂ ଅଭିଯାନ</string>
     <string name="new_campaign">ନୂଆ ଅଭିଯାନ</string>
     <string name="hundreds_of_calls_at_once">ଏକାସାଙ୍ଗରେ ଶହ ଶହ କଲ</string>
-    <string name="give_your_agent_a_list_and">ଆପଣଙ୍କ ଏଜେଣ୍ଟକୁ ଏକ ତାଲିକା ଓ ଲକ୍ଷ୍ୟ ଦିଅନ୍ତୁ, ଯେପରି 50ଟି ସାଇଟ ଭିଜିଟ ବୁକ। ଏହା ସମସ୍ତଙ୍କୁ ଏକାସାଙ୍ଗରେ ତେଲୁଗୁ, ହିନ୍ଦୀ କିମ୍ବା ଇଂରାଜୀରେ କଲ କରେ ଏବଂ ଲକ୍ଷ୍ୟ ପୂରଣ ହେବା ମାତ୍ରେ ବନ୍ଦ ହୁଏ।</string>
+    <string name="give_your_agent_a_list_and">ଆପଣଙ୍କ ଏଜେଣ୍ଟଙ୍କୁ ଏକ ତାଲିକା ଓ ଲକ୍ଷ୍ୟ ଦିଅନ୍ତୁ, ଯେପରି 50ଟି ସାଇଟ୍ ଭିଜିଟ୍ ବୁକ୍। ଏହା 11ଟି ଭାରତୀୟ ଭାଷା ମଧ୍ୟରୁ ଯେକୌଣସିରେ ସମସ୍ତଙ୍କୁ ଏକାସାଙ୍ଗରେ କଲ୍ କରେ ଏବଂ ଲକ୍ଷ୍ୟ ପୂରଣ ହେବା ମାତ୍ରେ ବନ୍ଦ ହୁଏ।</string>
     <string name="starting">ଆରମ୍ଭ ହେଉଛି</string>
     <string name="try_a_simulation_no_real_calls">ସିମୁଲେସନ ଚେଷ୍ଟା କରନ୍ତୁ (ପ୍ରକୃତ କଲ ନୁହେଁ)</string>
     <string name="your_campaigns">ଆପଣଙ୍କ ଅଭିଯାନ</string>
@@ -418,8 +418,9 @@
     <string name="phone_number_not_valid">ଏହା ସଠିକ୍ ନମ୍ବର ପରି ଲାଗୁନାହିଁ</string>
     <string name="calling_not_switched_on">ଆପଣଙ୍କ ବ୍ୟବସାୟ ପାଇଁ କଲିଂ ଏପର୍ଯ୍ୟନ୍ତ ଚାଲୁ ହୋଇନାହିଁ। ଲାଇଭ୍ ହେବାକୁ ଆମକୁ ଲେଖନ୍ତୁ।</string>
     <string name="err_agent_no_outbound_number">ଏହି ଏଜେଣ୍ଟଙ୍କ ପାଖରେ ବାହାରକୁ କଲ୍ କରିବା ପାଇଁ ଏପର୍ଯ୍ୟନ୍ତ ନମ୍ବର ନାହିଁ। ସେଟ୍ କରିବାକୁ ଆମକୁ ଲେଖନ୍ତୁ।</string>
-    <string name="err_campaign_ended">ଏହି କ୍ୟାମ୍ପେନ୍ ଶେଷ ହୋଇଯାଇଛି। ପୁଣି କଲ୍ କରିବାକୁ ନୂଆ ଆରମ୍ଭ କରନ୍ତୁ।</string>
+    <string name="err_campaign_ended">ଏହି ଅଭିଯାନ ଶେଷ ହୋଇଯାଇଛି। ପୁଣି କଲ୍ କରିବାକୁ ନୂଆ ଆରମ୍ଭ କରନ୍ତୁ।</string>
     <string name="err_upload_contacts_first">ପ୍ରଥମେ ଆପଣଙ୍କ ଯୋଗାଯୋଗ ତାଲିକା ଯୋଡ଼ନ୍ତୁ।</string>
     <string name="err_confirm_dnd_first">ନିଶ୍ଚିତ କରନ୍ତୁ ଯେ ତାଲିକା DND (NCPR) ସହ ଯାଞ୍ଚ ହୋଇଛି ବା ଲୋକମାନେ କଲ୍ ପାଇଁ ସମ୍ମତି ଦେଇଛନ୍ତି।</string>
-    <string name="err_campaign_state_changed">ଏହି ସମୟରେ କ୍ୟାମ୍ପେନ୍ ବଦଳିଯାଇଛି। ରିଫ୍ରେସ୍ କରି ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।</string>
+    <string name="err_campaign_state_changed">ଏହି ସମୟରେ ଅଭିଯାନ ବଦଳିଯାଇଛି। ରିଫ୍ରେସ୍ କରି ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।</string>
+    <string name="err_number_on_do_not_call">ଏହି ନମ୍ବର ଆପଣଙ୍କ \'କଲ୍ କରନ୍ତୁ ନାହିଁ\' ତାଲିକାରେ ଅଛି।</string>
 </resources>

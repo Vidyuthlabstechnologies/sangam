@@ -28,6 +28,10 @@ import com.sangam.app.network.CampaignDemoRequest
 import com.sangam.app.network.CampaignDto
 import com.sangam.app.network.ContactsUploadRequest
 import com.sangam.app.network.VOICE_AGENT_LANGUAGES
+import com.sangam.app.ui.components.AGENT_LANGUAGE_LABELS
+import com.sangam.app.ui.components.StatusLabel
+import com.sangam.app.ui.components.agentLanguageForCode
+import com.sangam.app.ui.components.agentLanguageLabel
 import com.sangam.app.network.VoiceAgentDto
 import com.sangam.app.ui.theme.SangamCrimson
 import com.sangam.app.ui.theme.SangamMuted
@@ -181,6 +185,7 @@ private fun CampaignRow(c: CampaignDto, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CampaignStatusChip(c: CampaignDto) {
     val label = when (c.status) {
@@ -192,11 +197,13 @@ fun CampaignStatusChip(c: CampaignDto) {
         "cancelled" -> str(R.string.cancelled)
         else -> c.status
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Labels, not buttons; FlowRow so a long Tamil or Malayalam label moves to the next
+    // line whole instead of breaking mid-word next to "Simulation".
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (c.isSimulation) {
-            AssistChip(onClick = {}, label = { Text(str(R.string.simulation)) })
+            StatusLabel(str(R.string.simulation))
         }
-        AssistChip(onClick = {}, label = { Text(label) })
+        StatusLabel(label)
     }
 }
 
@@ -215,7 +222,7 @@ private fun NewCampaignForm(
     var target by remember { mutableStateOf("50") }
     var pitch by remember { mutableStateOf("") }
     var business by remember { mutableStateOf("") }
-    var language by remember { mutableStateOf("Telugu") }
+    var language by remember { mutableStateOf("Hindi") }
     var concurrency by remember { mutableFloatStateOf(50f) }
     var simulate by remember { mutableStateOf(agents.isEmpty()) }
     var agent by remember { mutableStateOf(agents.firstOrNull()) }
@@ -224,6 +231,12 @@ private fun NewCampaignForm(
     var csvLabel by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        // Default to the business's own language rather than a fixed one.
+        val primary = runCatching { ApiClient.onboardingApi.getMyBusiness()["primary_language"] as? String }.getOrNull()
+        agentLanguageForCode(primary)?.let { language = it }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -272,7 +285,7 @@ private fun NewCampaignForm(
                 modifier = Modifier.fillMaxWidth())
         }
         item {
-            CampaignPicker(str(R.string.default_language), language, VOICE_AGENT_LANGUAGES) { language = VOICE_AGENT_LANGUAGES[it] }
+            CampaignPicker(str(R.string.default_language), agentLanguageLabel(language), AGENT_LANGUAGE_LABELS) { language = VOICE_AGENT_LANGUAGES[it] }
             Text(str(R.string.a_language_column_in_your_file), style = MaterialTheme.typography.bodySmall,
                 color = SangamMuted)
         }

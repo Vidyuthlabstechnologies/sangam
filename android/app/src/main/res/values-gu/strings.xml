@@ -323,7 +323,7 @@
     <string name="channel_sla">સમયમર્યાદાની ચેતવણીઓ</string>
     <string name="channel_sla_desc">કોઈ પગલું સમયમર્યાદાની નજીક હોય અથવા વીતી જાય ત્યારે</string>
     <string name="channel_payment">એકાઉન્ટ</string>
-    <string name="channel_payment_desc">તમારો બિઝનેસ નંબર અને એકાઉન્ટની માહિતી</string>
+    <string name="channel_payment_desc">તમારો વ્યવસાય નંબર અને એકાઉન્ટની માહિતી</string>
     <string name="live">લાઇવ</string>
     <string name="app_language">ભાષા</string>
     <string name="phone_language">ફોનની ભાષા</string>
@@ -336,7 +336,7 @@
     <string name="ai_calling_campaigns">AI કૉલિંગ કૅમ્પેન</string>
     <string name="new_campaign">નવું કૅમ્પેન</string>
     <string name="hundreds_of_calls_at_once">એક સાથે સેંકડો કૉલ</string>
-    <string name="give_your_agent_a_list_and">તમારા એજન્ટને યાદી અને લક્ષ્ય આપો, જેમ કે 50 સાઇટ મુલાકાત બુક. તે બધાને એક સાથે તેલુગુ, હિન્દી અથવા અંગ્રેજીમાં કૉલ કરે છે અને લક્ષ્ય પૂરું થતાં જ અટકી જાય છે.</string>
+    <string name="give_your_agent_a_list_and">તમારા એજન્ટને એક યાદી અને લક્ષ્ય આપો, જેમ કે 50 સાઇટ વિઝિટ બુક. તે 11 ભારતીય ભાષાઓમાંથી કોઈપણમાં બધાને એકસાથે કૉલ કરે છે અને લક્ષ્ય પૂરું થતાં જ અટકે છે.</string>
     <string name="starting">શરૂ થઈ રહ્યું છે</string>
     <string name="try_a_simulation_no_real_calls">સિમ્યુલેશન અજમાવો (સાચા કૉલ નહીં)</string>
     <string name="your_campaigns">તમારા કૅમ્પેન</string>
@@ -405,21 +405,22 @@
     <string name="call_campaigns">કૉલ કૅમ્પેન</string>
     <string name="call_a_list_of_customers">ગ્રાહકોની યાદીને કૉલ કરો</string>
     <string name="paste_your_website_get_number">તમારી વેબસાઇટ આપો અને એવો નંબર મેળવો જેના પર તમારો એજન્ટ જવાબ આપે. લગભગ એક મિનિટ લાગે છે.</string>
-    <string name="agent_ready_number_next">%1$s માટે તમારો એજન્ટ તૈયાર છે. અમે તમારો બિઝનેસ નંબર સેટ કરીને લાઇવ કૉલિંગ ચાલુ કરીશું.</string>
-    <string name="your_agent_ready_number_next">તમારો એજન્ટ તૈયાર છે. અમે તમારો બિઝનેસ નંબર સેટ કરીને લાઇવ કૉલિંગ ચાલુ કરીશું.</string>
+    <string name="agent_ready_number_next">%1$s માટે તમારો એજન્ટ તૈયાર છે. અમે તમારો વ્યવસાય નંબર સેટ કરીને લાઇવ કૉલિંગ ચાલુ કરીશું.</string>
+    <string name="your_agent_ready_number_next">તમારો એજન્ટ તૈયાર છે. અમે તમારો વ્યવસાય નંબર સેટ કરીને લાઇવ કૉલિંગ ચાલુ કરીશું.</string>
     <string name="go_live">લાઇવ કરો</string>
-    <string name="your_business_number_is_live">તમારો બિઝનેસ નંબર લાઇવ છે.</string>
-    <string name="get_your_business_number">તમારો બિઝનેસ નંબર મેળવો</string>
+    <string name="your_business_number_is_live">તમારો વ્યવસાય નંબર લાઇવ છે.</string>
+    <string name="get_your_business_number">તમારો વ્યવસાય નંબર મેળવો</string>
     <string name="team_assigns_your_number">Sangamitra ટીમ તમને અલગ +91 નંબર આપે છે અને તમારા એજન્ટને તેની સાથે જોડે છે. અમને લખો, અમે સેટ કરી આપીશું. ઍપમાં કોઈ ચાર્જ નથી.</string>
     <string name="write_to_get_your_number">તમારો નંબર મેળવવા %1$s પર લખો.</string>
     <string name="email_us_to_go_live">લાઇવ થવા ઇમેઇલ કરો</string>
     <string name="number_appears_once_set_up">ટીમ સેટ કરે એટલે તમારો +91 નંબર અહીં દેખાશે.</string>
     <string name="phone_number_hint">10 અંકનો મોબાઇલ નંબર, વિદેશ માટે +દેશ કોડ</string>
     <string name="phone_number_not_valid">આ સાચો નંબર લાગતો નથી</string>
-    <string name="calling_not_switched_on">તમારા બિઝનેસ માટે કૉલિંગ હજી ચાલુ નથી. લાઇવ થવા અમને લખો.</string>
+    <string name="calling_not_switched_on">તમારા વ્યવસાય માટે કૉલિંગ હજી ચાલુ નથી. લાઇવ થવા અમને લખો.</string>
     <string name="err_agent_no_outbound_number">આ એજન્ટ પાસે બહાર કૉલ કરવા માટે હજી નંબર નથી. સેટ કરાવવા અમને લખો.</string>
-    <string name="err_campaign_ended">આ કેમ્પેન પૂરું થઈ ગયું છે. ફરી કૉલ કરવા નવું શરૂ કરો.</string>
+    <string name="err_campaign_ended">આ કૅમ્પેન પૂરું થઈ ગયું છે. ફરી કૉલ કરવા નવું શરૂ કરો.</string>
     <string name="err_upload_contacts_first">પહેલાં તમારી કૉન્ટેક્ટ યાદી ઉમેરો.</string>
     <string name="err_confirm_dnd_first">ખાતરી કરો કે યાદી DND (NCPR) સાથે ચકાસી છે અથવા લોકોએ કૉલ માટે સંમતિ આપી છે.</string>
-    <string name="err_campaign_state_changed">આ દરમિયાન કેમ્પેન બદલાઈ ગયું છે. રિફ્રેશ કરીને ફરી પ્રયાસ કરો.</string>
+    <string name="err_campaign_state_changed">આ દરમિયાન કૅમ્પેન બદલાઈ ગયું છે. રિફ્રેશ કરીને ફરી પ્રયાસ કરો.</string>
+    <string name="err_number_on_do_not_call">આ નંબર તમારી \'કૉલ ન કરો\' યાદીમાં છે.</string>
 </resources>

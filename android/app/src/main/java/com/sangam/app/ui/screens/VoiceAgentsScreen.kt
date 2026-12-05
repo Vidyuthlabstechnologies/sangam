@@ -2,6 +2,9 @@ package com.sangam.app.ui.screens
 
 import com.sangam.app.R
 import com.sangam.app.ui.components.formatServerTime
+import com.sangam.app.ui.components.AGENT_LANGUAGE_LABELS
+import com.sangam.app.ui.components.agentLanguageForCode
+import com.sangam.app.ui.components.agentLanguageLabel
 import com.sangam.app.ui.components.normalizePhone
 import com.sangam.app.ui.components.str
 
@@ -57,7 +60,8 @@ fun VoiceAgentsScreen(onBack: () -> Unit = {}) {
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<VoiceAgentDto?>(null) }
-    var language by remember { mutableStateOf(str(R.string.english)) }
+    var language by remember { mutableStateOf("English") }
+    var languageTouched by remember { mutableStateOf(false) }
     var session by remember { mutableStateOf<VoiceAgentSession?>(null) }
     var transcriptFor by remember { mutableStateOf<VoiceAgentCallDto?>(null) }
 
@@ -68,6 +72,11 @@ fun VoiceAgentsScreen(onBack: () -> Unit = {}) {
             agents = ApiClient.voiceAgentApi.myAgents()
             if (selected == null || agents.none { it.id == selected?.id }) selected = agents.firstOrNull()
             calls = ApiClient.voiceAgentApi.calls()
+            if (!languageTouched) {
+                // Start in the business's own language (kn-IN -> Kannada), not English.
+                val primary = runCatching { ApiClient.onboardingApi.getMyBusiness()["primary_language"] as? String }.getOrNull()
+                agentLanguageForCode(primary)?.let { language = it }
+            }
         } catch (e: Exception) {
             loadError = describeError(e)
         }
@@ -152,9 +161,9 @@ fun VoiceAgentsScreen(onBack: () -> Unit = {}) {
                     Spacer(Modifier.height(8.dp))
                     Picker(
                         label = str(R.string.language),
-                        value = language,
-                        options = VOICE_AGENT_LANGUAGES,
-                        onPick = { i -> language = VOICE_AGENT_LANGUAGES[i] },
+                        value = agentLanguageLabel(language),
+                        options = AGENT_LANGUAGE_LABELS,
+                        onPick = { i -> language = VOICE_AGENT_LANGUAGES[i]; languageTouched = true },
                     )
                 }
                 item {
@@ -462,7 +471,20 @@ private fun describeError(e: Exception): String = when (e) {
         400, 422 -> str(R.string.check_the_phone_number_use_the)
         402 -> str(R.string.calling_not_switched_on)
         404 -> str(R.string.this_agent_is_not_set_up)
-        409 -> str(R.string.err_agent_no_outbound_number)
+        409 -> {
+            val detail = runCatching {
+                e.response()?.errorBody()?.string()?.let { body ->
+                    Regex("\"detail\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1)
+                }
+            }.getOrNull().orEmpty()
+            when {
+                detail.contains("outbound phone number", ignoreCase = true) -> str(R.string.err_agent_no_outbound_number)
+                detail.contains("21:00") || detail.contains("IST") -> str(R.string.calls_go_out_only_between_9)
+                detail.contains("do-not-call", ignoreCase = true) -> str(R.string.err_number_on_do_not_call)
+                detail.isNotBlank() -> detail
+                else -> str(R.string.something_went_wrong_try_again, e.code())
+            }
+        }
         429 -> str(R.string.too_many_calls_are_still_ringing)
         503 -> str(R.string.voice_agents_are_not_switched_on)
         else -> str(R.string.something_went_wrong_try_again, e.code())

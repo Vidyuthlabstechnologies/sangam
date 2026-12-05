@@ -336,7 +336,7 @@
     <string name="ai_calling_campaigns">AI കോളിംഗ് ക്യാമ്പെയ്‌നുകൾ</string>
     <string name="new_campaign">പുതിയ ക്യാമ്പെയ്ൻ</string>
     <string name="hundreds_of_calls_at_once">ഒരേ സമയം നൂറുകണക്കിന് കോളുകൾ</string>
-    <string name="give_your_agent_a_list_and">ഏജന്റിന് ഒരു പട്ടികയും ലക്ഷ്യവും നൽകുക, ഉദാ. 50 സൈറ്റ് സന്ദർശന ബുക്കിംഗുകൾ. അത് എല്ലാവരെയും ഒരേ സമയം തെലുങ്കിലോ ഹിന്ദിയിലോ ഇംഗ്ലീഷിലോ വിളിച്ച്, ലക്ഷ്യം എത്തിയാലുടൻ നിർത്തും.</string>
+    <string name="give_your_agent_a_list_and">നിങ്ങളുടെ ഏജന്റിന് ഒരു ലിസ്റ്റും ലക്ഷ്യവും നൽകൂ, ഉദാ. 50 സൈറ്റ് വിസിറ്റ് ബുക്ക്. 11 ഇന്ത്യൻ ഭാഷകളിൽ ഏതിലും എല്ലാവരെയും ഒരേസമയം വിളിച്ച്, ലക്ഷ്യം എത്തിയാലുടൻ നിർത്തും.</string>
     <string name="starting">തുടങ്ങുന്നു</string>
     <string name="try_a_simulation_no_real_calls">സിമുലേഷൻ പരീക്ഷിക്കുക (യഥാർത്ഥ കോളുകളില്ല)</string>
     <string name="your_campaigns">നിങ്ങളുടെ ക്യാമ്പെയ്‌നുകൾ</string>
@@ -422,4 +422,5 @@
     <string name="err_upload_contacts_first">ആദ്യം നിങ്ങളുടെ കോൺടാക്ട് ലിസ്റ്റ് ചേർക്കൂ.</string>
     <string name="err_confirm_dnd_first">ലിസ്റ്റ് DND (NCPR) യുമായി പരിശോധിച്ചതാണെന്നോ ആളുകൾ കോളിന് സമ്മതിച്ചതാണെന്നോ ഉറപ്പാക്കൂ.</string>
     <string name="err_campaign_state_changed">ഇതിനിടെ ക്യാമ്പെയ്ൻ മാറി. റിഫ്രഷ് ചെയ്ത് വീണ്ടും ശ്രമിക്കൂ.</string>
+    <string name="err_number_on_do_not_call">ഈ നമ്പർ നിങ്ങളുടെ \'വിളിക്കരുത്\' ലിസ്റ്റിലുണ്ട്.</string>
 </resources>

@@ -336,7 +336,7 @@
     <string name="ai_calling_campaigns">AI কলিং ক্যাম্পেন</string>
     <string name="new_campaign">নতুন ক্যাম্পেন</string>
     <string name="hundreds_of_calls_at_once">একসাথে শত শত কল</string>
-    <string name="give_your_agent_a_list_and">আপনার এজেন্টকে একটি তালিকা ও লক্ষ্য দিন, যেমন 50টি সাইট ভিজিট বুক। এটি সবাইকে একসাথে তেলুগু, হিন্দি বা ইংরেজিতে কল করে এবং লক্ষ্য পূরণ হলেই থেমে যায়।</string>
+    <string name="give_your_agent_a_list_and">আপনার এজেন্টকে একটি তালিকা ও লক্ষ্য দিন, যেমন ৫০টি সাইট ভিজিট বুক। এটি ১১টি ভারতীয় ভাষার যেকোনোটিতে সবাইকে একসাথে কল করে এবং লক্ষ্য পূরণ হলেই থেমে যায়।</string>
     <string name="starting">শুরু হচ্ছে</string>
     <string name="try_a_simulation_no_real_calls">সিমুলেশন চালিয়ে দেখুন (আসল কল নয়)</string>
     <string name="your_campaigns">আপনার ক্যাম্পেন</string>
@@ -422,4 +422,5 @@
     <string name="err_upload_contacts_first">আগে আপনার কন্টাক্ট তালিকা যোগ করুন।</string>
     <string name="err_confirm_dnd_first">নিশ্চিত করুন তালিকাটি DND (NCPR)-এর সাথে মেলানো হয়েছে বা লোকেরা কলে সম্মতি দিয়েছেন।</string>
     <string name="err_campaign_state_changed">এর মধ্যে ক্যাম্পেনটি বদলে গেছে। রিফ্রেশ করে আবার চেষ্টা করুন।</string>
+    <string name="err_number_on_do_not_call">এই নম্বরটি আপনার \'কল করবেন না\' তালিকায় আছে।</string>
 </resources>
