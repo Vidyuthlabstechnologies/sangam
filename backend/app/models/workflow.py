@@ -45,10 +45,10 @@ class Workflow(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
     initiator = relationship("Actor", foreign_keys=[initiator_id])
-    approvals = relationship("Approval", back_populates="workflow", lazy="selectin")
-    handoffs = relationship("Handoff", back_populates="workflow", lazy="selectin")
-    waiting_events = relationship("WaitingEvent", back_populates="workflow", lazy="selectin")
-    exceptions = relationship("ExceptionWorkflow", back_populates="parent_workflow", lazy="selectin")
+    approvals = relationship("Approval", back_populates="workflow", lazy="selectin", cascade="all, delete-orphan")
+    handoffs = relationship("Handoff", back_populates="workflow", lazy="selectin", cascade="all, delete-orphan")
+    waiting_events = relationship("WaitingEvent", back_populates="workflow", lazy="selectin", cascade="all, delete-orphan")
+    exceptions = relationship("ExceptionWorkflow", back_populates="parent_workflow", lazy="selectin", cascade="all, delete-orphan")
 
     @property
     def semantic_boundaries(self) -> List[Dict]:

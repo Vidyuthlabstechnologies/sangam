@@ -9,7 +9,7 @@ from app.db.session import get_session
 from app.models.actor import Actor
 from app.schemas.actor import ActorCreate, ActorUpdate, ActorResponse
 from app.api.dependencies import get_current_actor
-from app.core.access import grants_admin, is_admin, org_column_match
+from app.core.access import grants_admin, is_admin, org_column_match, permission_values
 
 router = APIRouter(prefix="/actors", tags=["actors"])
 
@@ -20,12 +20,25 @@ def _visible_to(actor: Actor):
 
 
 def _reject_privilege_escalation(actor: Actor, roles, permissions) -> None:
+    """A non-admin can hand out only permissions they already hold, and never admin.
+
+    Permissions gate platform-wide tools (``execute`` and
+    ``configure:integrations`` run MCP tools with the platform's GitHub, Slack
+    and SAP credentials), so letting a user add one to their own row, or to an
+    actor they created, is a privilege escalation.
+    """
     if is_admin(actor):
         return
     if grants_admin(roles, permissions):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only an existing admin can assign the admin role or manage:actors",
+        )
+    new_perms = {getattr(p, "value", p) for p in (permissions or [])}
+    if not new_perms <= permission_values(actor):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only an admin can grant a permission you do not hold",
         )
 
 
@@ -109,6 +122,11 @@ async def update_actor(
 
     update_data = data.model_dump(exclude_unset=True)
     if "roles" in update_data or "permissions" in update_data:
+        if not is_admin(current_actor) and actor.id == current_actor.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only an admin can change your roles or permissions",
+            )
         _reject_privilege_escalation(
             current_actor,
             update_data.get("roles", actor.roles),

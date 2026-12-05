@@ -165,6 +165,10 @@ async def create_waiting_event(
     workflow = await load_accessible_workflow(session, current_actor.id, req.workflow_id)
     if workflow is None:
         raise HTTPException(status_code=404, detail="Workflow not found")
+    # The waiting actor must be someone in the workflow's own organization.
+    waiting_actor = await session.get(Actor, req.actor_id)
+    if waiting_actor is None or (waiting_actor.zitadel_org_id or None) != (workflow.organization_id or None):
+        raise HTTPException(status_code=404, detail="Actor not found")
     coordinator = Coordinator(session)
     event = await coordinator.create_waiting_event(
         workflow_id=req.workflow_id,
@@ -182,6 +186,11 @@ async def resolve_waiting_event(
     session: AsyncSession = Depends(get_session),
     current_actor: Actor = Depends(get_current_actor),
 ):
+    # Resolving releases an SLA-bound pause on someone's workflow, so the
+    # caller must be able to see that workflow. A miss is a 404 either way.
+    event = await session.get(WaitingEvent, event_id)
+    if event is None or await load_accessible_workflow(session, current_actor.id, event.workflow_id) is None:
+        raise HTTPException(status_code=404, detail="Waiting event not found")
     coordinator = Coordinator(session)
     await coordinator.resolve_waiting_event(event_id)
     return {"status": "resolved", "event_id": str(event_id)}

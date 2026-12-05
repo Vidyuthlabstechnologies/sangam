@@ -10,6 +10,32 @@ from app.models.actor import Actor
 from app.core.sarvam import SarvamAI, TTS_LANGUAGES, STT_LANGUAGES
 from app.core.semantic_boundary import SemanticBoundaryDetector
 from app.core.retry import retry_async
+
+import logging
+
+logger = logging.getLogger("sangam.sarvam_api")
+
+# Uploads are read into memory before they go to Sarvam; Cloud Run allows a
+# 32 MB request, Sarvam's own limits are far lower.
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+
+
+def _upstream_error(exc: Exception) -> HTTPException:
+    """Log the provider error; tell the client only that it failed.
+
+    Provider messages can carry request URLs, account ids or key fragments.
+    """
+    if isinstance(exc, HTTPException):
+        return exc
+    logger.warning("Sarvam call failed: %s", type(exc).__name__, exc_info=True)
+    return HTTPException(status_code=502, detail="The AI service could not complete this request. Try again.")
+
+
+async def _read_upload(file: UploadFile) -> bytes:
+    data = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds the 25 MB limit")
+    return data
 from app.api.dependencies import get_current_actor
 
 router = APIRouter(prefix="/ai", tags=["sarvam-ai"])
@@ -71,7 +97,7 @@ async def speech_to_text(
 ):
     try:
         sarvam = SarvamAI()
-        audio_data = await file.read()
+        audio_data = await _read_upload(file)
         result = await sarvam.speech_to_text(
             audio_data=audio_data,
             filename=file.filename or "audio.wav",
@@ -88,7 +114,7 @@ async def speech_to_text(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 @router.post("/text-to-speech", response_model=dict)
@@ -113,7 +139,7 @@ async def text_to_speech(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 @router.post("/translate", response_model=dict)
@@ -135,7 +161,7 @@ async def translate(
             "source_language_code": result.source_language_code,
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 async def _call_sarvam_llm(req: LLMRequest):
@@ -165,7 +191,7 @@ async def llm_complete(
             "model": result.model,
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 @router.post("/text-analytics", response_model=dict)
@@ -188,7 +214,7 @@ async def text_analytics(
             )
         return {"answers": answers}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 @router.post("/vision/extract", response_model=dict)
@@ -200,7 +226,7 @@ async def vision_extract(
 ):
     try:
         sarvam = SarvamAI()
-        doc_data = await file.read()
+        doc_data = await _read_upload(file)
         result = await sarvam.vision_extract(
             document_data=doc_data,
             filename=file.filename or "document.pdf",
@@ -212,7 +238,7 @@ async def vision_extract(
             "status": "processing",
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 @router.post("/speech-to-text-translate", response_model=dict)
@@ -224,7 +250,7 @@ async def speech_to_text_translate(
 ):
     try:
         sarvam = SarvamAI()
-        audio_data = await file.read()
+        audio_data = await _read_upload(file)
         result = await sarvam.stt_translate(
             audio_data=audio_data,
             filename=file.filename or "audio.wav",
@@ -235,7 +261,7 @@ async def speech_to_text_translate(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 @router.get("/vision/status/{job_id}", response_model=dict)
@@ -248,7 +274,7 @@ async def vision_status(
         result = await sarvam.vision_job_status(job_id)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 @router.get("/languages", response_model=dict)
@@ -285,7 +311,7 @@ async def identify_language(
         result = await sarvam.identify_language(req.text)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 @router.post("/transliterate", response_model=dict)
@@ -302,7 +328,7 @@ async def transliterate(
         )
         return {"transliterated_text": result}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 @router.post("/detect-boundaries", response_model=dict)
