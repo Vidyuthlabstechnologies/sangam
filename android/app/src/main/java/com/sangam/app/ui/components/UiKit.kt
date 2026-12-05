@@ -24,6 +24,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -191,3 +196,23 @@ fun StatusLabel(
 fun humanize(raw: String): String = raw.lowercase().replace('_', ' ')
     .replaceFirstChar { it.uppercase() }
     .replace(Regex("\\bai\\b", RegexOption.IGNORE_CASE), "AI")
+
+/**
+ * One line of text that shrinks (down to 75%) instead of cutting off. For bottom-bar labels:
+ * "அழைப்புகள்" or "വർക്ക്ഫ്ലോകൾ" at a large system font did not fit a quarter of a 320dp screen.
+ */
+@Composable
+fun FitText(text: String, modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle = LocalTextStyle.current) {
+    var scale by remember(text) { mutableFloatStateOf(1f) }
+    Text(
+        text,
+        modifier = modifier,
+        style = style.copy(fontSize = style.fontSize * scale),
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { result ->
+            if (result.hasVisualOverflow && scale > 0.75f) scale -= 0.05f
+        },
+    )
+}

@@ -1,6 +1,7 @@
 package com.sangam.app.ui.screens
 
 import com.sangam.app.ui.components.str
+import com.sangam.app.ui.components.FitText
 import com.sangam.app.ui.components.LanguageDialog
 import androidx.compose.material.icons.filled.Translate
 
@@ -171,7 +172,7 @@ fun DashboardScreen(
                         selected = index == 0,
                         onClick = onClick,
                         icon = { Icon(icon, contentDescription = null) },
-                        label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                        label = { FitText(label) },
                     )
                 }
             }
@@ -193,38 +194,37 @@ fun DashboardScreen(
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // Mascot sits beside the small label, so the headline gets the full card width:
+                    // Tamil and Malayalam words are long and broke mid-word next to it on 320dp phones.
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 str(R.string.your_voice_agent),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
+                                modifier = Modifier.weight(1f),
                             )
-                            Text(
-                                str(R.string.answer_every_call_in_your_customer),
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
+                            Image(
+                                painter = painterResource(id = R.drawable.mascot_kite_idle),
+                                contentDescription = null,
+                                modifier = Modifier.size(56.dp),
+                                contentScale = ContentScale.Fit,
                             )
-                            Text(
-                                str(R.string.paste_your_website_get_number),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(str(R.string.set_up_or_change), style = MaterialTheme.typography.labelLarge)
-                                Spacer(Modifier.width(4.dp))
-                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
-                            }
                         }
-                        Image(
-                            painter = painterResource(id = R.drawable.mascot_kite_idle),
-                            contentDescription = null,
-                            modifier = Modifier.size(72.dp),
-                            contentScale = ContentScale.Fit,
+                        Text(
+                            str(R.string.answer_every_call_in_your_customer),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
                         )
+                        Text(
+                            str(R.string.paste_your_website_get_number),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(str(R.string.set_up_or_change), style = MaterialTheme.typography.labelLarge)
+                            Spacer(Modifier.width(4.dp))
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
                     }
                 }
             }
