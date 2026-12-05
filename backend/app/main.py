@@ -105,6 +105,10 @@ async def _ensure_tables_and_seed() -> None:
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+        # Before anything reads a table: the seed below selects every mapped
+        # column, so on a database from an older release it failed on the new
+        # ones, and the backfill after it never ran.
+        await _ensure_added_columns()
         async with async_session_factory() as session:
             if settings.environment.strip().lower() == "production":
                 logging.getLogger("sangam.startup").info(
@@ -112,7 +116,6 @@ async def _ensure_tables_and_seed() -> None:
                 )
             else:
                 await seed_demo_tenants(session)
-        await _ensure_added_columns()
     except Exception:
         logging.getLogger("sangam.startup").exception("Table setup/seed skipped")
 

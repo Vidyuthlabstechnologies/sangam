@@ -254,45 +254,6 @@ data class TTSRequest(
     val loudness: Float = 1.0f,
 )
 
-data class PaymentDetailResponse(
-    val id: String,
-    val workflow_id: String?,
-    val amount: Double,
-    val currency: String,
-    val status: String,
-    val method: String?,
-    val description: String?,
-    val created_at: String,
-)
-
-data class EscrowCreateRequest(
-    val workflow_id: String,
-    val payment_id: String,
-    val amount: Double,
-    val release_condition: String? = null,
-)
-
-data class EscrowResponse(
-    val id: String,
-    val status: String,
-    val amount: Double,
-)
-
-data class InvoiceRequest(
-    val workflow_id: String,
-    val payment_id: String,
-    val amount: Double,
-    val description: String? = null,
-    val tax_amount: Double = 0.0,
-)
-
-data class InvoiceResponse(
-    val id: String,
-    val invoice_number: String,
-    val total_amount: Double,
-    val status: String,
-)
-
 data class TTSResponse(
     val audio_base64: String,
     val request_id: String,
@@ -307,29 +268,6 @@ data class LanguagesResponse(
 data class VoicesResponse(
     val voices: Map<String, Any>,
 )
-
-interface SangamPaymentApi {
-    @GET("/payments/{paymentId}")
-    suspend fun getPayment(@Path("paymentId") paymentId: String): PaymentDetailResponse
-
-    @POST("/payments/{paymentId}/refund")
-    suspend fun refundPayment(@Path("paymentId") paymentId: String, @Query("amount") amount: Double? = null): PaymentDetailResponse
-
-    @POST("/payments/escrow")
-    suspend fun createEscrow(@Body request: EscrowCreateRequest): EscrowResponse
-
-    @POST("/payments/escrow/{escrowId}/release")
-    suspend fun releaseEscrow(@Path("escrowId") escrowId: String): EscrowResponse
-
-    @POST("/payments/escrow/{escrowId}/dispute")
-    suspend fun disputeEscrow(@Path("escrowId") escrowId: String): EscrowResponse
-
-    @POST("/payments/invoices")
-    suspend fun createInvoice(@Body request: InvoiceRequest): InvoiceResponse
-
-    @GET("/payments/invoices/{invoiceId}")
-    suspend fun getInvoice(@Path("invoiceId") invoiceId: String): InvoiceResponse
-}
 
 interface SangamAiApi {
     @POST("/ai/llm")
@@ -501,15 +439,6 @@ object ApiClient {
             .create(AuthApi::class.java)
     }
 
-    val paymentApi: SangamPaymentApi by lazy {
-        Retrofit.Builder()
-            .baseUrl(apiBaseUrl())
-            .client(httpClient)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
-            .create(SangamPaymentApi::class.java)
-    }
-
     val aiApi: SangamAiApi by lazy {
         Retrofit.Builder()
             .baseUrl(apiBaseUrl())
@@ -550,5 +479,14 @@ object ApiClient {
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(SangamCampaignApi::class.java)
+    }
+
+    val businessApi: SangamBusinessApi by lazy {
+        Retrofit.Builder()
+            .baseUrl(apiBaseUrl())
+            .client(httpClient.newBuilder().readTimeout(60, TimeUnit.SECONDS).build())
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(SangamBusinessApi::class.java)
     }
 }
