@@ -1,5 +1,7 @@
 package com.sangam.app.ui.screens
 
+import com.sangam.app.network.PhoneNumbers
+import com.sangam.app.util.csvRow
 import com.sangam.app.ui.components.SecondaryButton
 import com.sangam.app.ui.components.PrimaryButton
 import android.content.Intent
@@ -162,7 +164,8 @@ fun CallInboxScreen(
                             val csv = buildString {
                                 appendLine("Caller Name,Phone,Service,Language,Urgency,Preferred Time,Status,Notes")
                                 leads.forEach {
-                                    appendLine("\"${it.callerName}\",\"${it.callerPhone}\",\"${it.service}\",\"${it.language}\",\"${it.urgency}\",\"${it.preferredTime}\",\"${it.status}\",\"${it.notes}\"")
+                                    // Escaped: these fields hold what callers said, and must not run as formulas.
+                                    appendLine(csvRow(it.callerName, it.callerPhone, it.service, it.language, it.urgency, it.preferredTime, it.status, it.notes))
                                 }
                             }
                             val share = Intent(Intent.ACTION_SEND).apply {
@@ -319,8 +322,13 @@ fun CallInboxScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             PrimaryButton(
                                 onClick = {
-                                    val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${lead.callerPhone}"))
-                                    context.startActivity(dial)
+                                    val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(lead.callerPhone)))
+                                    // Tablets and some work profiles have no dialer; that must not crash the app.
+                                    try {
+                                        context.startActivity(dial)
+                                    } catch (_: android.content.ActivityNotFoundException) {
+                                        actionError = "This device cannot place phone calls. Call ${lead.callerPhone} from your phone."
+                                    }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = SangamObsidian),
                                 modifier = Modifier.weight(1f),
@@ -332,10 +340,18 @@ fun CallInboxScreen(
 
                             SecondaryButton(
                                 onClick = {
-                                    val msg = Uri.encode("Hello ${lead.callerName}, following up on your ${lead.service} enquiry.")
-                                    val digits = lead.callerPhone.filter { it.isDigit() }.let { if (it.length == 10) "91$it" else it }
-                                    val wa = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=$msg"))
-                                    context.startActivity(wa)
+                                    // "site_visit" is the backend's id; "Caller" is our placeholder, not a name.
+                                    val greeting = if (lead.callerName == "Caller") "Hello" else "Hello ${lead.callerName}"
+                                    val topic = lead.service.replace('_', ' ').takeIf { it.isNotBlank() && it != "unclear" }
+                                    val text = if (topic != null) "$greeting, following up on your $topic enquiry." else "$greeting, following up on your call."
+                                    val digits = PhoneNumbers.toE164(lead.callerPhone)?.removePrefix("+")
+                                        ?: lead.callerPhone.filter { it.isDigit() }
+                                    val wa = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=" + Uri.encode(text)))
+                                    try {
+                                        context.startActivity(wa)
+                                    } catch (_: android.content.ActivityNotFoundException) {
+                                        actionError = "Install WhatsApp or a browser to message this caller."
+                                    }
                                 },
                                 border = BorderStroke(1.dp, SangamObsidian),
                                 modifier = Modifier.weight(1f),

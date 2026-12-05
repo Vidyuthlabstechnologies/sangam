@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sangam.app.network.serverDetail
 import retrofit2.HttpException
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -46,6 +47,8 @@ fun friendlyError(e: Throwable?, action: String = "load this"): String = when (e
         401, 403 -> "Your session has expired. Sign out and sign in again."
         404 -> "Could not $action. It may have been removed."
         429 -> "Too many requests. Wait a minute and try again."
+        // The server says why it refused (wrong hours, missing field); that beats a code number.
+        400, 409, 413, 422 -> e.serverDetail() ?: "Could not $action (error ${e.code()}). Try again."
         in 500..599 -> "Sangamitra is having trouble right now. Could not $action. Try again in a few minutes."
         else -> "Could not $action (error ${e.code()}). Try again."
     }

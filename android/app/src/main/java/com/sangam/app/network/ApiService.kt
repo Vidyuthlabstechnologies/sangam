@@ -213,6 +213,9 @@ data class LLMRequest(
     val messages: List<LLMMessage>,
     val model: String = "sarvam-30b",
     val temperature: Float = 0.7f,
+    // sarvam-30b reasons before it answers; a small budget is spent thinking and
+    // the answer comes back empty. 4096 is the starter-tier ceiling.
+    val max_tokens: Int = 4096,
 )
 
 data class LLMMessage(
@@ -221,8 +224,9 @@ data class LLMMessage(
 )
 
 data class LLMResponse(
-    val content: String,
-    val model: String,
+    // Gson ignores Kotlin nullability; the model can return no content.
+    val content: String?,
+    val model: String?,
 )
 
 data class TranslateRequest(
