@@ -2,6 +2,7 @@ package com.sangam.app.ui.screens
 
 import com.sangam.app.R
 import com.sangam.app.ui.components.str
+import com.sangam.app.ui.components.FitText
 
 import androidx.compose.ui.text.style.TextOverflow
 import com.sangam.app.ui.components.humanize
@@ -40,7 +41,7 @@ fun ActorsScreen(onBack: () -> Unit = {}) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(str(R.string.people_and_agents)) },
+                title = { FitText(str(R.string.people_and_agents)) },
                 navigationIcon = { BackButton(onBack) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )

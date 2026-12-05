@@ -76,6 +76,7 @@ abstract class ScreenshotBase(private val variant: String, private val fontScale
     }
     @Test fun campaigns() = shoot("15_campaigns") { CampaignsScreen() }
     @Test fun campaignLive() = shoot("16_campaign_live") { CampaignLiveScreen(campaignId = "cp1") }
+    @Test fun businessSettings() = shoot("17_business_settings") { BusinessSettingsScreen() }
     @Test fun addVendor() = shoot("14_add_vendor") {
         AddVendorScreen(onDone = {}, onBack = {}, sampleLicenceBytes = { ByteArray(0) })
     }

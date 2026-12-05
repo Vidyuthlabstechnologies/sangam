@@ -1,6 +1,7 @@
 package com.sangam.app.ui.screens
 
 import com.sangam.app.ui.components.str
+import com.sangam.app.ui.components.FitText
 
 import com.sangam.app.ui.components.friendlyError
 import com.sangam.app.ui.components.BackButton
@@ -77,7 +78,7 @@ fun ApprovalsScreen(onWorkflowClick: (String) -> Unit, onBack: () -> Unit = {}) 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(str(R.string.approvals)) },
+                title = { FitText(str(R.string.approvals)) },
                 navigationIcon = { BackButton(onBack) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,

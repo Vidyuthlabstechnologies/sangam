@@ -3,6 +3,7 @@ package com.sangam.app.ui.screens
 import com.sangam.app.R
 import com.sangam.app.ui.components.displayPhone
 import com.sangam.app.ui.components.str
+import com.sangam.app.ui.components.FitText
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -84,7 +85,7 @@ fun BusinessSettingsScreen(onBack: () -> Unit = {}) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(str(R.string.bs_title)) },
+                title = { FitText(str(R.string.bs_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back))

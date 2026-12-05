@@ -2,6 +2,7 @@ package com.sangam.app.ui.screens
 
 import com.sangam.app.R
 import com.sangam.app.ui.components.str
+import com.sangam.app.ui.components.FitText
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -83,7 +84,7 @@ fun WorkflowDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(str(R.string.workflow), maxLines = 1) },
+                title = { FitText(str(R.string.workflow)) },
                 navigationIcon = { BackButton(onBack) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,

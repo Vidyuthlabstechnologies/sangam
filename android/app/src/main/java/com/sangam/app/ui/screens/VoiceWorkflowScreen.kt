@@ -1,6 +1,7 @@
 package com.sangam.app.ui.screens
 
 import com.sangam.app.ui.components.str
+import com.sangam.app.ui.components.FitText
 
 import com.sangam.app.ui.components.SecondaryButton
 import com.sangam.app.ui.components.PrimaryButton
@@ -118,7 +119,7 @@ fun VoiceWorkflowScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(str(R.string.voice_workflow)) },
+                title = { FitText(str(R.string.voice_workflow)) },
                 navigationIcon = {
                     BackButton(onBack)
                 },

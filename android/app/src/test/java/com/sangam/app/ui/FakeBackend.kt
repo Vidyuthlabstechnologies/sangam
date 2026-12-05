@@ -49,7 +49,8 @@ object FakeBackend {
             {"id":"v2","name":"Mahalaxmi Medicals","legal_name":null,"gstin":null,"address":null,"status":"draft","created_at":"2026-11-02T00:00:00Z","qualification_workflow_id":null,"licences":[],"has_expired_licence":false,"is_qualifiable":false}]"""
         path.startsWith("/vendors/") -> """{"id":"v1","name":"Sri Lakshmi Pharma Distributors","legal_name":"Sri Lakshmi Pharma Distributors Pvt Ltd","gstin":"29ABCDE1234F1Z5","address":"12 Chickpet, Bengaluru 560053","status":"qualified","created_at":"2026-11-01T00:00:00Z","qualification_workflow_id":null,
              "licences":[{"id":"l1","licence_type":"Form 20B","licence_number":"KA-B12-345","issuing_authority":"Drugs Control, Karnataka","issue_date":"2022-01-01","expiry_date":"2026-12-01","verified":true,"extraction_confidence":0.97,"is_expired":false,"days_until_expiry":17}],"has_expired_licence":false,"is_qualifiable":true}"""
-        path == "/onboarding/business/me" -> """{"status":"ACTIVE","assigned_did":"+918041234567","business_name":"Ramesh Traders","primary_language":"kn-IN"}"""
+        path == "/onboarding/business/me" -> """{"tenant_id":"t1","status":"ACTIVE","assigned_did":"+918041234567","business_name":"Ramesh Traders","gstin":"29ABCDE1234F1Z5","primary_language":"kn-IN","dlt_entity_id":null,"caller_id":null,"retention_days":90}"""
+        path == "/campaigns/do-not-call" -> """[{"id":"d1","phone":"+919845055555","reason":"opted_out","created_at":"2026-12-04T09:15:00"},{"id":"d2","phone":"+919845066666","reason":"manual","created_at":"2026-12-03T13:40:00"}]"""
         path == "/onboarding/plans" -> null
         path == "/agent-callbacks" -> """[
             {"id":"c1","caller_name":"Anil Kumar","caller_phone":"+919845012345","service":"Quartz powder quote","language":"Kannada","urgency":"urgent","notes":"Needs 20 tonnes delivered to Hosur by Friday. Asked for best price per tonne.","preferred_time":"Today 4-6 PM","status":"new"},

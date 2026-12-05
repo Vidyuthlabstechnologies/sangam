@@ -2,6 +2,7 @@ package com.sangam.app.ui.screens
 
 import com.sangam.app.ui.components.displayPhone
 import com.sangam.app.ui.components.str
+import com.sangam.app.ui.components.FitText
 
 import com.sangam.app.ui.components.SecondaryButton
 import com.sangam.app.ui.components.PrimaryButton
@@ -450,7 +451,7 @@ fun OnboardingWizardScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(str(R.string.voice_agent), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { FitText(str(R.string.voice_agent)) },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
                     IconButton(onClick = onOpenCallInbox) {

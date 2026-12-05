@@ -1,6 +1,7 @@
 package com.sangam.app.ui.screens
 
 import com.sangam.app.ui.components.str
+import com.sangam.app.ui.components.FitText
 
 import com.sangam.app.ui.components.PrimaryButton
 import com.sangam.app.ui.components.friendlyError
@@ -55,7 +56,7 @@ fun AIAssistantScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(str(R.string.ai_assistant)) },
+                title = { FitText(str(R.string.ai_assistant)) },
                 navigationIcon = {
                     BackButton(onBack)
                 },

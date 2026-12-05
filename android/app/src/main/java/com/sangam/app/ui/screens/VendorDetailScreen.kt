@@ -2,6 +2,7 @@ package com.sangam.app.ui.screens
 
 import com.sangam.app.R
 import com.sangam.app.ui.components.str
+import com.sangam.app.ui.components.FitText
 
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
@@ -53,7 +54,7 @@ fun VendorDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(vendor?.name ?: str(R.string.vendor)) },
+                title = { FitText(vendor?.name ?: str(R.string.vendor)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back))

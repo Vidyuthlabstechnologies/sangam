@@ -2,6 +2,7 @@ package com.sangam.app.ui.screens
 
 import com.sangam.app.R
 import com.sangam.app.ui.components.str
+import com.sangam.app.ui.components.FitText
 
 import com.sangam.app.ui.components.friendlyError
 import com.sangam.app.ui.components.BackButton
@@ -47,7 +48,7 @@ fun WorkflowListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(str(R.string.workflows)) },
+                title = { FitText(str(R.string.workflows)) },
                 navigationIcon = { BackButton(onBack) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,

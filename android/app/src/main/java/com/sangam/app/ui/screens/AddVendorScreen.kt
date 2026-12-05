@@ -2,6 +2,7 @@ package com.sangam.app.ui.screens
 
 import com.sangam.app.R
 import com.sangam.app.ui.components.str
+import com.sangam.app.ui.components.FitText
 
 import com.sangam.app.ui.components.PrimaryButton
 import androidx.compose.foundation.layout.*
@@ -55,7 +56,7 @@ fun AddVendorScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(str(R.string.add_vendor)) },
+                title = { FitText(str(R.string.add_vendor)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back))

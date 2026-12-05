@@ -2,6 +2,7 @@ package com.sangam.app.ui.screens
 
 import com.sangam.app.R
 import com.sangam.app.ui.components.str
+import com.sangam.app.ui.components.FitText
 import androidx.activity.compose.BackHandler
 
 import android.content.Context
@@ -79,7 +80,7 @@ fun CampaignsScreen(onBack: () -> Unit = {}, onOpenCampaign: (String) -> Unit = 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(str(R.string.ai_calling_campaigns)) },
+                title = { FitText(str(R.string.ai_calling_campaigns)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back))
@@ -404,7 +405,7 @@ private fun NewCampaignForm(
                         }
                     },
                     enabled = ready && !busy,
-                    modifier = Modifier.weight(1f).height(52.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                 ) {
                     Icon(Icons.Default.Campaign, contentDescription = null)
                     Spacer(Modifier.width(8.dp))

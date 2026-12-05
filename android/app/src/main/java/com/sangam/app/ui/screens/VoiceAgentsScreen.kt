@@ -6,6 +6,7 @@ import com.sangam.app.ui.components.AGENT_LANGUAGE_LABELS
 import com.sangam.app.ui.components.agentLanguageForCode
 import com.sangam.app.ui.components.agentLanguageLabel
 import com.sangam.app.ui.components.str
+import com.sangam.app.ui.components.FitText
 
 import com.sangam.app.ui.components.SecondaryButton
 import com.sangam.app.ui.components.PrimaryButton
@@ -101,7 +102,7 @@ fun VoiceAgentsScreen(onBack: () -> Unit = {}) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(str(R.string.talk_to_agents)) },
+                title = { FitText(str(R.string.talk_to_agents)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back))
@@ -176,7 +177,7 @@ fun VoiceAgentsScreen(onBack: () -> Unit = {}) {
                             if (granted) startTalking() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                         },
                         enabled = selected != null,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     ) {
                         Icon(Icons.Default.Mic, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -411,7 +412,7 @@ private fun LiveCall(
                 SecondaryButton(
                     onClick = { session.setMuted(!muted) },
                     enabled = state == VoiceSessionState.Live,
-                    modifier = Modifier.weight(1f).height(52.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                 ) {
                     Icon(if (muted) Icons.Default.MicOff else Icons.Default.Mic, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
@@ -420,14 +421,14 @@ private fun LiveCall(
                 PrimaryButton(
                     onClick = { session.stop() },
                     colors = ButtonDefaults.buttonColors(containerColor = SangamCrimson),
-                    modifier = Modifier.weight(1f).height(52.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                 ) {
                     Icon(Icons.Default.CallEnd, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text(str(R.string.hang_up))
                 }
             } else {
-                PrimaryButton(onClick = onClose, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                PrimaryButton(onClick = onClose, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                     Text(str(R.string.done))
                 }
             }

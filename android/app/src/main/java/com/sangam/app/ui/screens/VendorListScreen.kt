@@ -2,6 +2,7 @@ package com.sangam.app.ui.screens
 
 import com.sangam.app.R
 import com.sangam.app.ui.components.str
+import com.sangam.app.ui.components.FitText
 
 import com.sangam.app.ui.components.ErrorState
 import com.sangam.app.ui.components.friendlyError
@@ -58,7 +59,7 @@ fun VendorListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(str(R.string.vendors)) },
+                title = { FitText(str(R.string.vendors)) },
                 navigationIcon = { BackButton(onBack) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
