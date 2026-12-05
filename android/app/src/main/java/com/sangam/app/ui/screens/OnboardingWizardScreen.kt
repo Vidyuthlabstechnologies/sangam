@@ -224,7 +224,13 @@ fun OnboardingWizardScreen(
             val w = ApiClient.onboardingApi.getMyBusiness()
             (w["assigned_did"] as? String)?.takeIf { it.isNotBlank() }?.let { deployedPhone = it }
             (w["business_name"] as? String)?.takeIf { it.isNotBlank() }?.let { deployedBusiness = it }
-            (w["primary_language"] as? String)?.takeIf { it.isNotBlank() }?.let { defaultLanguage = it }
+            (w["primary_language"] as? String)?.takeIf { it.isNotBlank() }?.let { code ->
+                defaultLanguage = code
+                // Show the business's saved language, not Hindi, until the owner picks one here.
+                if (!prefs.contains("agent_language") && AGENT_LANGUAGES.any { it.first == code }) {
+                    selectedLanguage = code
+                }
+            }
         } catch (e: Exception) {
             statusBanner = friendlyError(e, "load your agent")
         }
@@ -239,6 +245,15 @@ fun OnboardingWizardScreen(
 
     DisposableEffect(Unit) {
         onDispose { mediaPlayer?.release() }
+    }
+
+    // Tablets and some work profiles have no dialer; that must not crash the app.
+    fun openDialer(uri: String) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse(uri)))
+        } catch (_: android.content.ActivityNotFoundException) {
+            statusBanner = "This device cannot place phone calls. Use your phone to dial."
+        }
     }
 
     fun playVoiceSample(assetPath: String, label: String) {
@@ -288,7 +303,8 @@ fun OnboardingWizardScreen(
                 currentPose = "celebration"
                 val biz = res["business_name"]?.toString()?.takeIf { it.isNotBlank() }
                 if (biz != null) deployedBusiness = biz
-                statusBanner = "Your agent for ${biz ?: "your business"} is ready. We will set up your business number and switch on live calling."
+                statusBanner = deployedPhone?.let { "Your agent for ${biz ?: "your business"} is updated. Calls to $it use it now." }
+                    ?: "Your agent for ${biz ?: "your business"} is ready. We will set up your business number and switch on live calling."
             } catch (e: Exception) {
                 currentPose = "guidance"
                 statusBanner = friendlyError(e, "read that link")
@@ -317,7 +333,9 @@ fun OnboardingWizardScreen(
                     )
                 )
                 currentPose = "celebration"
-                statusBanner = "Your agent is ready. We will set up your business number and switch on live calling."
+                // A business that already has its number is live; say so instead of promising setup.
+                statusBanner = deployedPhone?.let { "Your agent is updated. Calls to $it use it now." }
+                    ?: "Your agent is ready. We will set up your business number and switch on live calling."
             } catch (e: Exception) {
                 currentPose = "guidance"
                 statusBanner = friendlyError(e, "build your agent")
@@ -416,7 +434,7 @@ fun OnboardingWizardScreen(
             confirmButton = {
                 PrimaryButton(onClick = {
                     showForwardOffDialog = false
-                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode("##002#"))))
+                    openDialer("tel:" + Uri.encode("##002#"))
                 }) { Text("Open dialer") }
             },
             dismissButton = {
@@ -729,7 +747,7 @@ fun OnboardingWizardScreen(
                         )
                         if (dial != null) {
                             PrimaryButton(
-                                onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$dial"))) },
+                                onClick = { openDialer("tel:" + Uri.encode(dial)) },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = SangamPureWhite,
                                     contentColor = SangamObsidian,
@@ -751,8 +769,9 @@ fun OnboardingWizardScreen(
                                 SecondaryButton(
                                     onClick = {
                                         // *61* forwards unanswered calls only; busy and switched-off still ring the owner.
-                                        val code = Uri.encode("*61*${dial.removePrefix("+91")}#")
-                                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$code")))
+                                        // Full +91 form: a bare 10-digit landline DID (80xxxxxxxx) is not
+                                        // dialable from a mobile without its 0, while +91 works on every network.
+                                        openDialer("tel:" + Uri.encode("*61*$dial#"))
                                     },
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = SangamPureWhite),
                                     border = BorderStroke(1.dp, Color(0xFF71717A)),

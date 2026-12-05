@@ -26,6 +26,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.sangam.app.network.ApiClient
 import com.sangam.app.network.OutboundCallRequest
+import com.sangam.app.network.PhoneNumbers
+import com.sangam.app.network.serverDetail
+import com.sangam.app.util.ServerTime
 import com.sangam.app.network.TranscriptMessageDto
 import com.sangam.app.network.VOICE_AGENT_LANGUAGES
 import com.sangam.app.network.VoiceAgentCallDto
@@ -224,7 +227,9 @@ private fun OutboundCallCard(agent: VoiceAgentDto, language: String, onPlaced: (
     var phone by remember { mutableStateOf("+91") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    val valid = Regex("^\\+[1-9]\\d{7,14}$").matches(phone.trim())
+    // Folds 98765 43210, 098765..., +91 0987... to one E.164 number before dialling.
+    val e164 = PhoneNumbers.toE164(phone)
+    val valid = e164 != null
 
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -239,12 +244,13 @@ private fun OutboundCallCard(agent: VoiceAgentDto, language: String, onPlaced: (
             )
             PrimaryButton(
                 onClick = {
+                    val number = e164 ?: return@PrimaryButton
                     busy = true
                     message = null
                     scope.launch {
                         message = try {
                             ApiClient.voiceAgentApi.placeCall(
-                                OutboundCallRequest(agent.app_id, phone.trim(), language)
+                                OutboundCallRequest(agent.app_id, number, language)
                             )
                             onPlaced()
                             "Calling now. The result shows under Recent calls."
@@ -278,7 +284,7 @@ private fun CallRow(call: VoiceAgentCallDto, onClick: () -> Unit) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(call.user_phone, fontWeight = FontWeight.Bold)
                 Text(
-                    call.created_at.take(16).replace('T', ' '),
+                    ServerTime.label(call.created_at),
                     style = MaterialTheme.typography.bodySmall,
                     color = SangamMuted,
                 )
@@ -448,6 +454,7 @@ private fun formatSeconds(total: Int): String = "%d:%02d".format(total / 60, tot
 private fun describeError(e: Exception): String = when (e) {
     is HttpException -> when (e.code()) {
         400, 422 -> "Check the phone number. Use the full number with country code, like +919876543210."
+        409 -> e.serverDetail() ?: "This agent cannot place that call right now."
         402 -> "Add call credit to use your voice agent."
         404 -> "This agent is not set up for your business yet."
         429 -> "Too many calls are still ringing. Wait for one to finish."

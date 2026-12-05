@@ -170,8 +170,12 @@ fun WorkflowDetailScreen(
                     }
 
                     Section("Progress") {
-                        workflow.phases.forEachIndexed { i, phase ->
-                            val currentIndex = workflow.phases.indexOfFirst { it.equals(workflow.current_phase, true) }
+                        // "exception" is a detour, not a step every workflow walks through;
+                        // list it only while the workflow is in it.
+                        val inException = workflow.current_phase.equals("exception", true)
+                        val steps = workflow.phases.filter { inException || !it.equals("exception", true) }
+                        val currentIndex = steps.indexOfFirst { it.equals(workflow.current_phase, true) }
+                        steps.forEachIndexed { i, phase ->
                             val status = when {
                                 currentIndex < 0 -> ""
                                 i < currentIndex -> "Done"

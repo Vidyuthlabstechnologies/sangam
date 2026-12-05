@@ -85,6 +85,28 @@ fun VoiceWorkflowScreen(
         }
     }
 
+    /** Stop and free the recorder. False when nothing usable was recorded. */
+    fun stopRecorder(): Boolean {
+        val rec = mediaRecorder ?: return false
+        mediaRecorder = null
+        val ok = try {
+            rec.stop()
+            true
+        } catch (_: Exception) {
+            false
+        }
+        try { rec.release() } catch (_: Exception) { }
+        return ok
+    }
+
+    // Leaving the screen mid-recording must turn the microphone off.
+    DisposableEffect(Unit) {
+        onDispose {
+            stopRecorder()
+            recordingFile?.delete()
+        }
+    }
+
     // Recording without RECORD_AUDIO granted throws, which showed a dead-end error.
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) startRecording()
@@ -150,11 +172,14 @@ fun VoiceWorkflowScreen(
                             state = VoiceState.PROCESSING
                             scope.launch {
                                 try {
-                                    mediaRecorder?.apply {
-                                        stop()
-                                        release()
+                                    val stoppedCleanly = stopRecorder()
+                                    if (!stoppedCleanly) {
+                                        // stop() throws when almost nothing was recorded.
+                                        recordingFile?.delete()
+                                        error = "That was too short. Tap to speak, say your workflow, then tap when done."
+                                        state = VoiceState.IDLE
+                                        return@launch
                                     }
-                                    mediaRecorder = null
 
                                     val file = recordingFile ?: throw Exception("No recording file")
                                     val audioData = withContext(Dispatchers.IO) { file.readBytes() }
@@ -188,7 +213,7 @@ fun VoiceWorkflowScreen(
                                         )
                                     )
 
-                                    val json = llmResult.content.trim()
+                                    val json = llmResult.content?.trim().orEmpty()
                                     val nameMatch = Regex("""\"name\"\s*:\s*\"([^\"]+)\"""").find(json)
                                     val descMatch = Regex("""\"description\"\s*:\s*\"([^\"]+)\"""").find(json)
                                     workflowName = nameMatch?.groupValues?.getOrNull(1) ?: "Voice Workflow"

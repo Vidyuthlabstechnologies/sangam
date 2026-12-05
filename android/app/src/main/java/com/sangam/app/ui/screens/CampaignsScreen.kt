@@ -1,5 +1,6 @@
 package com.sangam.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -31,6 +32,7 @@ import com.sangam.app.ui.theme.SangamMuted
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.sangam.app.network.serverDetail
 import retrofit2.HttpException
 
 /**
@@ -92,6 +94,8 @@ fun CampaignsScreen(onBack: () -> Unit = {}, onOpenCampaign: (String) -> Unit = 
             }
         },
     ) { padding ->
+        // System back closes the form first, like its Cancel button.
+        BackHandler(enabled = creating) { creating = false }
         if (creating) {
             NewCampaignForm(
                 agents = agents,
@@ -222,6 +226,12 @@ private fun NewCampaignForm(
     var csvLabel by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    // A failed start (outside calling hours, a bad file) must not leave a new
+    // duplicate campaign behind on every retry. The draft made on the first try
+    // is reused while its settings and file stay the same.
+    var draftId by remember { mutableStateOf<String?>(null) }
+    var draftRequest by remember { mutableStateOf<CampaignCreateRequest?>(null) }
+    var uploadedCsv by remember { mutableStateOf<String?>(null) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -334,28 +344,44 @@ private fun NewCampaignForm(
                         scope.launch {
                             try {
                                 val api = ApiClient.campaignApi
-                                val c = api.create(
-                                    CampaignCreateRequest(
-                                        name = name.trim(),
-                                        mode = if (simulate) "simulation" else "live",
-                                        app_id = if (simulate) null else agent?.app_id,
-                                        goal = goal.trim(),
-                                        target_count = targetN,
-                                        language = language,
-                                        pitch = pitch.trim().ifBlank { null },
-                                        business_name = business.trim().ifBlank { null },
-                                        concurrency = concurrency.toInt(),
-                                        consent_confirmed = consent,
-                                    )
+                                val request = CampaignCreateRequest(
+                                    name = name.trim(),
+                                    mode = if (simulate) "simulation" else "live",
+                                    app_id = if (simulate) null else agent?.app_id,
+                                    goal = goal.trim(),
+                                    target_count = targetN,
+                                    language = language,
+                                    pitch = pitch.trim().ifBlank { null },
+                                    business_name = business.trim().ifBlank { null },
+                                    concurrency = concurrency.toInt(),
+                                    consent_confirmed = consent,
                                 )
-                                val up = api.uploadContacts(c.id, ContactsUploadRequest(csv))
-                                if (up.added == 0) {
-                                    message = "No callable numbers in that file (${up.invalid_count} not recognised, " +
-                                        "${up.suppressed} on DND)."
-                                } else {
-                                    api.start(c.id)
-                                    onStarted(c.id)
+                                var id = draftId
+                                if (id != null && (request != draftRequest || (uploadedCsv != null && uploadedCsv != csv))) {
+                                    // Settings or the file changed since the last try: drop that draft
+                                    // so no one from the old list gets called, and start clean.
+                                    try { api.cancel(id) } catch (_: Exception) { }
+                                    id = null
+                                    draftId = null
+                                    uploadedCsv = null
                                 }
+                                if (id == null) {
+                                    id = api.create(request).id
+                                    draftId = id
+                                    draftRequest = request
+                                }
+                                if (uploadedCsv != csv) {
+                                    val up = api.uploadContacts(id, ContactsUploadRequest(csv))
+                                    if (up.campaign.contacts_total == 0) {
+                                        message = "No callable numbers in that file (${up.invalid_count} not recognised, " +
+                                            "${up.suppressed} on DND)."
+                                        busy = false
+                                        return@launch
+                                    }
+                                    uploadedCsv = csv
+                                }
+                                api.start(id)
+                                onStarted(id)
                             } catch (e: Exception) {
                                 message = describeCampaignError(e)
                             }
@@ -406,13 +432,7 @@ private fun readText(context: Context, uri: Uri): String? = try {
 
 fun describeCampaignError(e: Exception): String = when (e) {
     is HttpException -> {
-        val detail = try {
-            e.response()?.errorBody()?.string()?.let { body ->
-                Regex("\"detail\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1)
-            }
-        } catch (_: Exception) {
-            null
-        }
+        val detail = e.serverDetail()
         when (e.code()) {
             402 -> "Add call credit to run a live campaign."
             404 -> "That campaign or agent is not available to your business."
