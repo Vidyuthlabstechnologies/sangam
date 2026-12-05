@@ -593,6 +593,27 @@ def _enough_in_flight(campaign: CallCampaign, by_status: dict[str, int]) -> str 
     return None
 
 
+def _dials_needed(campaign: CallCampaign, by_status: dict[str, int]) -> int | None:
+    """How many more calls are likely needed to reach the goal, once the hit rate is known.
+
+    _enough_in_flight only stops dialling when live calls already cover the
+    goal; without this cap each tick still filled every free line, so a demo
+    with a goal of 50 ended near 90 yeses (and live campaigns would ring
+    dozens of people after the goal was certain). A 20% margin covers bad luck;
+    a shortfall is dialled on the next tick.
+    """
+    finished = sum(by_status.get(s, 0) for s in (ContactStatus.CONNECTED, ContactStatus.NO_ANSWER,
+                                                  ContactStatus.BUSY, ContactStatus.FAILED))
+    if finished < 20 or campaign.success_count == 0:
+        return None
+    rate = campaign.success_count / finished
+    live = by_status.get(ContactStatus.DIALING, 0)
+    remaining = campaign.target_count - campaign.success_count - live * rate
+    if remaining <= 0:
+        return 0
+    return max(1, math.ceil(remaining / rate * 1.2))
+
+
 async def _hold(campaign: CallCampaign, session: AsyncSession, now: datetime) -> str | None:
     """Why this campaign may not dial right now, or None."""
     if campaign.mode == "simulation":
@@ -630,6 +651,9 @@ async def advance(session: AsyncSession, campaign_id: Any, webhook_url_for: Webh
         return campaign
 
     batch = min(free, SIM_DIALS_PER_TICK if campaign.mode == "simulation" else LIVE_DIALS_PER_TICK)
+    needed = _dials_needed(campaign, by_status)
+    if needed is not None:
+        batch = min(batch, needed)
     rows = await session.execute(
         select(CampaignContact)
         .where(CampaignContact.campaign_id == campaign.id, CampaignContact.status == ContactStatus.PENDING)

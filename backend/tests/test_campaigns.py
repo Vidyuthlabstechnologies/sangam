@@ -384,3 +384,17 @@ def test_dialling_pauses_when_live_calls_should_cover_the_goal():
     assert engine._enough_in_flight(c, {"connected": 20, "no_answer": 20, "dialing": 10}) is None
     # Too few finished calls to know the hit rate yet.
     assert engine._enough_in_flight(c, {"connected": 5, "dialing": 30}) is None
+
+
+def test_dialling_stops_short_of_overshooting_the_goal():
+    """Once the hit rate is known, only enough new calls are placed to reach the goal (plus a margin)."""
+    from app.core import campaign_engine as engine
+    from app.models.campaign import CallCampaign, ContactStatus
+
+    c = CallCampaign(target_count=50, success_count=10, concurrency=100)
+    # 40 finished, 10 yes: 25% hit rate. 20 live are worth about 5 more.
+    by_status = {ContactStatus.CONNECTED: 30, ContactStatus.NO_ANSWER: 10, ContactStatus.DIALING: 20}
+    assert engine._dials_needed(c, by_status) == 168  # (50-10-5)/0.25 * 1.2
+    c.success_count = 48
+    assert engine._dials_needed(c, by_status) == 0  # live calls already cover the last 2
+    assert engine._dials_needed(c, {ContactStatus.CONNECTED: 5}) is None  # rate not known yet
