@@ -263,9 +263,9 @@ _HANDOFF_VARIABLES = ("callback_requested", "wants_callback", "human_handoff", "
 
 
 def _wants_a_person(final_vars: dict[str, Any] | None) -> bool:
-    return bool(final_vars) and any(
-        str(final_vars.get(k, "")).strip().lower() in _TRUTHY for k in _HANDOFF_VARIABLES
-    )
+    if not final_vars:
+        return False
+    return any(str(final_vars.get(k, "")).strip().lower() in _TRUTHY for k in _HANDOFF_VARIABLES)
 
 
 def _hand_off_to_staff(

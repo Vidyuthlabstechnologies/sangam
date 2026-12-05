@@ -135,7 +135,7 @@ async def erase_number(session: AsyncSession, tenant_id: str, phone: str) -> int
         .where(SamvaadCallAttempt.tenant_id == tenant_id, SamvaadCallAttempt.user_phone == phone)
         .values(transcript=None, final_agent_variables=None, user_phone=None)
     )
-    erased_single = single.rowcount or 0
+    erased_single = getattr(single, "rowcount", 0) or 0
     existing = await session.scalar(
         select(DoNotCallEntry.id).where(DoNotCallEntry.tenant_id == tenant_id, DoNotCallEntry.phone == phone)
     )
