@@ -74,6 +74,8 @@ abstract class ScreenshotBase(private val variant: String, private val fontScale
     @Test fun vendorDetail() = shoot("13_vendor_detail") {
         VendorDetailScreen(vendorId = "v1", onBack = {}, onQualificationSubmitted = {})
     }
+    @Test fun campaigns() = shoot("15_campaigns") { CampaignsScreen() }
+    @Test fun campaignLive() = shoot("16_campaign_live") { CampaignLiveScreen(campaignId = "cp1") }
     @Test fun addVendor() = shoot("14_add_vendor") {
         AddVendorScreen(onDone = {}, onBack = {}, sampleLicenceBytes = { ByteArray(0) })
     }
@@ -85,3 +87,15 @@ class SmallPhoneLargeFontScreenshotTest : ScreenshotBase("small_320dp_font130", 
 
 @Config(application = Application::class, qualifiers = "w360dp-h3600dp-xhdpi", sdk = [34])
 class RegularPhoneScreenshotTest : ScreenshotBase("regular_360dp", 1.0f)
+
+/** Hindi on the small phone: Devanagari runs longer and taller than English. */
+@Config(application = Application::class, qualifiers = "hi-w320dp-h3600dp-xhdpi", sdk = [34])
+class HindiSmallPhoneScreenshotTest : ScreenshotBase("hi_small_320dp_font130", 1.3f)
+
+/** Tamil has some of the longest words of the supported languages. */
+@Config(application = Application::class, qualifiers = "ta-w360dp-h3600dp-xhdpi", sdk = [34])
+class TamilRegularPhoneScreenshotTest : ScreenshotBase("ta_regular_360dp", 1.0f)
+
+/** Malayalam: long agglutinated words on the smallest common width. */
+@Config(application = Application::class, qualifiers = "ml-w320dp-h3600dp-xhdpi", sdk = [34])
+class MalayalamSmallPhoneScreenshotTest : ScreenshotBase("ml_small_320dp", 1.0f)
