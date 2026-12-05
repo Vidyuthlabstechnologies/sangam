@@ -59,6 +59,7 @@ from app.models.samvaad import (
     SamvaadCallStatus,
 )
 from app.core.compliance import ai_identity_variables, disclosed_opener
+from app.models.voice_callback import VoiceCallback
 from app.models.sangamitra_release import utcnow_naive
 
 logger = logging.getLogger("sangam.campaigns")
@@ -257,6 +258,43 @@ async def _add_dnc(session: AsyncSession, tenant_id: str, phone: str, reason: st
         session.add(DoNotCallEntry(tenant_id=tenant_id, phone=phone, reason=reason))
 
 
+# Variables an agent sets when the person wants a human or a call back later.
+_HANDOFF_VARIABLES = ("callback_requested", "wants_callback", "human_handoff", "transfer_to_human", "needs_human")
+
+
+def _wants_a_person(final_vars: dict[str, Any] | None) -> bool:
+    return bool(final_vars) and any(
+        str(final_vars.get(k, "")).strip().lower() in _TRUTHY for k in _HANDOFF_VARIABLES
+    )
+
+
+def _hand_off_to_staff(
+    session: AsyncSession, campaign: CallCampaign, contact: CampaignContact, final_vars: dict[str, Any]
+) -> None:
+    """Put the person in the business's call inbox so a human calls them back.
+
+    The agent tells people "our team will call you back"; before this nothing
+    reached the team, so those promises were silently broken.
+    """
+    preferred = next(
+        (str(final_vars[k]) for k in ("callback_time", "preferred_time", "call_back_at") if final_vars.get(k)), None
+    )
+    session.add(
+        VoiceCallback(
+            call_id=f"campaign-{contact.id}-{contact.attempts}"[:64],
+            tenant_id=campaign.tenant_id,
+            caller_name=(contact.name or None) and contact.name[:100],
+            caller_phone=contact.phone[:16],
+            service=(campaign.goal or "campaign")[:64],
+            preferred_time=preferred[:100] if preferred else None,
+            language=(contact.language or campaign.language or "")[:16] or None,
+            urgency="high" if str(final_vars.get("urgency", "")).lower() == "high" else "normal",
+            notes=f"From campaign \"{campaign.name}\". {contact.summary or ''}".strip()[:1000],
+            duration_seconds=int(contact.duration_seconds or 0),
+        )
+    )
+
+
 async def apply_outcome(
     session: AsyncSession,
     campaign: CallCampaign,
@@ -281,6 +319,8 @@ async def apply_outcome(
         if final_vars and _truthy(final_vars.get("opt_out", "")):
             contact.opted_out = True
             await _add_dnc(session, campaign.tenant_id, contact.phone, "opted_out")
+        if not contact.opted_out and campaign.mode == "live" and _wants_a_person(final_vars):
+            _hand_off_to_staff(session, campaign, contact, final_vars or {})
     if contact.succeeded:
         campaign.success_count += 1
     if (

@@ -398,3 +398,21 @@ def test_dialling_stops_short_of_overshooting_the_goal():
     c.success_count = 48
     assert engine._dials_needed(c, by_status) == 0  # live calls already cover the last 2
     assert engine._dials_needed(c, {ContactStatus.CONNECTED: 5}) is None  # rate not known yet
+
+
+async def test_callback_request_reaches_the_call_inbox(client, auth_headers, tenant, monkeypatch, placed, db_session):
+    """'Our team will call you back' must put the person in the business's inbox."""
+    Clock(monkeypatch)
+    c = await _live_campaign(client, auth_headers, concurrency=1)
+    await client.post(f"/campaigns/{c['id']}/contacts", json={"csv": _csv(2)}, headers=auth_headers)
+    await client.post(f"/campaigns/{c['id']}/start", json={}, headers=auth_headers)
+    await _webhook(client, placed[0], final={"callback_requested": "yes", "callback_time": "after 6 pm",
+                                             "summary": "Busy now, asked for an evening call"})
+    # Retried webhook: still one entry.
+    await _webhook(client, placed[0], final={"callback_requested": "yes"})
+    inbox = (await client.get("/agent-callbacks", headers=auth_headers)).json()
+    items = inbox if isinstance(inbox, list) else inbox.get("items", inbox.get("callbacks", []))
+    assert len(items) == 1
+    entry = items[0]
+    assert entry["preferred_time"] == "after 6 pm"
+    assert "evening call" in (entry.get("notes") or "")
