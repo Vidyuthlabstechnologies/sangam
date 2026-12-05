@@ -2,6 +2,7 @@ package com.sangam.app.ui.screens
 
 import com.sangam.app.R
 import com.sangam.app.ui.components.formatServerTime
+import com.sangam.app.ui.components.displayPhone
 import com.sangam.app.ui.components.AGENT_LANGUAGE_LABELS
 import com.sangam.app.ui.components.agentLanguageForCode
 import com.sangam.app.ui.components.agentLanguageLabel
@@ -297,7 +298,7 @@ private fun CallRow(call: VoiceAgentCallDto, onClick: () -> Unit) {
     ) {
         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(call.user_phone, fontWeight = FontWeight.Bold)
+                Text(displayPhone(call.user_phone), fontWeight = FontWeight.Bold)
                 Text(
                     formatServerTime(call.created_at),
                     style = MaterialTheme.typography.bodySmall,
@@ -331,7 +332,7 @@ private fun TranscriptDialog(call: VoiceAgentCallDto, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text(str(R.string.close)) } },
-        title = { Text(str(R.string.call_with, call.user_phone)) },
+        title = { Text(str(R.string.call_with, displayPhone(call.user_phone))) },
         text = {
             val shown = lines
             when {

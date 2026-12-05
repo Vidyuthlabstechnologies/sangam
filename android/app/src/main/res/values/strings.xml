@@ -427,4 +427,7 @@
     <string name="err_confirm_dnd_first">Confirm the list is checked against DND (NCPR) or the people agreed to be called.</string>
     <string name="err_campaign_state_changed">This campaign changed in the meantime. Refresh and try again.</string>
     <string name="err_number_on_do_not_call">This number is on your do-not-call list.</string>
+    <string name="hold_calling_hours">Waiting for calling hours (%1$d:00 to %2$d:00 IST).</string>
+    <string name="hold_platform_busy">The calling network is busy. Retrying shortly.</string>
+    <string name="hold_enough_live">Enough calls are live to reach the goal. Waiting for them before dialling more.</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.sangam.app.ui.screens
 
+import com.sangam.app.ui.components.displayPhone
 import com.sangam.app.ui.components.str
 
 import com.sangam.app.ui.components.SecondaryButton
@@ -203,7 +204,12 @@ fun OnboardingWizardScreen(
     var selectedMascot by remember { mutableStateOf(prefs.getString("selected_mascot", "kite") ?: "kite") }
     var currentPose by remember { mutableStateOf("idle") }
     var selectedPack by remember { mutableStateOf<String?>(null) }
-    var selectedLanguage by remember { mutableStateOf(prefs.getString("agent_language", "hi-IN") ?: "hi-IN") }
+    // Until the owner picks one: the business's language if known, else the app's own language.
+    val pickedLanguage = remember { prefs.getString("agent_language", null) }
+    val ui = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language.let { if (it == "or") "od" else it }
+    var selectedLanguage by remember {
+        mutableStateOf(pickedLanguage ?: AGENT_LANGUAGES.firstOrNull { it.first.startsWith("$ui-") }?.first ?: "hi-IN")
+    }
     var targetUrl by remember { mutableStateOf("") }
     var urlError by remember { mutableStateOf<String?>(null) }
     var description by remember { mutableStateOf("") }
@@ -226,7 +232,10 @@ fun OnboardingWizardScreen(
             val w = ApiClient.onboardingApi.getMyBusiness()
             (w["assigned_did"] as? String)?.takeIf { it.isNotBlank() }?.let { deployedPhone = it }
             (w["business_name"] as? String)?.takeIf { it.isNotBlank() }?.let { deployedBusiness = it }
-            (w["primary_language"] as? String)?.takeIf { it.isNotBlank() }?.let { defaultLanguage = it }
+            (w["primary_language"] as? String)?.takeIf { it.isNotBlank() }?.let { code ->
+                defaultLanguage = code
+                if (pickedLanguage == null && AGENT_LANGUAGES.any { it.first == code }) selectedLanguage = code
+            }
         } catch (e: Exception) {
             statusBanner = friendlyError(e, str(R.string.load_your_agent))
         }
@@ -710,7 +719,7 @@ fun OnboardingWizardScreen(
                             }
                         }
                         Text(
-                            phone ?: str(R.string.no_number_yet),
+                            phone?.let(::displayPhone) ?: str(R.string.no_number_yet),
                             style = MaterialTheme.typography.headlineLarge,
                             color = SangamPureWhite,
                             fontFamily = if (phone != null) FontFamily.Monospace else FontFamily.Default,

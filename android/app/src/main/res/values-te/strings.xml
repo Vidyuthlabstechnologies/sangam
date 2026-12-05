@@ -423,4 +423,7 @@
     <string name="err_confirm_dnd_first">జాబితాను DND (NCPR) తో తనిఖీ చేశారని లేదా వారు కాల్‌కు అంగీకరించారని నిర్ధారించండి.</string>
     <string name="err_campaign_state_changed">ఈలోగా క్యాంపెయిన్ మారింది. రిఫ్రెష్ చేసి మళ్లీ ప్రయత్నించండి.</string>
     <string name="err_number_on_do_not_call">ఈ నంబర్ మీ \'కాల్ చేయవద్దు\' జాబితాలో ఉంది.</string>
+    <string name="hold_calling_hours">కాలింగ్ సమయం కోసం వేచి ఉంది (%1$d:00 నుండి %2$d:00 IST).</string>
+    <string name="hold_platform_busy">కాలింగ్ నెట్‌వర్క్ బిజీగా ఉంది. కొద్దిసేపట్లో మళ్లీ ప్రయత్నిస్తాం.</string>
+    <string name="hold_enough_live">లక్ష్యం చేరడానికి సరిపడా కాల్స్ జరుగుతున్నాయి. మరిన్ని డయల్ చేసే ముందు వాటి కోసం వేచి ఉంది.</string>
 </resources>

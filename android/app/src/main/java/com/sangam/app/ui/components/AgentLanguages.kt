@@ -38,3 +38,10 @@ val AGENT_LANGUAGE_LABELS: List<String> get() = VOICE_AGENT_LANGUAGES.map(::agen
 /** "kn-IN" (the business's primary language) -> "Kannada", if the agent speaks it. */
 fun agentLanguageForCode(code: String?): String? =
     code?.substringBefore('-')?.lowercase()?.let(CODE_TO_NAME::get)?.takeIf { it in VOICE_AGENT_LANGUAGES }
+
+/** "kn-IN" -> "ಕನ್ನಡ" for showing a contact's language; unknown codes are shown as given. */
+fun languageNameForCode(code: String?): String {
+    if (code.isNullOrBlank()) return ""
+    val name = CODE_TO_NAME[code.substringBefore('-').lowercase()] ?: return code
+    return NATIVE_NAMES[name] ?: name
+}

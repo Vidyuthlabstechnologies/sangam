@@ -423,4 +423,7 @@
     <string name="err_confirm_dnd_first">নিশ্চিত করুন তালিকাটি DND (NCPR)-এর সাথে মেলানো হয়েছে বা লোকেরা কলে সম্মতি দিয়েছেন।</string>
     <string name="err_campaign_state_changed">এর মধ্যে ক্যাম্পেনটি বদলে গেছে। রিফ্রেশ করে আবার চেষ্টা করুন।</string>
     <string name="err_number_on_do_not_call">এই নম্বরটি আপনার \'কল করবেন না\' তালিকায় আছে।</string>
+    <string name="hold_calling_hours">কলের সময়ের অপেক্ষা (%1$d:00 থেকে %2$d:00 IST)।</string>
+    <string name="hold_platform_busy">কলিং নেটওয়ার্ক ব্যস্ত। একটু পরে আবার চেষ্টা হবে।</string>
+    <string name="hold_enough_live">লক্ষ্যে পৌঁছানোর মতো যথেষ্ট কল চলছে। আরও ডায়াল করার আগে সেগুলোর অপেক্ষা।</string>
 </resources>

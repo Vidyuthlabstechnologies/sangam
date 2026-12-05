@@ -423,4 +423,7 @@
     <string name="err_confirm_dnd_first">ಪಟ್ಟಿಯನ್ನು DND (NCPR) ಜೊತೆ ಪರಿಶೀಲಿಸಲಾಗಿದೆ ಅಥವಾ ಜನರು ಕರೆಗೆ ಒಪ್ಪಿದ್ದಾರೆ ಎಂದು ಖಚಿತಪಡಿಸಿ.</string>
     <string name="err_campaign_state_changed">ಈ ನಡುವೆ ಅಭಿಯಾನ ಬದಲಾಗಿದೆ. ರಿಫ್ರೆಶ್ ಮಾಡಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</string>
     <string name="err_number_on_do_not_call">ಈ ಸಂಖ್ಯೆ ನಿಮ್ಮ \'ಕರೆ ಮಾಡಬೇಡಿ\' ಪಟ್ಟಿಯಲ್ಲಿದೆ.</string>
+    <string name="hold_calling_hours">ಕರೆ ಸಮಯಕ್ಕಾಗಿ ಕಾಯುತ್ತಿದೆ (%1$d:00 ರಿಂದ %2$d:00 IST).</string>
+    <string name="hold_platform_busy">ಕರೆ ನೆಟ್‌ವರ್ಕ್ ಬ್ಯುಸಿಯಾಗಿದೆ. ಸ್ವಲ್ಪ ಸಮಯದಲ್ಲಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಲಾಗುತ್ತದೆ.</string>
+    <string name="hold_enough_live">ಗುರಿ ತಲುಪಲು ಸಾಕಷ್ಟು ಕರೆಗಳು ನಡೆಯುತ್ತಿವೆ. ಇನ್ನಷ್ಟು ಡಯಲ್ ಮಾಡುವ ಮೊದಲು ಅವುಗಳಿಗಾಗಿ ಕಾಯುತ್ತಿದೆ.</string>
 </resources>

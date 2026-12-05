@@ -2,6 +2,8 @@ package com.sangam.app.ui.screens
 
 import com.sangam.app.R
 import com.sangam.app.ui.components.str
+import com.sangam.app.ui.components.displayPhone
+import com.sangam.app.ui.components.languageNameForCode
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
@@ -134,7 +136,7 @@ fun CampaignLiveScreen(campaignId: String, onBack: () -> Unit = {}) {
                     Banner(str(R.string.simulation_no_real_calls_are_being), SangamMuted)
                 }
             }
-            c.hold_reason?.let { item { Banner(it, LiveAmber) } }
+            c.hold_reason?.let { item { Banner(localizedHoldReason(it), LiveAmber) } }
             error?.let { item { Banner(it, SangamCrimson) } }
 
             item { GoalCard(l) }
@@ -285,7 +287,7 @@ private fun ActiveCallRow(call: ActiveCallDto, onClick: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(call.name.ifBlank { call.phone }, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                    Text(call.name.ifBlank { displayPhone(call.phone) }, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         if (call.phase == "ringing") str(R.string.ringing_clock, formatClock(call.elapsed_seconds)) else formatClock(call.elapsed_seconds),
@@ -293,7 +295,7 @@ private fun ActiveCallRow(call: ActiveCallDto, onClick: () -> Unit) {
                         color = SangamMuted,
                     )
                 }
-                Text(call.language ?: "", style = MaterialTheme.typography.labelSmall, color = SangamMuted)
+                Text(languageNameForCode(call.language), style = MaterialTheme.typography.labelSmall, color = SangamMuted)
                 call.line?.let { line ->
                     Text(
                         if (line.role == "agent") str(R.string.agent_line, line.content) else str(R.string.customer_line, line.content),
@@ -313,7 +315,7 @@ private fun OutcomeRow(contact: CampaignContactDto, goal: String, onClick: () ->
     ElevatedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(contact.name.ifBlank { contact.phone }, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                Text(contact.name.ifBlank { displayPhone(contact.phone) }, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(label, color = color, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
@@ -401,5 +403,18 @@ private fun formatDuration(total: Int): String {
         h > 0 -> str(R.string.h_min, h, m)
         m > 0 -> str(R.string.min_s, m, s)
         else -> str(R.string.s, s)
+    }
+}
+
+/** The engine explains pauses in English; show the known ones in the user's language. */
+private fun localizedHoldReason(reason: String): String {
+    Regex("calling hours \\((\\d+):00 to (\\d+):00").find(reason)?.let {
+        return str(R.string.hold_calling_hours, it.groupValues[1].toInt(), it.groupValues[2].toInt())
+    }
+    return when {
+        reason.contains("no outbound number", ignoreCase = true) -> str(R.string.err_agent_no_outbound_number)
+        reason.contains("platform is busy", ignoreCase = true) -> str(R.string.hold_platform_busy)
+        reason.contains("Enough calls are live", ignoreCase = true) -> str(R.string.hold_enough_live)
+        else -> reason
     }
 }

@@ -423,4 +423,7 @@
     <string name="err_confirm_dnd_first">ਪੱਕਾ ਕਰੋ ਕਿ ਸੂਚੀ DND (NCPR) ਨਾਲ ਜਾਂਚੀ ਗਈ ਹੈ ਜਾਂ ਲੋਕਾਂ ਨੇ ਕਾਲ ਲਈ ਸਹਿਮਤੀ ਦਿੱਤੀ ਹੈ।</string>
     <string name="err_campaign_state_changed">ਇਸ ਦੌਰਾਨ ਮੁਹਿੰਮ ਬਦਲ ਗਈ ਹੈ। ਰੀਫ੍ਰੈਸ਼ ਕਰਕੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।</string>
     <string name="err_number_on_do_not_call">ਇਹ ਨੰਬਰ ਤੁਹਾਡੀ \'ਕਾਲ ਨਾ ਕਰੋ\' ਸੂਚੀ ਵਿੱਚ ਹੈ।</string>
+    <string name="hold_calling_hours">ਕਾਲਿੰਗ ਸਮੇਂ ਦੀ ਉਡੀਕ (%1$d:00 ਤੋਂ %2$d:00 IST)।</string>
+    <string name="hold_platform_busy">ਕਾਲਿੰਗ ਨੈੱਟਵਰਕ ਰੁੱਝਿਆ ਹੈ। ਥੋੜ੍ਹੀ ਦੇਰ ਵਿੱਚ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਹੋਵੇਗੀ।</string>
+    <string name="hold_enough_live">ਟੀਚੇ ਤੱਕ ਪਹੁੰਚਣ ਲਈ ਕਾਫ਼ੀ ਕਾਲਾਂ ਚੱਲ ਰਹੀਆਂ ਹਨ। ਹੋਰ ਡਾਇਲ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਉਨ੍ਹਾਂ ਦੀ ਉਡੀਕ।</string>
 </resources>

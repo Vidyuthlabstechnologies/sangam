@@ -423,4 +423,7 @@
     <string name="err_confirm_dnd_first">பட்டியல் DND (NCPR) உடன் சரிபார்க்கப்பட்டது அல்லது அவர்கள் அழைப்புக்கு ஒப்புக்கொண்டார்கள் என்பதை உறுதிப்படுத்துங்கள்.</string>
     <string name="err_campaign_state_changed">இதற்கிடையில் பிரச்சாரம் மாறிவிட்டது. புதுப்பித்து மீண்டும் முயலுங்கள்.</string>
     <string name="err_number_on_do_not_call">இந்த எண் உங்கள் \'அழைக்க வேண்டாம்\' பட்டியலில் உள்ளது.</string>
+    <string name="hold_calling_hours">அழைப்பு நேரத்துக்காகக் காத்திருக்கிறது (%1$d:00 முதல் %2$d:00 IST).</string>
+    <string name="hold_platform_busy">அழைப்பு நெட்வொர்க் பிஸியாக உள்ளது. சிறிது நேரத்தில் மீண்டும் முயலும்.</string>
+    <string name="hold_enough_live">இலக்கை அடையப் போதுமான அழைப்புகள் நடக்கின்றன. மேலும் டயல் செய்யும் முன் அவற்றுக்காகக் காத்திருக்கிறது.</string>
 </resources>

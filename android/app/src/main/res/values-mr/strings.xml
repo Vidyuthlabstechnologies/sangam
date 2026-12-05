@@ -423,4 +423,7 @@
     <string name="err_confirm_dnd_first">यादी DND (NCPR) शी तपासली आहे किंवा लोकांनी कॉलला संमती दिली आहे याची खात्री करा.</string>
     <string name="err_campaign_state_changed">दरम्यान मोहीम बदलली आहे. रिफ्रेश करून पुन्हा प्रयत्न करा.</string>
     <string name="err_number_on_do_not_call">हा नंबर तुमच्या \'कॉल करू नका\' यादीत आहे.</string>
+    <string name="hold_calling_hours">कॉलिंगच्या वेळेची वाट पाहत आहे (%1$d:00 ते %2$d:00 IST).</string>
+    <string name="hold_platform_busy">कॉलिंग नेटवर्क व्यस्त आहे. थोड्या वेळाने पुन्हा प्रयत्न होईल.</string>
+    <string name="hold_enough_live">लक्ष्य गाठण्याइतके कॉल सुरू आहेत. आणखी डायल करण्यापूर्वी त्यांची वाट पाहत आहे.</string>
 </resources>

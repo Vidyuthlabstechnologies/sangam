@@ -1,5 +1,6 @@
 package com.sangam.app.ui.screens
 
+import com.sangam.app.ui.components.displayPhone
 import com.sangam.app.ui.components.str
 
 import com.sangam.app.ui.components.SecondaryButton
@@ -109,7 +110,7 @@ fun CallInboxScreen(
             val business = ApiClient.onboardingApi.getMyBusiness()
             val name = business["business_name"]?.toString()?.takeIf { it.isNotBlank() }
             val phone = business["assigned_did"]?.toString()?.takeIf { it.isNotBlank() }
-            lineLabel = listOfNotNull(phone, name).joinToString(" · ").ifBlank { str(R.string.your_calls) }
+            lineLabel = listOfNotNull(phone?.let(::displayPhone), name).joinToString(" · ").ifBlank { str(R.string.your_calls) }
         } catch (_: Exception) { }
         try {
             val remote = ApiClient.onboardingApi.listCallbacks()
@@ -287,7 +288,7 @@ fun CallInboxScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(lead.callerName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    listOf(lead.callerPhone, lead.language).filter { it.isNotBlank() }.joinToString(" · "),
+                                    listOf(displayPhone(lead.callerPhone), lead.language).filter { it.isNotBlank() }.joinToString(" · "),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = SangamMuted,
                                 )

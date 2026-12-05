@@ -30,6 +30,7 @@ import com.sangam.app.network.ContactsUploadRequest
 import com.sangam.app.network.VOICE_AGENT_LANGUAGES
 import com.sangam.app.ui.components.AGENT_LANGUAGE_LABELS
 import com.sangam.app.ui.components.StatusLabel
+import com.sangam.app.ui.components.humanize
 import com.sangam.app.ui.components.agentLanguageForCode
 import com.sangam.app.ui.components.agentLanguageLabel
 import com.sangam.app.network.VoiceAgentDto
@@ -195,7 +196,7 @@ fun CampaignStatusChip(c: CampaignDto) {
         "target_reached" -> str(R.string.goal_reached)
         "completed" -> str(R.string.finished)
         "cancelled" -> str(R.string.cancelled)
-        else -> c.status
+        else -> humanize(c.status)
     }
     // Labels, not buttons; FlowRow so a long Tamil or Malayalam label moves to the next
     // line whole instead of breaking mid-word next to "Simulation".

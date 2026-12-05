@@ -423,4 +423,7 @@
     <string name="err_confirm_dnd_first">ലിസ്റ്റ് DND (NCPR) യുമായി പരിശോധിച്ചതാണെന്നോ ആളുകൾ കോളിന് സമ്മതിച്ചതാണെന്നോ ഉറപ്പാക്കൂ.</string>
     <string name="err_campaign_state_changed">ഇതിനിടെ ക്യാമ്പെയ്ൻ മാറി. റിഫ്രഷ് ചെയ്ത് വീണ്ടും ശ്രമിക്കൂ.</string>
     <string name="err_number_on_do_not_call">ഈ നമ്പർ നിങ്ങളുടെ \'വിളിക്കരുത്\' ലിസ്റ്റിലുണ്ട്.</string>
+    <string name="hold_calling_hours">കോളിംഗ് സമയത്തിനായി കാത്തിരിക്കുന്നു (%1$d:00 മുതൽ %2$d:00 IST).</string>
+    <string name="hold_platform_busy">കോളിംഗ് നെറ്റ്‌വർക്ക് തിരക്കിലാണ്. അൽപസമയത്തിനകം വീണ്ടും ശ്രമിക്കും.</string>
+    <string name="hold_enough_live">ലക്ഷ്യത്തിലെത്താൻ ആവശ്യമായ കോളുകൾ നടക്കുന്നു. കൂടുതൽ ഡയൽ ചെയ്യുന്നതിന് മുമ്പ് അവയ്ക്കായി കാത്തിരിക്കുന്നു.</string>
 </resources>
