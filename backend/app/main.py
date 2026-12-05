@@ -1,7 +1,9 @@
 from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+import hmac
+
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
@@ -111,11 +113,16 @@ async def _ensure_tables_and_seed() -> None:
         logging.getLogger("sangam.startup").exception("Table setup/seed skipped")
 
 
+_PRODUCTION = settings.environment.strip().lower() == "production"
+
+# The interactive docs and schema map every route for a stranger. Keep them
+# for local work; production serves none of them.
 app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url=None if _PRODUCTION else "/docs",
+    redoc_url=None if _PRODUCTION else "/redoc",
+    openapi_url=None if _PRODUCTION else "/openapi.json",
     lifespan=lifespan,
 )
 
@@ -213,8 +220,19 @@ async def ready():
     return JSONResponse(status_code=code, content=body)
 
 
-@app.get("/metrics")
-async def metrics():
+@app.get("/metrics", include_in_schema=False)
+async def metrics(request: Request):
+    """Prometheus metrics. In production only with METRICS_TOKEN as a bearer token.
+
+    Traffic and error counts per route tell an attacker what is in use and
+    when a probe starts failing, so the public internet does not get them.
+    """
+    if settings.environment.strip().lower() == "production":
+        expected = (settings.metrics_token or "").strip()
+        sent = request.headers.get("authorization", "")
+        sent = sent[7:].strip() if sent[:7].lower() == "bearer " else ""
+        if not expected or not sent or not hmac.compare_digest(sent.encode(), expected.encode()):
+            raise HTTPException(status_code=404, detail="Not Found")
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 

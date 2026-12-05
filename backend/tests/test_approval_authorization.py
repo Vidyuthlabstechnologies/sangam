@@ -180,9 +180,14 @@ async def test_api_delegate_names_someone_else_as_from_actor_is_403(
 
 @pytest.mark.asyncio
 async def test_api_delegate_own_slot_is_allowed(
-    client, auth_headers, current_actor, make_approval
+    client, auth_headers, current_actor, make_approval, db_session
 ):
-    target = uuid.uuid4()
+    from app.models.actor import Actor, ActorType
+
+    colleague = Actor(type=ActorType.HUMAN, name="Colleague")
+    db_session.add(colleague)
+    await db_session.commit()
+    target = colleague.id
     approval = await make_approval([current_actor.id])
 
     resp = await client.post(
