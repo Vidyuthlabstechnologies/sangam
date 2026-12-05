@@ -156,6 +156,9 @@ fun CampaignLiveScreen(campaignId: String, onBack: () -> Unit = {}) {
                     OutcomeRow(contact, goal = c.goal, onClick = { openContact = contact.id to contact.name })
                 }
             }
+            if (c.contacts_total > 0) {
+                item { ExportResultsButton(campaignId = c.id, campaignName = c.name) }
+            }
         }
     }
 

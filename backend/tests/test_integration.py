@@ -203,7 +203,9 @@ class TestApprovals:
             "strategy": "any",
         }, headers=headers)
         approval_id = r.json()["id"]
-        other_id = uuid.uuid4()
+        # Escalation goes to a colleague in the same organization.
+        colleague = await client.post("/actors/", json={"type": "human", "name": "Manager"}, headers=headers)
+        other_id = colleague.json()["id"]
 
         r = await client.post(f"/approvals/{approval_id}/escalate", json={
             "escalated_to": str(other_id),

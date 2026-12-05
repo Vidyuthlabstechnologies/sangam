@@ -74,6 +74,12 @@ class TenantWalletModel(Base):
     # Presented as X-Tenant-Key on voice webhooks. The shared webhook secret alone
     # cannot debit this wallet; the key is generated server-side and never logged.
     metering_key: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    # TRAI (TCCCPR) profile for promotional calling: the business's DLT
+    # principal entity id and the 140/1600-series number it calls from.
+    dlt_entity_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    caller_id: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    # DPDP: days call transcripts are kept. Null means the default (90).
+    retention_days: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     plan_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     plan_valid_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, nullable=False)

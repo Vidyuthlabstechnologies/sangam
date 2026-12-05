@@ -91,6 +91,10 @@ class CallCampaign(Base):
     window_end_hour: Mapped[int] = mapped_column(Integer, nullable=False, default=21)
     # The owner confirmed every number is scrubbed against NCPR (DND) or opted in.
     consent_confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # TRAI purpose. "service" (reminders, follow-ups the customer expects) or
+    # "promotional" (selling). A live promotional campaign needs the business's
+    # DLT registration and declared caller id on file.
+    purpose: Mapped[str] = mapped_column(String(16), nullable=False, default="service")
     # Shown as "calling from ..." in the agent's introduction.
     business_name: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default=CampaignStatus.DRAFT)
