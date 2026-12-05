@@ -470,4 +470,5 @@
     <string name="bs_unblock">%1$s అన్‌బ్లాక్ చేయండి</string>
     <string name="bs_export_action">ఫలితాలు ఎగుమతి చేయడం</string>
     <string name="bs_export_results">ఫలితాలు ఎగుమతి చేయండి (CSV)</string>
+    <string name="nav_workflows">వర్క్‌ఫ్లో</string>
 </resources>

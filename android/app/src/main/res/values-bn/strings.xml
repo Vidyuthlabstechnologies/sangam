@@ -470,4 +470,5 @@
     <string name="bs_unblock">%1$s আনব্লক করুন</string>
     <string name="bs_export_action">ফলাফল এক্সপোর্ট করা যায়নি</string>
     <string name="bs_export_results">ফলাফল এক্সপোর্ট করুন (CSV)</string>
+    <string name="nav_workflows">ওয়ার্কফ্লো</string>
 </resources>

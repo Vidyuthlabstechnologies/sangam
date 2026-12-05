@@ -170,7 +170,7 @@ fun DashboardScreen(
                     Triple(Icons.Default.Home, str(R.string.home), {}),
                     Triple(Icons.Default.SupportAgent, str(R.string.agent), onNavigateToOnboarding),
                     Triple(Icons.Default.Inbox, str(R.string.calls), onNavigateToCallInbox),
-                    Triple(Icons.AutoMirrored.Filled.List, str(R.string.workflows), onNavigateToWorkflows),
+                    Triple(Icons.AutoMirrored.Filled.List, str(R.string.nav_workflows), onNavigateToWorkflows),
                 ).forEachIndexed { index, (icon, label, onClick) ->
                     NavigationBarItem(
                         selected = index == 0,

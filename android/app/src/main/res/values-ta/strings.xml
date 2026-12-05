@@ -470,4 +470,5 @@
     <string name="bs_unblock">%1$s தடையை நீக்கு</string>
     <string name="bs_export_action">முடிவுகளை ஏற்றுமதி செய்ய</string>
     <string name="bs_export_results">முடிவுகளை ஏற்றுமதி செய் (CSV)</string>
+    <string name="nav_workflows">வொர்க்ஃப்ளோ</string>
 </resources>

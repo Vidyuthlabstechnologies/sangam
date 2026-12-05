@@ -473,4 +473,5 @@
     <string name="bs_unblock">Unblock %1$s</string>
     <string name="bs_export_action">export the results</string>
     <string name="bs_export_results">Export results (CSV)</string>
+    <string name="nav_workflows">Workflows</string>
 </resources>

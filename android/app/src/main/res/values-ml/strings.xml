@@ -470,4 +470,5 @@
     <string name="bs_unblock">%1$s അൺബ്ലോക്ക് ചെയ്യൂ</string>
     <string name="bs_export_action">ഫലങ്ങൾ എക്സ്പോർട്ട് ചെയ്യാൻ</string>
     <string name="bs_export_results">ഫലങ്ങൾ എക്സ്പോർട്ട് ചെയ്യൂ (CSV)</string>
+    <string name="nav_workflows">വർക്ക്ഫ്ലോ</string>
 </resources>
