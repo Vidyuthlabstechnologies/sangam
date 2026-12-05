@@ -72,6 +72,8 @@ class Settings(BaseSettings):
     # /campaigns/tick each minute, so running campaigns keep dialling when no
     # one has the app open. Unset disables the route.
     campaign_tick_secret: Optional[str] = None
+    # Bearer token for GET /metrics in production; unset hides the route there.
+    metrics_token: Optional[str] = None
 
     # When true (or when a service's credentials are absent), external
     # clients return deterministic canned responses through identical code
