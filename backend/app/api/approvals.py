@@ -14,7 +14,7 @@ from app.models.approval import Approval, ApprovalStrategy
 from app.core.approval_engine import ApprovalEngine
 from app.core.autonomous import auto_approve_low_risk
 from app.api.dependencies import get_current_actor
-from app.core.access import load_accessible_workflow
+from app.core.access import load_accessible_workflow, org_column_match
 from pydantic import BaseModel
 
 router = APIRouter(prefix="/approvals", tags=["approvals"])
@@ -68,6 +68,20 @@ async def create_approval(
     workflow = await load_accessible_workflow(session, current_actor.id, req.workflow_id)
     if workflow is None:
         raise HTTPException(status_code=404, detail="Workflow not found")
+    # Approvers must be people in the workflow's own organization. Naming an
+    # outsider would let them act on (and learn about) this customer's work.
+    wanted = set(req.required_actors)
+    if wanted:
+        found = (
+            await session.execute(
+                select(Actor.id).where(
+                    Actor.id.in_(wanted),
+                    org_column_match(Actor.zitadel_org_id, workflow.organization_id),
+                )
+            )
+        ).scalars().all()
+        if set(found) != wanted:
+            raise HTTPException(status_code=404, detail="Approver not found")
     engine = ApprovalEngine(session)
     approval = await engine.create_approval(
         workflow_id=req.workflow_id,
@@ -116,6 +130,22 @@ async def _reject_other_organization(session: AsyncSession, actor: Actor, approv
         return
     if (actor.zitadel_org_id or None) != (workflow.organization_id or None):
         raise HTTPException(status_code=404, detail="Approval not found")
+
+
+async def _require_colleague(session: AsyncSession, approval_id: UUID, actor_id: UUID, acting: UUID) -> None:
+    """Escalation and delegation may only hand the approval to someone in the workflow's organization.
+
+    A caller who is not an approver is left to the engine, which answers 403.
+    """
+    approval = await session.get(Approval, approval_id)
+    if approval is None:
+        raise HTTPException(status_code=404, detail="Approval not found")
+    if str(acting) not in [str(a) for a in (approval.required_actors or [])]:
+        return
+    workflow = await session.get(Workflow, approval.workflow_id)
+    target = await session.get(Actor, actor_id)
+    if workflow is None or target is None or (target.zitadel_org_id or None) != (workflow.organization_id or None):
+        raise HTTPException(status_code=404, detail="Actor not found")
 
 
 @router.post("/{approval_id}/approve", response_model=ApprovalResponse)
@@ -182,6 +212,7 @@ async def escalate(
     current_actor: Actor = Depends(get_current_actor),
 ):
     await _reject_other_organization(session, current_actor, approval_id)
+    await _require_colleague(session, approval_id, req.escalated_to, current_actor.id)
     engine = ApprovalEngine(session)
     try:
         approval = await engine.escalate(
@@ -202,6 +233,7 @@ async def delegate(
     current_actor: Actor = Depends(get_current_actor),
 ):
     await _reject_other_organization(session, current_actor, approval_id)
+    await _require_colleague(session, approval_id, req.to_actor, current_actor.id)
     engine = ApprovalEngine(session)
     try:
         approval = await engine.delegate(

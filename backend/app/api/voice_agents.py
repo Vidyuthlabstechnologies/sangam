@@ -57,6 +57,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import get_current_actor
 from app.api.onboarding import _is_admin, resolve_tenant
 from app.config import settings
+from app.core import campaign_engine
+from app.core.compliance import ai_identity_variables, disclosed_opener
+from app.core.campaign_engine import LEGAL_END_HOUR, LEGAL_START_HOUR, normalize_phone
 from app.core.tenants import TenantService
 from app.core.oidc import InvalidAccessToken, link_actor, verify_access_token_async, websocket_token
 from app.core.samvaad import (
@@ -68,6 +71,7 @@ from app.core.samvaad import (
 )
 from app.db.session import get_session
 from app.models.actor import Actor
+from app.models.campaign import DoNotCallEntry
 from app.models.samvaad import (
     SamvaadAgentBinding,
     SamvaadCallAttempt,
@@ -186,10 +190,13 @@ class OutboundCallIn(BaseModel):
     @field_validator("user_phone_number")
     @classmethod
     def _phone(cls, v: str) -> str:
-        v = re.sub(r"[\s-]", "", v)
-        if not _E164.match(v):
-            raise ValueError("user_phone_number must be E.164, such as +919876543210")
-        return v
+        # Accept what people type in India (98765 43210, 098765..., 91...) as
+        # well as full E.164, and store one canonical form so the do-not-call
+        # check matches numbers saved by campaigns.
+        normalized = normalize_phone(v)
+        if not normalized:
+            raise ValueError("user_phone_number must be a valid number, such as 9876543210 or +919876543210")
+        return normalized
 
     @field_validator("initial_language_name")
     @classmethod
@@ -453,6 +460,23 @@ async def place_outbound_call(
     if not (binding.connection_id and binding.agent_phone_number and binding.app_version):
         raise HTTPException(status_code=409, detail="This agent has no outbound phone number")
 
+    # The same India rules a campaign follows apply to a single call: no AI
+    # call to a customer outside 09:00-21:00 IST (TRAI), and never to a number
+    # that asked this business to stop calling.
+    hour = campaign_engine.ist_now(campaign_engine.now()).hour
+    if not (LEGAL_START_HOUR <= hour < LEGAL_END_HOUR):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Calls can be placed only between {LEGAL_START_HOUR}:00 and {LEGAL_END_HOUR}:00 IST",
+        )
+    blocked = await session.scalar(
+        select(DoNotCallEntry.id).where(
+            DoNotCallEntry.tenant_id == tid, DoNotCallEntry.phone == body.user_phone_number
+        )
+    )
+    if blocked is not None:
+        raise HTTPException(status_code=409, detail="This number is on your do-not-call list")
+
     window_start = utcnow_naive() - timedelta(minutes=10)
     pending = await session.scalar(
         select(func.count()).select_from(SamvaadCallAttempt).where(
@@ -471,16 +495,19 @@ async def place_outbound_call(
         app_id=binding.app_id,
         app_version=binding.app_version,
         user_phone_masked=_mask_phone(body.user_phone_number),
+        user_phone=body.user_phone_number,
         webhook_token_hash=_hash_token(token),
     )
     session.add(attempt)
     await session.commit()
 
+    tenant = await TenantService(session).get(tid)
+    business_name = tenant.business_name if tenant else None
     overrides = {
         k: v
         for k, v in {
             "initial_language_name": body.initial_language_name,
-            "initial_bot_message": body.initial_bot_message,
+            "initial_bot_message": disclosed_opener(body.initial_bot_message, business_name),
         }.items()
         if v
     }
@@ -493,7 +520,7 @@ async def place_outbound_call(
             user_phone_number=body.user_phone_number,
             webhook_url=_webhook_url(request, token),
             webhook_metadata={"call_id": str(attempt.id)},
-            agent_variables=body.agent_variables,
+            agent_variables={**(body.agent_variables or {}), **ai_identity_variables(business_name)},
             overrides=overrides or None,
         )
     except HTTPException as exc:

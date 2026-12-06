@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,8 +15,8 @@ router = APIRouter(prefix="/autonomous", tags=["autonomous"])
 
 
 class AutoRetryRequest(BaseModel):
-    workflow_id: str
-    max_retries: int = 3
+    workflow_id: UUID
+    max_retries: int = Field(3, ge=1, le=5)
 
 
 @router.post("/retry")
@@ -25,36 +25,36 @@ async def trigger_auto_retry(
     current_actor: Actor = Depends(get_current_actor),
     session: AsyncSession = Depends(get_session),
 ):
-    workflow = await load_accessible_workflow(session, current_actor.id, UUID(request.workflow_id))
+    workflow = await load_accessible_workflow(session, current_actor.id, request.workflow_id)
     if workflow is None:
         raise HTTPException(status_code=404, detail="Workflow not found")
     success = await auto_retry_workflow(
-        UUID(request.workflow_id), session, request.max_retries
+        request.workflow_id, session, request.max_retries
     )
     return {"auto_retried": success}
 
 
 @router.post("/execute/{workflow_id}")
 async def trigger_auto_execute(
-    workflow_id: str,
+    workflow_id: UUID,
     current_actor: Actor = Depends(get_current_actor),
     session: AsyncSession = Depends(get_session),
 ):
-    workflow = await load_accessible_workflow(session, current_actor.id, UUID(workflow_id))
+    workflow = await load_accessible_workflow(session, current_actor.id, workflow_id)
     if workflow is None:
         raise HTTPException(status_code=404, detail="Workflow not found")
-    success = await agent_auto_execute(UUID(workflow_id), session)
+    success = await agent_auto_execute(workflow_id, session)
     return {"auto_executed": success}
 
 
 @router.post("/auto-approve/{approval_id}")
 async def trigger_auto_approve(
-    approval_id: str,
+    approval_id: UUID,
     current_actor: Actor = Depends(get_current_actor),
     session: AsyncSession = Depends(get_session),
 ):
     result = await session.execute(
-        select(Approval).where(Approval.id == UUID(approval_id))
+        select(Approval).where(Approval.id == approval_id)
     )
     approval = result.scalar_one_or_none()
     if not approval:

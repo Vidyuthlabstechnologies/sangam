@@ -17,13 +17,13 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_actor
 from app.core import composio_router
-from app.core.account_deletion import purge_actor_personal_data
+from app.core.account_deletion import purge_actor_personal_data, purge_tenant_records
 from app.core import legal_content
 from app.core.tenants import TenantService
 from app.core.onboarding_engine import (
@@ -76,7 +76,10 @@ async def resolve_tenant(
         raise HTTPException(status_code=404, detail="Business not found")
     tenant = await TenantService(session).get(tid)
     if tenant is None:
-        if create:
+        # Only an admin may name a business that does not exist yet. Anyone
+        # else could otherwise squat a future business's id and pre-attach
+        # tool connections that would then act on that business's callers.
+        if create and _is_admin(actor):
             return tid
         raise HTTPException(status_code=404, detail="Business not found")
     if tenant.owner_actor_id == actor.id or _is_admin(actor):
@@ -286,6 +289,77 @@ async def get_my_business(
     return out
 
 
+class BusinessProfileIn(BaseModel):
+    business_name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    gstin: Optional[str] = Field(default=None, max_length=15)
+    primary_language: Optional[str] = Field(default=None, max_length=16)
+    dlt_entity_id: Optional[str] = Field(default=None, max_length=64)
+    caller_id: Optional[str] = Field(default=None, max_length=20)
+    retention_days: Optional[int] = Field(default=None, ge=7, le=730)
+
+    @field_validator("gstin")
+    @classmethod
+    def _gstin(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        v = v.strip().upper()
+        if not _GSTIN.match(v):
+            raise ValueError("GSTIN must be 15 characters, such as 29ABCDE1234F1Z5")
+        return v
+
+    @field_validator("dlt_entity_id")
+    @classmethod
+    def _dlt(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        v = v.strip()
+        if not re.fullmatch(r"\d{12,19}", v):
+            raise ValueError("DLT principal entity id is the 12 to 19 digit number from your DLT portal")
+        return v
+
+    @field_validator("caller_id")
+    @classmethod
+    def _caller(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        digits = re.sub(r"[\s\-+]", "", v)
+        if digits.startswith("91") and len(digits) > 10:
+            digits = digits[2:]
+        if not re.fullmatch(r"(140|1600|1601)\d{4,7}", digits):
+            raise ValueError("Caller id must be a TRAI-assigned 140, 1600 or 1601 series number")
+        return digits
+
+    @field_validator("primary_language")
+    @classmethod
+    def _lang(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and not re.fullmatch(r"[a-z]{2}-IN", v):
+            raise ValueError("primary_language looks like kn-IN or hi-IN")
+        return v
+
+
+_GSTIN = re.compile(r"^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
+
+
+@router.patch("/business/me", response_model=Dict[str, Any])
+async def update_my_business(
+    body: BusinessProfileIn,
+    session: AsyncSession = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
+) -> Dict[str, Any]:
+    """Edit the business profile: name, GSTIN, language, TRAI calling ids, retention."""
+    tenant = await TenantService(session).get_or_create(
+        str(actor.id), owner_actor_id=actor.id, business_name=actor.name, lock=True
+    )
+    for field in body.model_fields_set:
+        value = getattr(body, field)
+        if field == "business_name":
+            value = (value or "").strip() or tenant.business_name
+        setattr(tenant, field, value)
+    out = TenantService.serialize(tenant)
+    await session.commit()
+    return out
+
+
 @router.get("/business/{tenant_id}", response_model=Dict[str, Any])
 @router.get("/wallet/{tenant_id}", response_model=Dict[str, Any], include_in_schema=False)
 async def get_business(
@@ -419,8 +493,22 @@ async def delete_tenant_account_and_data(
 ) -> Dict[str, Any]:
     """Account and data deletion (DPDP Act 2023). Old GST ledger rows from paid plans stay, anonymised."""
     tid = await resolve_tenant(session, actor, tenant_id)
+    tenant = await TenantService(session).get(tid)
+    # An admin removing someone else's business must not delete the admin's
+    # own login. The caller's account goes only when it is their own business.
+    owns = tid == str(actor.id) or (tenant is not None and tenant.owner_actor_id == actor.id)
     deleted = await TenantService(session).delete(tid)
-    deleted.extend(await purge_actor_personal_data(session, actor, tid))
+    deleted.extend(await purge_tenant_records(session, tid))
+    if tid == str(actor.id):
+        # Deleting the account deletes every business it owns, not just the personal one.
+        for other in sorted(await owned_tenant_ids(session, actor) - {tid}):
+            for item in await TenantService(session).delete(other) + await purge_tenant_records(session, other):
+                if item not in deleted:
+                    deleted.append(item)
+    if owns:
+        for item in await purge_actor_personal_data(session, actor, tid):
+            if item not in deleted:
+                deleted.append(item)
     profile = (
         await session.execute(select(TenantAgentProfile).where(TenantAgentProfile.tenant_id == tid))
     ).scalar_one_or_none()

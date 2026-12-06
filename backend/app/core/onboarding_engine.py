@@ -2,10 +2,12 @@
 SSRF/Anti-Phishing Guard, Viral Growth Kit & Sarvam App-Authoring Automation Engine."""
 from __future__ import annotations
 
+import asyncio
 import html
 import ipaddress
 import json
 import re
+import socket
 from dataclasses import dataclass, field, asdict
 
 from typing import Any, Dict, List, Optional
@@ -357,6 +359,69 @@ def validate_safe_public_url(raw_url: str) -> str:
     return url
 
 
+_MAX_PAGE_BYTES = 2_000_000
+_MAX_REDIRECTS = 5
+
+
+def _is_public_ip(value: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(value.split("%", 1)[0])
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_global and not (ip.is_multicast or ip.is_reserved or ip.is_loopback or ip.is_link_local)
+
+
+async def _assert_resolves_public(host: str, port: int) -> None:
+    """Every address the name resolves to must be public.
+
+    The hostname check in validate_safe_public_url cannot see a DNS name that
+    points at 10.x, 127.x or the metadata server (169.254.169.254), nor a
+    numeric form such as 2130706433. Resolving catches all of those.
+    """
+    loop = asyncio.get_running_loop()
+    try:
+        infos = await loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise ValueError("Could not resolve that website") from exc
+    addresses = {str(info[4][0]) for info in infos}
+    if not addresses or not all(_is_public_ip(a) for a in addresses):
+        raise ValueError("SSRF guard: private or reserved IP ranges are not permitted")
+
+
+async def fetch_public_page(url: str) -> str:
+    """GET a public web page: each redirect hop is re-checked, and the body is capped.
+
+    Redirects are followed by hand so a public page cannot bounce the fetch to
+    an internal address, and the body is streamed so a huge or endless response
+    cannot exhaust memory.
+    """
+    current = validate_safe_public_url(url)
+    async with httpx.AsyncClient(follow_redirects=False, timeout=15.0) as client:
+        for _ in range(_MAX_REDIRECTS + 1):
+            parsed = urlparse(current)
+            await _assert_resolves_public(parsed.hostname or "", parsed.port or (443 if parsed.scheme == "https" else 80))
+            async with client.stream("GET", current, headers={"Accept": "text/html,*/*;q=0.5"}) as resp:
+                if resp.is_redirect:
+                    location = resp.headers.get("location")
+                    if not location:
+                        raise ValueError("The website sent an empty redirect")
+                    current = validate_safe_public_url(urljoin(current, location))
+                    continue
+                resp.raise_for_status()
+                chunks: List[bytes] = []
+                size = 0
+                async for chunk in resp.aiter_bytes():
+                    chunks.append(chunk)
+                    size += len(chunk)
+                    if size >= _MAX_PAGE_BYTES:
+                        break
+                body = b"".join(chunks)[:_MAX_PAGE_BYTES]
+                return body.decode(resp.encoding or "utf-8", errors="replace")
+    raise ValueError("The website redirected too many times")
+
+
 def _sanitize_scraped_text(text: str) -> str:
     """Strips indirect prompt injection attempts from untrusted webpage text."""
     return _PROMPT_INJECTION_PATTERNS.sub("[sanitized]", text or "")
@@ -621,11 +686,7 @@ async def ingest_website_and_compile_agent(
 ) -> CompiledVoiceAgentSpec:
     """Scrapes a live business website (with SSRF & byte-cap guards) and compiles a Sarvam Voice Agent."""
     safe_url = validate_safe_public_url(url)
-    async with httpx.AsyncClient(follow_redirects=True, timeout=15.0) as client:
-        resp = await client.get(safe_url)
-        resp.raise_for_status()
-        # Cap HTML read to 2 MB to prevent memory exhaustion
-        raw_html = resp.text[:2_000_000]
+    raw_html = await fetch_public_page(safe_url)
 
     profile = parse_website_html(safe_url, raw_html)
     return compile_voice_agent_from_profile(profile, languages=languages)

@@ -1,5 +1,7 @@
 package com.sangam.app.ui.components
 
+import com.sangam.app.R
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,6 +24,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sangam.app.network.serverDetail
 import retrofit2.HttpException
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -39,17 +47,19 @@ import java.net.SocketTimeoutException
  * Turns an exception into a sentence a shop owner can act on. Raw messages such as
  * "Failed to connect to /10.0.2.2:8000" or "HTTP 500" mean nothing to them.
  */
-fun friendlyError(e: Throwable?, action: String = "load this"): String = when (e) {
-    is SocketTimeoutException -> "The connection is slow. Could not $action. Try again."
-    is IOException -> "No connection to Sangamitra. Check your internet and try again."
+fun friendlyError(e: Throwable?, action: String = str(R.string.load_this)): String = when (e) {
+    is SocketTimeoutException -> str(R.string.the_connection_is_slow_could_not, action)
+    is IOException -> str(R.string.no_connection_to_sangamitra_check_your)
     is HttpException -> when (e.code()) {
-        401, 403 -> "Your session has expired. Sign out and sign in again."
-        404 -> "Could not $action. It may have been removed."
-        429 -> "Too many requests. Wait a minute and try again."
-        in 500..599 -> "Sangamitra is having trouble right now. Could not $action. Try again in a few minutes."
-        else -> "Could not $action (error ${e.code()}). Try again."
+        401, 403 -> str(R.string.your_session_has_expired_sign_out)
+        404 -> str(R.string.could_not_it_may_have_been, action)
+        429 -> str(R.string.too_many_requests_wait_a_minute)
+        // The server says why it refused (wrong hours, missing field); that beats a code number.
+        400, 409, 413, 422 -> e.serverDetail() ?: str(R.string.could_not_error_try_again, action, e.code())
+        in 500..599 -> str(R.string.sangamitra_is_having_trouble_right_now, action)
+        else -> str(R.string.could_not_error_try_again, action, e.code())
     }
-    else -> "Could not $action. Try again."
+    else -> str(R.string.could_not_try_again, action)
 }
 
 /** Full-width error with a retry button, announced by screen readers when it appears. */
@@ -71,7 +81,7 @@ fun ErrorState(message: String, onRetry: (() -> Unit)?, modifier: Modifier = Mod
             textAlign = TextAlign.Center,
         )
         if (onRetry != null) {
-            SecondaryButton(onClick = onRetry) { Text("Try again") }
+            SecondaryButton(onClick = onRetry) { Text(str(R.string.try_again)) }
         }
     }
 }
@@ -80,7 +90,7 @@ fun ErrorState(message: String, onRetry: (() -> Unit)?, modifier: Modifier = Mod
 @Composable
 fun BackButton(onBack: () -> Unit) {
     IconButton(onClick = onBack) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back))
     }
 }
 
@@ -189,3 +199,23 @@ fun StatusLabel(
 fun humanize(raw: String): String = raw.lowercase().replace('_', ' ')
     .replaceFirstChar { it.uppercase() }
     .replace(Regex("\\bai\\b", RegexOption.IGNORE_CASE), "AI")
+
+/**
+ * One line of text that shrinks (down to 75%) instead of cutting off. For bottom-bar labels:
+ * "அழைப்புகள்" or "വർക്ക്ഫ്ലോകൾ" at a large system font did not fit a quarter of a 320dp screen.
+ */
+@Composable
+fun FitText(text: String, modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle = LocalTextStyle.current) {
+    var scale by remember(text) { mutableFloatStateOf(1f) }
+    Text(
+        text,
+        modifier = modifier,
+        style = style.copy(fontSize = style.fontSize * scale),
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { result ->
+            if (result.hasVisualOverflow && scale > 0.75f) scale -= 0.05f
+        },
+    )
+}

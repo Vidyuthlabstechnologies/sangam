@@ -21,6 +21,37 @@ from app.models.voice_callback import VoiceCallback
 from app.models.workflow import Workflow
 
 
+async def purge_tenant_records(session: AsyncSession, tenant_id: str) -> List[str]:
+    """Erase what a business collected about the people it called (DPDP Act 2023, s.8(7)).
+
+    Campaign contact lists hold callers' names and numbers; call attempts,
+    campaign contacts and safety reports hold transcripts. Once the business
+    is deleted there is no purpose left for any of it, so it goes, along with
+    the agent bindings that would let the tenant id place calls again.
+    """
+    from app.models.campaign import CallCampaign, CampaignContact, DoNotCallEntry
+    from app.models.samvaad import SamvaadAgentBinding, SamvaadCallAttempt
+    from app.models.sangamitra_release import AiSafetyReportModel, ComposioExecutionLogModel
+
+    deleted: List[str] = []
+    campaign_ids = select(CallCampaign.id).where(CallCampaign.tenant_id == tenant_id)
+    steps = (
+        ("campaign_contacts", delete(CampaignContact).where(CampaignContact.campaign_id.in_(campaign_ids))),
+        ("campaigns", delete(CallCampaign).where(CallCampaign.tenant_id == tenant_id)),
+        ("call_records", delete(SamvaadCallAttempt).where(SamvaadCallAttempt.tenant_id == tenant_id)),
+        ("agent_bindings", delete(SamvaadAgentBinding).where(SamvaadAgentBinding.tenant_id == tenant_id)),
+        ("do_not_call_list", delete(DoNotCallEntry).where(DoNotCallEntry.tenant_id == tenant_id)),
+        ("tool_execution_logs", delete(ComposioExecutionLogModel).where(ComposioExecutionLogModel.tenant_id == tenant_id)),
+        ("ai_safety_reports", delete(AiSafetyReportModel).where(AiSafetyReportModel.tenant_id == tenant_id)),
+        ("voice_callbacks", delete(VoiceCallback).where(VoiceCallback.tenant_id == tenant_id)),
+    )
+    for label, stmt in steps:
+        result = await session.execute(stmt)
+        if (getattr(result, "rowcount", 0) or 0) > 0:
+            deleted.append(label)
+    return deleted
+
+
 async def purge_actor_personal_data(session: AsyncSession, actor: Actor, tenant_id: str) -> List[str]:
     deleted: List[str] = []
 

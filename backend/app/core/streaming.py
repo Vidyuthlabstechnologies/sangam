@@ -3,12 +3,18 @@ import asyncio
 import json
 import time
 import logging
-from typing import Dict, Set, Optional, Callable, Any
+from collections import deque
+from typing import Any, Callable, Deque, Dict, Optional, Set
 from uuid import UUID
 
 from fastapi import WebSocket
 
 logger = logging.getLogger("sangam.streaming")
+
+# Each voice chunk is a paid speech-to-text call, and sockets skip the HTTP
+# rate limiter. Cap the size (about 1 MB of audio) and the pace per socket.
+MAX_VOICE_CHUNK_B64 = 1_400_000
+MAX_STT_PER_MINUTE = 30
 
 
 class StreamManager:
@@ -17,6 +23,20 @@ class StreamManager:
         self._actor_map: Dict[str, str] = {}
         self._ws_actor: Dict[int, str] = {}
         self._tasks: Dict[int, asyncio.Task] = {}
+        self._stt_calls: Dict[int, Deque[float]] = {}
+
+    def allow_transcription(self, ws: WebSocket, encoded: Any) -> Optional[str]:
+        """None if this chunk may be transcribed, else the reason it may not."""
+        if not isinstance(encoded, str) or len(encoded) > MAX_VOICE_CHUNK_B64:
+            return "Audio chunk too large"
+        calls = self._stt_calls.setdefault(id(ws), deque())
+        now = time.monotonic()
+        while calls and now - calls[0] > 60:
+            calls.popleft()
+        if len(calls) >= MAX_STT_PER_MINUTE:
+            return "Too many requests. Please slow down."
+        calls.append(now)
+        return None
 
     async def connect(self, ws: WebSocket, actor_id: str) -> None:
         await ws.accept()
@@ -36,6 +56,12 @@ class StreamManager:
             self._connections[actor_id].discard(ws)
             if not self._connections[actor_id]:
                 del self._connections[actor_id]
+        self._stt_calls.pop(ws_key, None)
+        # Drop workflow subscriptions too, or closed sockets pile up in them.
+        for key in [k for k, conns in self._connections.items() if k.startswith("wf:") and ws in conns]:
+            self._connections[key].discard(ws)
+            if not self._connections[key]:
+                del self._connections[key]
         task = self._tasks.pop(ws_key, None)
         if task:
             task.cancel()
@@ -86,7 +112,11 @@ class StreamManager:
         try:
             msg = json.loads(raw)
             event = msg.get("event", "")
+            if not isinstance(msg, dict):
+                return
             data = msg.get("data", {})
+            if not isinstance(data, dict):
+                data = {}
             actor_id = self._ws_actor.get(id(ws), "")
 
             if event == "pong":
@@ -113,7 +143,11 @@ class StreamManager:
                 await self._send(ws, "error", {"message": "Invalid JSON"})
 
     async def _handle_voice_chunk(self, ws: WebSocket, actor_id: str, data: dict) -> None:
-        chunk = data.get("audio", "")
+        chunk = data.get("audio", "") if isinstance(data, dict) else ""
+        refused = self.allow_transcription(ws, chunk)
+        if refused:
+            await self._send(ws, "error", {"message": refused})
+            return
         lang = data.get("language", "unknown")
         final = data.get("final", False)
         try:

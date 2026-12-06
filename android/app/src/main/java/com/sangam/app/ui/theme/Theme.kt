@@ -7,6 +7,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -141,6 +142,8 @@ fun SangamTheme(
     // Default to editorial pure-white light mode unless explicitly overridden
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
     val view = LocalView.current
+    // str() reads these, so text outside composables follows the chosen language too.
+    com.sangam.app.ui.components.AppText.resources = androidx.compose.ui.platform.LocalContext.current.resources
 
     if (!view.isInEditMode) {
         SideEffect {
@@ -150,9 +153,45 @@ fun SangamTheme(
         }
     }
 
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val typography = remember(locale.language) {
+        if (locale.language in INDIC_LANGUAGES) SangamTypography.forIndicScripts() else SangamTypography
+    }
+
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = SangamTypography,
+        typography = typography,
         content = content,
+    )
+}
+
+/** Languages whose scripts stack vowel signs above and below the letter. */
+private val INDIC_LANGUAGES = setOf("hi", "bn", "te", "mr", "ta", "gu", "kn", "ml", "or", "pa", "as")
+
+/**
+ * Indic scripts are taller than Latin (Odia, Malayalam and Kannada vowel signs reach well
+ * above and below the line), so the Latin line heights clip them and lines touch.
+ * Negative tracking also pushes conjuncts into each other. Give them 20% more line
+ * height and no tracking.
+ */
+private fun Typography.forIndicScripts(): Typography {
+    fun TextStyle.loosen() = copy(
+        lineHeight = if (lineHeight.isSp) (lineHeight.value * 1.2f).sp else lineHeight,
+        letterSpacing = 0.sp,
+    )
+    return copy(
+        displayLarge = displayLarge.loosen(),
+        headlineLarge = headlineLarge.loosen(),
+        headlineMedium = headlineMedium.loosen(),
+        headlineSmall = headlineSmall.loosen(),
+        titleLarge = titleLarge.loosen(),
+        titleMedium = titleMedium.loosen(),
+        titleSmall = titleSmall.loosen(),
+        bodyLarge = bodyLarge.loosen(),
+        bodyMedium = bodyMedium.loosen(),
+        bodySmall = bodySmall.loosen(),
+        labelLarge = labelLarge.loosen(),
+        labelMedium = labelMedium.loosen(),
+        labelSmall = labelSmall.loosen(),
     )
 }

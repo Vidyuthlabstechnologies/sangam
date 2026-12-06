@@ -70,10 +70,23 @@ async def voice_stream_endpoint(
     try:
         while True:
             raw = await ws.receive_text()
-            msg = json.loads(raw)
+            try:
+                msg = json.loads(raw)
+            except ValueError:
+                continue
+            if not isinstance(msg, dict):
+                continue
             if msg.get("event") in ("voice_chunk", "audio_chunk"):
                 import base64
-                chunk = base64.b64decode(msg.get("data", ""))
+                data = msg.get("data", "")
+                refused = stream_manager.allow_transcription(ws, data)
+                if refused:
+                    await ws.send_text(json.dumps({"event": "error", "detail": refused}))
+                    continue
+                try:
+                    chunk = base64.b64decode(data, validate=True)
+                except ValueError:
+                    continue
                 lang = msg.get("language", language)
                 final = msg.get("final", False)
                 if chunk:

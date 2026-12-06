@@ -26,6 +26,7 @@ object RealtimeClient {
         .readTimeout(0, TimeUnit.SECONDS)
         .build()
 
+    @Volatile
     private var ws: WebSocket? = null
     private var job: Job? = null
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -43,17 +44,21 @@ object RealtimeClient {
     val lastEvent: StateFlow<RealtimeEvent?> = _lastEvent.asStateFlow()
 
     private var reconnectAttempts = 0
-    private var maxReconnectAttempts = 10
+    private val maxReconnectAttempts = 10
     private val baseDelay = 1000L
 
     private val callback = object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
+            if (webSocket !== ws) return
             _state.value = RealtimeState.Connected
             reconnectAttempts = 0
             _connectionCount.value = _connectionCount.value + 1
+            // A new socket starts with no subscriptions on the server.
+            synchronized(subscriptions) { subscriptions.toList() }.forEach { sendSubscribe(webSocket, it) }
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
+            if (webSocket !== ws) return
             try {
                 val json = JSONObject(text)
                 val event = json.optString("event", "unknown")
@@ -75,17 +80,33 @@ object RealtimeClient {
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            // A socket we already replaced or closed on purpose says nothing about the current one.
+            if (webSocket !== ws) return
+            ws = null
             _state.value = RealtimeState.Disconnected
+            // The server closed a socket we still wanted (deploy, idle timeout): come back.
+            if (wanted) scheduleReconnect()
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            if (webSocket !== ws) return
+            ws = null
             _state.value = RealtimeState.Error(t.message ?: "Connection failed")
-            scheduleReconnect()
+            // 401/403: the token is bad; retrying with the same session only hammers the server.
+            val code = response?.code
+            if (code == 401 || code == 403) return
+            if (wanted) scheduleReconnect()
         }
     }
 
-    fun connect(token: String) {
-        disconnect()
+    /** True between start() and stop(). Reconnects happen only while the app wants the socket. */
+    @Volatile
+    private var wanted = false
+
+    @Synchronized
+    private fun connect(token: String) {
+        if (!wanted) return
+        closeSocket()
         _state.value = RealtimeState.Connecting
         val parsed = TokenManager.getServerUrl().toHttpUrlOrNull()
         if (parsed == null) {
@@ -103,40 +124,67 @@ object RealtimeClient {
         ws = client.newWebSocket(request, callback)
     }
 
+    /** Workflows a screen asked to follow; sent again after every reconnect. */
+    private val subscriptions = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+
     fun subscribeWorkflow(workflowId: String) {
-        ws?.send("""{"event":"subscribe_workflow","data":{"workflow_id":"$workflowId"}}""")
+        subscriptions.add(workflowId)
+        ws?.let { sendSubscribe(it, workflowId) }
     }
 
-    fun disconnect() {
-        job?.cancel()
-        ws?.close(1000, "Client closing")
-        ws = null
-        _state.value = RealtimeState.Disconnected
-        reconnectAttempts = 0
+    private fun sendSubscribe(socket: WebSocket, workflowId: String) {
+        val msg = JSONObject()
+            .put("event", "subscribe_workflow")
+            .put("data", JSONObject().put("workflow_id", workflowId))
+        socket.send(msg.toString())
     }
 
+    /** Close the current socket without touching the reconnect budget. */
+    private fun closeSocket() {
+        val old = ws
+        ws = null // set first, so the old socket's callbacks are ignored
+        old?.close(1000, "Client closing")
+    }
+
+    @Synchronized
     private fun scheduleReconnect() {
+        // Reset only on a successful open, so a server that keeps refusing is
+        // not retried forever every second.
         if (reconnectAttempts >= maxReconnectAttempts) return
         reconnectAttempts++
         val delay = baseDelay * (1 shl (reconnectAttempts - 1).coerceAtMost(6))
+        job?.cancel()
         job = scope.launch {
             delay(delay)
+            // A fresh token: the old one may be what expired.
             val token = currentToken()
             if (token != null) connect(token)
         }
     }
 
-    /** Safe to call from the main thread; the token is fetched on IO. */
+    /** Safe to call from the main thread; the token is fetched on IO. Does nothing if already running. */
     fun start() {
-        scope.launch {
-            val token = currentToken() ?: return@launch
-            connect(token)
+        synchronized(this) {
+            if (wanted && (ws != null || job?.isActive == true)) return
+            wanted = true
+            reconnectAttempts = 0
+            job?.cancel()
+            job = scope.launch {
+                val token = currentToken() ?: return@launch
+                connect(token)
+            }
         }
     }
 
     private suspend fun currentToken(): String? = FirebaseSession.idToken()
 
+    @Synchronized
     fun stop() {
-        disconnect()
+        wanted = false
+        job?.cancel()
+        job = null
+        closeSocket()
+        reconnectAttempts = 0
+        _state.value = RealtimeState.Disconnected
     }
 }

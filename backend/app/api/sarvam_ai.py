@@ -3,20 +3,46 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 from app.db.session import get_session
 from app.models.actor import Actor
 from app.core.sarvam import SarvamAI, TTS_LANGUAGES, STT_LANGUAGES
 from app.core.semantic_boundary import SemanticBoundaryDetector
 from app.core.retry import retry_async
+
+import logging
+
+logger = logging.getLogger("sangam.sarvam_api")
+
+# Uploads are read into memory before they go to Sarvam; Cloud Run allows a
+# 32 MB request, Sarvam's own limits are far lower.
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+
+
+def _upstream_error(exc: Exception) -> HTTPException:
+    """Log the provider error; tell the client only that it failed.
+
+    Provider messages can carry request URLs, account ids or key fragments.
+    """
+    if isinstance(exc, HTTPException):
+        return exc
+    logger.warning("Sarvam call failed: %s", type(exc).__name__, exc_info=True)
+    return HTTPException(status_code=502, detail="The AI service could not complete this request. Try again.")
+
+
+async def _read_upload(file: UploadFile) -> bytes:
+    data = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds the 25 MB limit")
+    return data
 from app.api.dependencies import get_current_actor
 
 router = APIRouter(prefix="/ai", tags=["sarvam-ai"])
 
 
 class TTSRequest(BaseModel):
-    text: str
+    text: str = Field(..., max_length=2500)
     target_language_code: str = "hi-IN"
     speaker: str = "priya"
     pace: float = 1.0
@@ -25,28 +51,69 @@ class TTSRequest(BaseModel):
 
 
 class TranslateRequest(BaseModel):
-    text: str
+    text: str = Field(..., max_length=5000)
     source_language_code: str = "auto"
     target_language_code: str = "en-IN"
     model: str = "mayura:v1"
     mode: str = "formal"
 
 
+# Any app user can reach /ai/llm, so it must not be a free general-purpose
+# proxy to the platform's Sarvam account: bounded input, bounded output,
+# known models only.
+_LLM_MODELS = {"sarvam-30b", "sarvam-m", "sarvam-105b", "sarvam-105b-conversations"}
+_LLM_MAX_MESSAGES = 40
+_LLM_MAX_CHARS = 20000
+
+
 class LLMRequest(BaseModel):
-    messages: List[dict]
+    messages: List[dict] = Field(..., min_length=1, max_length=500)
     model: str = "sarvam-30b"
-    temperature: float = 0.7
-    max_tokens: Optional[int] = None
+    temperature: float = Field(0.7, ge=0.0, le=2.0)
+    # sarvam-30b reasons before answering; 4096 is the starter-tier ceiling.
+    max_tokens: Optional[int] = Field(None, ge=1, le=4096)
+
+    @field_validator("model")
+    @classmethod
+    def _model(cls, v: str) -> str:
+        if v not in _LLM_MODELS:
+            raise ValueError(f"model must be one of {sorted(_LLM_MODELS)}")
+        return v
+
+    @field_validator("messages")
+    @classmethod
+    def _messages(cls, v: List[dict]) -> List[dict]:
+        """Keep the conversation the app sends, but only its recent part.
+
+        The assistant screen posts the whole chat each turn. Rather than fail a
+        long chat, keep a leading system message and the newest turns that fit.
+        """
+        for m in v:
+            if not isinstance(m, dict) or not isinstance(m.get("content"), str):
+                raise ValueError("each message needs a text content")
+            if len(m["content"]) > _LLM_MAX_CHARS:
+                raise ValueError(f"a message is too long ({_LLM_MAX_CHARS} characters at most)")
+        head = [v[0]] if v[0].get("role") == "system" else []
+        budget = _LLM_MAX_CHARS - sum(len(m["content"]) for m in head)
+        tail: List[dict] = []
+        for m in reversed(v[len(head):]):
+            if len(tail) >= _LLM_MAX_MESSAGES or len(m["content"]) > budget:
+                break
+            tail.append(m)
+            budget -= len(m["content"])
+        if not tail:
+            raise ValueError("messages are too long")
+        return head + list(reversed(tail))
 
 
 class TextAnalyticsRequest(BaseModel):
-    text: str
+    text: str = Field(..., max_length=10000)
     questions: Optional[List[dict]] = None
     task: Optional[str] = None  # Support "sentiment", "entities", "summary", etc.
 
 
 class BoundaryDetectionRequest(BaseModel):
-    text: str
+    text: str = Field(..., max_length=10000)
     language_code: str = "en-IN"
     workflow_name: Optional[str] = None
     workflow_description: Optional[str] = None
@@ -56,7 +123,7 @@ class BoundaryDetectionRequest(BaseModel):
 
 
 class TransliterateRequest(BaseModel):
-    text: str
+    text: str = Field(..., max_length=5000)
     source_language_code: str = "auto"
     target_language_code: str = "en-IN"
 
@@ -71,7 +138,7 @@ async def speech_to_text(
 ):
     try:
         sarvam = SarvamAI()
-        audio_data = await file.read()
+        audio_data = await _read_upload(file)
         result = await sarvam.speech_to_text(
             audio_data=audio_data,
             filename=file.filename or "audio.wav",
@@ -88,7 +155,7 @@ async def speech_to_text(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 @router.post("/text-to-speech", response_model=dict)
@@ -113,7 +180,7 @@ async def text_to_speech(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 @router.post("/translate", response_model=dict)
@@ -135,7 +202,7 @@ async def translate(
             "source_language_code": result.source_language_code,
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 async def _call_sarvam_llm(req: LLMRequest):
@@ -165,7 +232,7 @@ async def llm_complete(
             "model": result.model,
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 @router.post("/text-analytics", response_model=dict)
@@ -188,7 +255,7 @@ async def text_analytics(
             )
         return {"answers": answers}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 @router.post("/vision/extract", response_model=dict)
@@ -200,7 +267,7 @@ async def vision_extract(
 ):
     try:
         sarvam = SarvamAI()
-        doc_data = await file.read()
+        doc_data = await _read_upload(file)
         result = await sarvam.vision_extract(
             document_data=doc_data,
             filename=file.filename or "document.pdf",
@@ -212,7 +279,7 @@ async def vision_extract(
             "status": "processing",
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 @router.post("/speech-to-text-translate", response_model=dict)
@@ -224,7 +291,7 @@ async def speech_to_text_translate(
 ):
     try:
         sarvam = SarvamAI()
-        audio_data = await file.read()
+        audio_data = await _read_upload(file)
         result = await sarvam.stt_translate(
             audio_data=audio_data,
             filename=file.filename or "audio.wav",
@@ -235,7 +302,7 @@ async def speech_to_text_translate(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 @router.get("/vision/status/{job_id}", response_model=dict)
@@ -248,7 +315,7 @@ async def vision_status(
         result = await sarvam.vision_job_status(job_id)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 @router.get("/languages", response_model=dict)
@@ -272,7 +339,7 @@ async def list_voices(
 
 
 class IdentifyLanguageRequest(BaseModel):
-    text: str
+    text: str = Field(..., max_length=2000)
 
 
 @router.post("/identify-language", response_model=dict)
@@ -285,7 +352,7 @@ async def identify_language(
         result = await sarvam.identify_language(req.text)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 @router.post("/transliterate", response_model=dict)
@@ -302,7 +369,7 @@ async def transliterate(
         )
         return {"transliterated_text": result}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sarvam API error: {str(e)}")
+        raise _upstream_error(e)
 
 
 @router.post("/detect-boundaries", response_model=dict)
@@ -328,4 +395,4 @@ async def detect_semantic_boundaries(
             "summary": result.summary,
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise _upstream_error(e)

@@ -1,5 +1,8 @@
 package com.sangam.app.ui.screens
 
+import com.sangam.app.ui.components.str
+import com.sangam.app.ui.components.FitText
+
 import com.sangam.app.ui.components.PrimaryButton
 import com.sangam.app.ui.components.friendlyError
 import com.sangam.app.ui.components.BackButton
@@ -28,6 +31,7 @@ import kotlinx.coroutines.launch
 data class ChatMessage(
     val role: String,
     val content: String,
+    val isError: Boolean = false,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -37,7 +41,7 @@ fun AIAssistantScreen(
 ) {
     val scope = rememberCoroutineScope()
     var messages by remember { mutableStateOf(listOf(
-        ChatMessage("assistant", "Namaste! I'm your Sangamitra assistant. I can help you create workflows, answer questions about your workflows, or assist with any task. How can I help?")
+        ChatMessage("assistant", str(R.string.namaste_i_m_your_sangamitra_assistant))
     )) }
     var inputText by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
@@ -52,7 +56,7 @@ fun AIAssistantScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("AI assistant") },
+                title = { FitText(str(R.string.ai_assistant)) },
                 navigationIcon = {
                     BackButton(onBack)
                 },
@@ -67,8 +71,12 @@ fun AIAssistantScreen(
                 shadowElevation = 8.dp,
             ) {
                 Row(
+                    // Edge-to-edge: without these the box sat under the gesture/nav bar,
+                    // and the keyboard covered it, so nothing could be typed.
                     modifier = Modifier
                         .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -76,7 +84,7 @@ fun AIAssistantScreen(
                         value = inputText,
                         onValueChange = { inputText = it },
                         modifier = Modifier.weight(1f),
-                        placeholder = { Text("Ask anything...") },
+                        placeholder = { Text(str(R.string.ask_anything)) },
                         enabled = !loading,
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -89,13 +97,23 @@ fun AIAssistantScreen(
                                 loading = true
                                 scope.launch {
                                     try {
-                                        val llmMessages = messages.map { LLMMessage(it.role, it.content) }
+                                        // Our own error notes are not part of the conversation, and a
+                                        // long chat is trimmed so every send does not grow the prompt.
+                                        val llmMessages = messages
+                                            .filterNot { it.isError }
+                                            .takeLast(20)
+                                            .map { LLMMessage(it.role, it.content) }
                                         val response = ApiClient.aiApi.llmComplete(
                                             LLMRequest(messages = llmMessages)
                                         )
-                                        messages = messages + ChatMessage("assistant", response.content)
+                                        val answer = response.content?.trim().orEmpty()
+                                        messages = messages + if (answer.isNotEmpty()) {
+                                            ChatMessage("assistant", answer)
+                                        } else {
+                                            ChatMessage("assistant", str(R.string.no_answer_came_back), isError = true)
+                                        }
                                     } catch (e: Exception) {
-                                        messages = messages + ChatMessage("assistant", friendlyError(e, "get an answer"))
+                                        messages = messages + ChatMessage("assistant", friendlyError(e, str(R.string.get_an_answer)), isError = true)
                                     }
                                     loading = false
                                 }
@@ -106,7 +124,7 @@ fun AIAssistantScreen(
                         if (loading) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         } else {
-                            Text("Send")
+                            Text(str(R.string.send))
                         }
                     }
                 }
@@ -153,7 +171,7 @@ fun AIAssistantScreen(
                     ) {
                         Image(
                             painter = painterResource(R.drawable.mascot_kite_idle),
-                            contentDescription = "Kite Co-Pilot",
+                            contentDescription = str(R.string.kite_co_pilot),
                             modifier = Modifier.size(36.dp),
                             contentScale = ContentScale.Fit,
                         )
@@ -186,7 +204,7 @@ fun AIAssistantScreen(
                     ) {
                         Image(
                             painter = painterResource(R.drawable.mascot_kite_thinking),
-                            contentDescription = "Kite Thinking",
+                            contentDescription = str(R.string.kite_thinking),
                             modifier = Modifier.size(36.dp),
                             contentScale = ContentScale.Fit,
                         )
@@ -206,7 +224,7 @@ fun AIAssistantScreen(
                                     color = SangamObsidian,
                                 )
                                 Text(
-                                    "Thinking...",
+                                    str(R.string.thinking),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = SangamMuted,
                                 )

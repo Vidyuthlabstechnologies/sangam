@@ -203,6 +203,8 @@ object FirebaseSession {
         }
         RealtimeClient.stop()
         TokenManager.clear()
+        // Wizard choices (language, mascot) belong to this account, not the next one on the phone.
+        context.getSharedPreferences("sangamitra_prefs", Context.MODE_PRIVATE).edit().clear().apply()
     }
 
     /** Create or load the Sangam actor for the signed-in Firebase user. */
@@ -229,6 +231,9 @@ object FirebaseSession {
         }
         val email = me.email ?: auth()?.currentUser?.email
         TokenManager.saveProfile(me.actor_id, me.name, email)
+        // The app was already on screen when sign-in finished, so the
+        // foreground hook in SangamApp did not open live updates. Open them now.
+        RealtimeClient.start()
         return Result(me.actor_id, me.name, email, isNewUser)
     }
 

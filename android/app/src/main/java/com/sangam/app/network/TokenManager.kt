@@ -68,7 +68,14 @@ object TokenManager {
         editor.apply()
     }
 
+    /**
+     * The API host. Release builds always use the one compiled in: a host saved
+     * by an older build (a dev tunnel, a test server) would otherwise receive
+     * the user's Firebase token on every request. Debug builds may point
+     * elsewhere for local testing.
+     */
     fun getServerUrl(): String {
+        if (!com.sangam.app.BuildConfig.DEBUG) return com.sangam.app.BuildConfig.API_BASE_URL
         val saved = if (::prefs.isInitialized) prefs.getString(KEY_SERVER_URL, null) else null
         return if (!saved.isNullOrBlank()) saved else com.sangam.app.BuildConfig.API_BASE_URL
     }

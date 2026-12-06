@@ -54,7 +54,23 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         return response
 
 
-AI_PATHS = {"/ai/speech-to-text", "/ai/text-to-speech", "/ai/llm", "/ai/vision/extract", "/ai/speech-to-text-translate"}
+# Routes that spend money per request (paid Sarvam calls) or fetch other
+# websites get the tight per-minute limit. Every /ai/ route calls Sarvam, so
+# the whole prefix counts, not a hand-kept list that new routes slip past.
+AI_PATH_PREFIXES = ("/ai/",)
+AI_PATHS = {
+    "/onboarding/simulate-turn",
+    "/onboarding/ingest-url",
+    "/voice/interpret",
+    "/voice/commit",
+}
+
+
+def is_ai_path(path: str) -> bool:
+    if path.startswith(AI_PATH_PREFIXES) or path in AI_PATHS:
+        return True
+    # Document upload: /vendors/{id}/documents runs paid extraction.
+    return path.startswith("/vendors/") and path.endswith("/documents")
 
 
 class MetricsMiddleware(BaseHTTPMiddleware):
@@ -130,15 +146,18 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if path in _SKIP_LIMITS:
             return await call_next(request)
         ip = client_ip(request)
-        is_ai = any(path.startswith(p) for p in AI_PATHS)
+        is_ai = is_ai_path(path) and request.method != "GET"
         limiter = await request_limiter()
         # Keys are not logged. Redis shares them across replicas when configured.
         subject = token_subject(request)
+        # Paid routes share one bucket per caller, so spreading calls across
+        # many of them (or across /vendors/{id}/documents ids) gains nothing.
+        bucket = "ai" if is_ai else path
         if subject is not None:
-            key = f"u:{subject}:{path}"
+            key = f"u:{subject}:{bucket}"
             limit = settings.rate_limit_per_minute_ai if is_ai else settings.rate_limit_per_minute
         else:
-            key = f"ip:{ip}:{path}"
+            key = f"ip:{ip}:{bucket}"
             limit = settings.rate_limit_per_minute_ai if is_ai else settings.rate_limit_per_minute_anonymous
         allowed = await limiter.allow(f"ipall:{ip}", settings.rate_limit_per_ip_per_minute, 60)
         if allowed:

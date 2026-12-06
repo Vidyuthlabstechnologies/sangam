@@ -26,6 +26,16 @@ pytestmark = pytest.mark.asyncio
 APP_ID = "clinic-receptionist"
 
 
+@pytest.fixture(autouse=True)
+def _daytime_in_india(monkeypatch):
+    """Place calls at 12:00 IST unless a test moves the clock."""
+    from datetime import datetime
+
+    from app.core import campaign_engine
+
+    monkeypatch.setattr(campaign_engine, "now", lambda: datetime(2026, 12, 5, 6, 30))
+
+
 @pytest_asyncio.fixture
 async def tenant(current_actor, db_session):
     """The caller's own business, with no balance at all, and one bound agent."""
@@ -106,6 +116,48 @@ async def test_admin_binds_an_agent_and_owner_sees_it(client, auth_headers, admi
 # ------------------------------------------------------------------ outbound
 
 
+async def test_single_call_obeys_trai_hours(client, auth_headers, tenant, monkeypatch):
+    from datetime import datetime
+
+    from app.core import campaign_engine
+
+    # 22:30 IST: an AI agent must not ring a customer at night.
+    monkeypatch.setattr(campaign_engine, "now", lambda: datetime(2026, 12, 5, 17, 0))
+    r = await client.post(
+        "/voice-agents/calls", json={"app_id": APP_ID, "user_phone_number": "9876543210"}, headers=auth_headers
+    )
+    assert r.status_code == 409
+    assert "IST" in r.json()["detail"]
+
+
+async def test_single_call_skips_do_not_call_numbers(client, auth_headers, tenant, db_session, monkeypatch):
+    from app.models.campaign import DoNotCallEntry
+
+    db_session.add(DoNotCallEntry(tenant_id=tenant, phone="+919876543210", reason="opted_out"))
+    await db_session.commit()
+    seen = _webhook_token_from(monkeypatch)
+    # Typed the way people in India write numbers: same person, same block.
+    r = await client.post(
+        "/voice-agents/calls", json={"app_id": APP_ID, "user_phone_number": "098765 43210"}, headers=auth_headers
+    )
+    assert r.status_code == 409
+    assert "do-not-call" in r.json()["detail"]
+    assert not seen
+
+
+async def test_single_call_accepts_a_ten_digit_indian_number(client, auth_headers, tenant, monkeypatch):
+    seen = _webhook_token_from(monkeypatch)
+    r = await client.post(
+        "/voice-agents/calls", json={"app_id": APP_ID, "user_phone_number": "98765 43210"}, headers=auth_headers
+    )
+    assert r.status_code == 202, r.text
+    assert seen["user_phone_number"] == "+919876543210"
+    bad = await client.post(
+        "/voice-agents/calls", json={"app_id": APP_ID, "user_phone_number": "12345"}, headers=auth_headers
+    )
+    assert bad.status_code == 422
+
+
 async def test_outbound_call_is_queued_and_number_is_masked(client, auth_headers, tenant, monkeypatch):
     seen = _webhook_token_from(monkeypatch)
     r = await client.post(
@@ -151,11 +203,12 @@ async def test_calls_need_no_credit(client, auth_headers, tenant, db_session):
     assert r.status_code == 202, r.text
 
 
-async def test_rejects_non_e164_numbers(client, auth_headers, tenant):
-    r = await client.post(
-        "/voice-agents/calls", json={"app_id": APP_ID, "user_phone_number": "9876543210"}, headers=auth_headers
-    )
-    assert r.status_code == 422
+async def test_rejects_numbers_that_are_not_phone_numbers(client, auth_headers, tenant):
+    for bad in ("5876543210", "+0919876543210", "call me", "+91"):
+        r = await client.post(
+            "/voice-agents/calls", json={"app_id": APP_ID, "user_phone_number": bad}, headers=auth_headers
+        )
+        assert r.status_code == 422, bad
 
 
 async def test_pending_call_cap(client, auth_headers, tenant, monkeypatch):
@@ -397,3 +450,37 @@ async def test_live_session_uses_the_sdk_with_the_server_key(monkeypatch):
     assert agent.audio_interface is None  # headless: audio comes from the phone via the proxy
     assert agent.config.version == 3 and agent.config.sample_rate == 16000
     assert agent._construct_url() == "https://apps.sarvam.ai/api/app-runtime/orgs/org1/workspaces/ws1/apps/a1/url"
+
+
+async def _finish_single_call(client, auth_headers, monkeypatch, final):
+    seen = _webhook_token_from(monkeypatch)
+    call = (await client.post(
+        "/voice-agents/calls", json={"app_id": APP_ID, "user_phone_number": "9876543210"}, headers=auth_headers
+    )).json()
+    hook_path = "/voice-agents/webhooks/outbound/" + seen["webhook_url"].rsplit("/", 1)[1]
+    r = await client.post(hook_path, json={
+        "attempt_id": call["attempt_id"], "status": "connected", "app_id": APP_ID, "app_version": 2,
+        "duration": 30, "final_agent_variables": final,
+        "interaction_transcript": [{"role": "user", "en_text": "ok"}],
+    })
+    assert r.status_code == 200, r.text
+    return call
+
+
+async def test_stop_calling_on_a_single_call_blocks_the_number(client, auth_headers, tenant, db_session, monkeypatch):
+    await _finish_single_call(client, auth_headers, monkeypatch, {"opt_out": "yes"})
+    again = await client.post(
+        "/voice-agents/calls", json={"app_id": APP_ID, "user_phone_number": "+919876543210"}, headers=auth_headers
+    )
+    assert again.status_code == 409
+    assert "do-not-call" in again.json()["detail"]
+
+
+async def test_call_me_back_on_a_single_call_reaches_the_inbox(client, auth_headers, tenant, monkeypatch):
+    await _finish_single_call(client, auth_headers, monkeypatch, {"callback_requested": "true", "callback_time": "Monday"})
+    inbox = (await client.get("/agent-callbacks", headers=auth_headers)).json()
+    items = inbox if isinstance(inbox, list) else inbox.get("items", inbox.get("callbacks", []))
+    assert [i["preferred_time"] for i in items] == ["Monday"]
+    # The API still never returns the full number for the call itself.
+    calls = (await client.get("/voice-agents/calls", headers=auth_headers)).json()
+    assert all("*" in c["user_phone"] for c in calls)

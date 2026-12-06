@@ -56,6 +56,10 @@ class SamvaadCallAttempt(Base):
     app_version: Mapped[int] = mapped_column(Integer, nullable=False)
     # Masked: the full number is needed only to place the call.
     user_phone_masked: Mapped[str] = mapped_column(String(24), nullable=False)
+    # Single calls only: the full number, so a "stop calling" or "call me back"
+    # on the call can reach the do-not-call list or the call inbox. Never
+    # returned by the API; wiped with the transcript after the retention period.
+    user_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
     # sha256 of the secret in the webhook URL. The payload is unsigned, so the URL is the proof.
     webhook_token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default=SamvaadCallStatus.QUEUED)

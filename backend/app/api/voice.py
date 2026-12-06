@@ -149,6 +149,10 @@ async def commit_voice_decision(
     result = await session.execute(select(Approval).where(Approval.id == req.approval_id))
     if result.scalar_one_or_none() is None:
         raise HTTPException(status_code=404, detail="Approval not found")
+    # Same organization rule as POST /approvals/{id}/approve.
+    from app.api.approvals import _reject_other_organization
+
+    await _reject_other_organization(session, current_actor, req.approval_id)
 
     engine = ApprovalEngine(session)
     voice_reason = f"[voice:{req.language_code}] {req.transcript}"

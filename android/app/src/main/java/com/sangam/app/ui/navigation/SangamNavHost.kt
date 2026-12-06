@@ -25,6 +25,7 @@ object Routes {
     const val VENDORS = "vendors"
     const val VENDOR_ADD = "vendors/add"
     const val VENDOR_DETAIL = "vendors/{vendorId}"
+    const val BUSINESS_SETTINGS = "business_settings"
 
     fun workflowDetail(id: String) = "workflows/$id"
     fun vendorDetail(id: String) = "vendors/$id"
@@ -62,6 +63,7 @@ fun SangamNavHost(
                 onNavigateToVoiceAgents = { navController.navigate(Routes.VOICE_AGENTS) },
                 onNavigateToCampaigns = { navController.navigate(Routes.CAMPAIGNS) },
                 onNavigateToVendors = { navController.navigate(Routes.VENDORS) },
+                onNavigateToBusinessSettings = { navController.navigate(Routes.BUSINESS_SETTINGS) },
                 onOpenWorkflow = { id -> navController.navigate(Routes.workflowDetail(id)) },
                 onSignOut = {
                     navController.navigate(Routes.LOGIN) {
@@ -69,6 +71,9 @@ fun SangamNavHost(
                     }
                 },
             )
+        }
+        composable(Routes.BUSINESS_SETTINGS) {
+            BusinessSettingsScreen(onBack = { navController.popBackStack() })
         }
         composable(Routes.ONBOARDING_WIZARD) {
             OnboardingWizardScreen(

@@ -1,5 +1,11 @@
 package com.sangam.app.ui.screens
 
+import com.sangam.app.ui.components.displayPhone
+import com.sangam.app.ui.components.nativeLanguageName
+import com.sangam.app.ui.components.str
+import com.sangam.app.network.PhoneNumbers
+import com.sangam.app.util.csvRow
+
 import com.sangam.app.ui.components.SecondaryButton
 import com.sangam.app.ui.components.PrimaryButton
 import android.content.Intent
@@ -66,7 +72,7 @@ fun CallInboxScreen(
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
-    var lineLabel by remember { mutableStateOf("Your calls") }
+    var lineLabel by remember { mutableStateOf(str(R.string.your_calls)) }
 
     val leads = remember { mutableStateListOf<CallLeadItem>() }
 
@@ -107,7 +113,7 @@ fun CallInboxScreen(
             val business = ApiClient.onboardingApi.getMyBusiness()
             val name = business["business_name"]?.toString()?.takeIf { it.isNotBlank() }
             val phone = business["assigned_did"]?.toString()?.takeIf { it.isNotBlank() }
-            lineLabel = listOfNotNull(phone, name).joinToString(" · ").ifBlank { "Your calls" }
+            lineLabel = listOfNotNull(phone?.let(::displayPhone), name).joinToString(" · ").ifBlank { str(R.string.your_calls) }
         } catch (_: Exception) { }
         try {
             val remote = ApiClient.onboardingApi.listCallbacks()
@@ -117,7 +123,7 @@ fun CallInboxScreen(
                 leads.add(
                     CallLeadItem(
                         id = id,
-                        callerName = row["caller_name"]?.toString()?.ifBlank { null } ?: "Caller",
+                        callerName = row["caller_name"]?.toString()?.ifBlank { null } ?: str(R.string.caller),
                         callerPhone = row["caller_phone"]?.toString().orEmpty(),
                         service = row["service"]?.toString().orEmpty(),
                         language = row["language"]?.toString().orEmpty(),
@@ -131,7 +137,7 @@ fun CallInboxScreen(
             }
             loadError = null
         } catch (e: Exception) {
-            loadError = friendlyError(e, "load your calls")
+            loadError = friendlyError(e, str(R.string.load_your_calls))
         }
         loading = false
     }
@@ -150,7 +156,7 @@ fun CallInboxScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Call inbox", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(str(R.string.call_inbox), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
                         Text(lineLabel, style = MaterialTheme.typography.bodySmall, color = SangamZinc, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 },
@@ -162,18 +168,19 @@ fun CallInboxScreen(
                             val csv = buildString {
                                 appendLine("Caller Name,Phone,Service,Language,Urgency,Preferred Time,Status,Notes")
                                 leads.forEach {
-                                    appendLine("\"${it.callerName}\",\"${it.callerPhone}\",\"${it.service}\",\"${it.language}\",\"${it.urgency}\",\"${it.preferredTime}\",\"${it.status}\",\"${it.notes}\"")
+                                    // Escaped: these fields hold what callers said, and must not run as formulas.
+                                    appendLine(csvRow(it.callerName, it.callerPhone, it.service, it.language, it.urgency, it.preferredTime, it.status, it.notes))
                                 }
                             }
                             val share = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/csv"
-                                putExtra(Intent.EXTRA_SUBJECT, "Sangamitra AI Call Leads Export")
+                                putExtra(Intent.EXTRA_SUBJECT, str(R.string.sangamitra_ai_call_leads_export))
                                 putExtra(Intent.EXTRA_TEXT, csv)
                             }
-                            context.startActivity(Intent.createChooser(share, "Export Leads CSV"))
+                            context.startActivity(Intent.createChooser(share, str(R.string.export_leads_csv)))
                         }
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = "Share calls as a spreadsheet")
+                        Icon(Icons.Default.Share, contentDescription = str(R.string.share_calls_as_a_spreadsheet))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = SangamPureWhite),
@@ -202,7 +209,7 @@ fun CallInboxScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    label = { Text("Search name, phone or notes") },
+                    label = { Text(str(R.string.search_name_phone_or_notes)) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
@@ -214,7 +221,7 @@ fun CallInboxScreen(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    listOf("all" to "All (${leads.size})", "new" to "New", "contacted" to "Contacted", "closed" to "Closed").forEach { (key, label) ->
+                    listOf("all" to str(R.string.all, leads.size), "new" to str(R.string.label_new), "contacted" to str(R.string.contacted), "closed" to str(R.string.closed)).forEach { (key, label) ->
                         FilterChip(
                             selected = selectedFilter == key,
                             onClick = { selectedFilter = key },
@@ -248,16 +255,16 @@ fun CallInboxScreen(
                             contentScale = ContentScale.Fit,
                         )
                         Text(
-                            if (leads.isEmpty()) "No calls yet" else "No calls match",
+                            if (leads.isEmpty()) str(R.string.no_calls_yet) else str(R.string.no_calls_match),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = SangamObsidian,
                         )
                         Text(
                             if (leads.isEmpty()) {
-                                "When your agent takes a call, the caller's name, number and what they asked for show up here."
+                                str(R.string.when_your_agent_takes_a_call)
                             } else {
-                                "Try a different search or filter."
+                                str(R.string.try_a_different_search_or_filter)
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = SangamMuted,
@@ -282,7 +289,7 @@ fun CallInboxScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(lead.callerName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    listOf(lead.callerPhone, lead.language).filter { it.isNotBlank() }.joinToString(" · "),
+                                    listOf(displayPhone(lead.callerPhone), nativeLanguageName(lead.language)).filter { it.isNotBlank() }.joinToString(" · "),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = SangamMuted,
                                 )
@@ -291,7 +298,7 @@ fun CallInboxScreen(
                             if (lead.urgency.equals("urgent", true)) {
                                 Surface(color = SangamObsidian, shape = RoundedCornerShape(8.dp)) {
                                     Text(
-                                        "Urgent",
+                                        str(R.string.urgent),
                                         color = SangamPureWhite,
                                         style = MaterialTheme.typography.labelLarge,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -308,41 +315,61 @@ fun CallInboxScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                if (lead.preferredTime.isNotBlank()) "Call back: ${lead.preferredTime}" else "No callback time given",
+                                if (lead.preferredTime.isNotBlank()) str(R.string.call_back, lead.preferredTime) else str(R.string.no_callback_time_given),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = SangamZinc,
                                 modifier = Modifier.weight(1f),
                             )
-                            Text(lead.status.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelLarge)
+                            Text(when (lead.status) { "new" -> str(R.string.label_new); "contacted" -> str(R.string.contacted); "closed" -> str(R.string.closed); else -> lead.status.replaceFirstChar { it.uppercase() } }, style = MaterialTheme.typography.labelLarge)
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             PrimaryButton(
                                 onClick = {
-                                    val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${lead.callerPhone}"))
-                                    context.startActivity(dial)
+                                    val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(lead.callerPhone)))
+                                    // Tablets and some work profiles have no dialer; that must not crash the app.
+                                    try {
+                                        context.startActivity(dial)
+                                    } catch (_: android.content.ActivityNotFoundException) {
+                                        actionError = str(R.string.device_cannot_call_number, displayPhone(lead.callerPhone))
+                                    }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = SangamObsidian),
                                 modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp),
                             ) {
                                 Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Call")
+                                Text(str(R.string.call))
                             }
 
                             SecondaryButton(
                                 onClick = {
-                                    val msg = Uri.encode("Hello ${lead.callerName}, following up on your ${lead.service} enquiry.")
-                                    val digits = lead.callerPhone.filter { it.isDigit() }.let { if (it.length == 10) "91$it" else it }
-                                    val wa = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=$msg"))
-                                    context.startActivity(wa)
+                                    // "site_visit" is the backend's id; "Caller" is our placeholder, not a name.
+                                    val name = lead.callerName.takeIf { it.isNotBlank() && it != "Caller" }
+                                    val topic = lead.service.replace('_', ' ').takeIf { it.isNotBlank() && it != "unclear" }
+                                    val text = when {
+                                        name != null && topic != null -> str(R.string.hello_following_up_on_your_enquiry, name, topic)
+                                        topic != null -> str(R.string.wa_follow_up_topic, topic)
+                                        name != null -> str(R.string.wa_follow_up_named, name)
+                                        else -> str(R.string.wa_follow_up_plain)
+                                    }
+                                    val digits = PhoneNumbers.toE164(lead.callerPhone)?.removePrefix("+")
+                                        ?: lead.callerPhone.filter { it.isDigit() }
+                                    val wa = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=" + Uri.encode(text)))
+                                    try {
+                                        context.startActivity(wa)
+                                    } catch (_: android.content.ActivityNotFoundException) {
+                                        actionError = str(R.string.err_install_whatsapp)
+                                    }
                                 },
                                 border = BorderStroke(1.dp, SangamObsidian),
                                 modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp),
                             ) {
                                 Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("WhatsApp")
+                                Text(str(R.string.whatsapp), maxLines = 1, softWrap = false)
                             }
 
                             if (lead.audioAsset.isNotBlank()) {
@@ -356,14 +383,14 @@ fun CallInboxScreen(
                                         modifier = Modifier.size(16.dp),
                                     )
                                     Spacer(Modifier.width(4.dp))
-                                    Text(if (playingAsset == lead.audioAsset) "Stop" else "Listen")
+                                    Text(if (playingAsset == lead.audioAsset) str(R.string.stop) else str(R.string.listen))
                                 }
                             }
                         }
 
                         // Wraps instead of clipping "Mark closed" off the edge on small phones.
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("new" to "New", "contacted" to "Contacted", "closed" to "Closed")
+                            listOf("new" to str(R.string.label_new), "contacted" to str(R.string.contacted), "closed" to str(R.string.closed))
                                 .filter { it.first != lead.status }
                                 .forEach { (st, title) ->
                                 AssistChip(
@@ -376,11 +403,11 @@ fun CallInboxScreen(
                                                     leads[idx] = leads[idx].copy(status = st)
                                                 }
                                             } catch (e: Exception) {
-                                                actionError = friendlyError(e, "update this call")
+                                                actionError = friendlyError(e, str(R.string.update_this_call))
                                             }
                                         }
                                     },
-                                    label = { Text("Mark $title".lowercase().replaceFirstChar { it.uppercase() }) },
+                                    label = { Text(str(R.string.mark, title).lowercase().replaceFirstChar { it.uppercase() }) },
                                 )
                             }
                         }
@@ -391,3 +418,4 @@ fun CallInboxScreen(
         }
     }
 }
+

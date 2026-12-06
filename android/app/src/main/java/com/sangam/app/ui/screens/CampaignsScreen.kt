@@ -1,5 +1,10 @@
 package com.sangam.app.ui.screens
 
+import com.sangam.app.R
+import com.sangam.app.ui.components.str
+import com.sangam.app.ui.components.FitText
+import androidx.activity.compose.BackHandler
+
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,12 +30,18 @@ import com.sangam.app.network.CampaignDemoRequest
 import com.sangam.app.network.CampaignDto
 import com.sangam.app.network.ContactsUploadRequest
 import com.sangam.app.network.VOICE_AGENT_LANGUAGES
+import com.sangam.app.ui.components.AGENT_LANGUAGE_LABELS
+import com.sangam.app.ui.components.StatusLabel
+import com.sangam.app.ui.components.humanize
+import com.sangam.app.ui.components.agentLanguageForCode
+import com.sangam.app.ui.components.agentLanguageLabel
 import com.sangam.app.network.VoiceAgentDto
 import com.sangam.app.ui.theme.SangamCrimson
 import com.sangam.app.ui.theme.SangamMuted
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.sangam.app.network.serverDetail
 import retrofit2.HttpException
 
 /**
@@ -69,15 +80,15 @@ fun CampaignsScreen(onBack: () -> Unit = {}, onOpenCampaign: (String) -> Unit = 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("AI Calling Campaigns") },
+                title = { FitText(str(R.string.ai_calling_campaigns)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(R.string.back))
                     }
                 },
                 actions = {
                     IconButton(onClick = { scope.launch { refresh() } }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+                        Icon(Icons.Default.Refresh, contentDescription = str(R.string.refresh))
                     }
                 },
             )
@@ -87,11 +98,13 @@ fun CampaignsScreen(onBack: () -> Unit = {}, onOpenCampaign: (String) -> Unit = 
                 ExtendedFloatingActionButton(
                     onClick = { creating = true },
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("New campaign") },
+                    text = { Text(str(R.string.new_campaign)) },
                 )
             }
         },
     ) { padding ->
+        // System back closes the form first, like its Cancel button.
+        BackHandler(enabled = creating) { creating = false }
         if (creating) {
             NewCampaignForm(
                 agents = agents,
@@ -113,10 +126,9 @@ fun CampaignsScreen(onBack: () -> Unit = {}, onOpenCampaign: (String) -> Unit = 
             item {
                 ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Hundreds of calls at once", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(str(R.string.hundreds_of_calls_at_once), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            "Give your agent a list and a goal, such as 50 site visits booked. It calls everyone in parallel " +
-                                "in Telugu, Hindi or English, and stops the moment the goal is met.",
+                            str(R.string.give_your_agent_a_list_and),
                             style = MaterialTheme.typography.bodyMedium,
                             color = SangamMuted,
                         )
@@ -138,7 +150,7 @@ fun CampaignsScreen(onBack: () -> Unit = {}, onOpenCampaign: (String) -> Unit = 
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (demoBusy) "Starting" else "Try a simulation (no real calls)")
+                            Text(if (demoBusy) str(R.string.starting) else str(R.string.try_a_simulation_no_real_calls))
                         }
                     }
                 }
@@ -148,7 +160,7 @@ fun CampaignsScreen(onBack: () -> Unit = {}, onOpenCampaign: (String) -> Unit = 
             }
             error?.let { item { Text(it, color = SangamCrimson) } }
             if (campaigns.isNotEmpty()) {
-                item { Text("Your campaigns", style = MaterialTheme.typography.titleMedium) }
+                item { Text(str(R.string.your_campaigns), style = MaterialTheme.typography.titleMedium) }
             }
             items(campaigns, key = { it.id }) { c ->
                 CampaignRow(c, onClick = { onOpenCampaign(c.id) })
@@ -171,7 +183,7 @@ private fun CampaignRow(c: CampaignDto, onClick: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(
-                "${c.success_count} of ${c.target_count} ${c.goal.lowercase()}  ·  ${c.contacts_total} contacts",
+                str(R.string.of_contacts, c.success_count, c.target_count, c.goal.lowercase(), c.contacts_total),
                 style = MaterialTheme.typography.bodySmall,
                 color = SangamMuted,
             )
@@ -179,22 +191,25 @@ private fun CampaignRow(c: CampaignDto, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CampaignStatusChip(c: CampaignDto) {
     val label = when (c.status) {
-        "draft" -> "Draft"
-        "running" -> if (c.hold_reason != null) "Waiting" else "Calling"
-        "paused" -> "Paused"
-        "target_reached" -> "Goal reached"
-        "completed" -> "Finished"
-        "cancelled" -> "Cancelled"
-        else -> c.status
+        "draft" -> str(R.string.draft)
+        "running" -> if (c.hold_reason != null) str(R.string.waiting) else str(R.string.calling)
+        "paused" -> str(R.string.paused)
+        "target_reached" -> str(R.string.goal_reached)
+        "completed" -> str(R.string.finished)
+        "cancelled" -> str(R.string.cancelled)
+        else -> humanize(c.status)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Labels, not buttons; FlowRow so a long Tamil or Malayalam label moves to the next
+    // line whole instead of breaking mid-word next to "Simulation".
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (c.isSimulation) {
-            AssistChip(onClick = {}, label = { Text("Simulation") })
+            StatusLabel(str(R.string.simulation))
         }
-        AssistChip(onClick = {}, label = { Text(label) })
+        StatusLabel(label)
     }
 }
 
@@ -209,11 +224,11 @@ private fun NewCampaignForm(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
-    var goal by remember { mutableStateOf("Site visit booked") }
+    var goal by remember { mutableStateOf(str(R.string.default_campaign_goal)) }
     var target by remember { mutableStateOf("50") }
     var pitch by remember { mutableStateOf("") }
     var business by remember { mutableStateOf("") }
-    var language by remember { mutableStateOf("Telugu") }
+    var language by remember { mutableStateOf("Hindi") }
     var concurrency by remember { mutableFloatStateOf(50f) }
     var simulate by remember { mutableStateOf(agents.isEmpty()) }
     var agent by remember { mutableStateOf(agents.firstOrNull()) }
@@ -222,17 +237,29 @@ private fun NewCampaignForm(
     var csvLabel by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    // A failed start (outside calling hours, a bad file) must not leave a new
+    // duplicate campaign behind on every retry. The draft made on the first try
+    // is reused while its settings and file stay the same.
+    var draftId by remember { mutableStateOf<String?>(null) }
+    var draftRequest by remember { mutableStateOf<CampaignCreateRequest?>(null) }
+    var uploadedCsv by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        // Default to the business's own language rather than a fixed one.
+        val primary = runCatching { ApiClient.onboardingApi.getMyBusiness()["primary_language"] as? String }.getOrNull()
+        agentLanguageForCode(primary)?.let { language = it }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
                 val text = withContext(Dispatchers.IO) { readText(context, uri) }
                 if (text == null) {
-                    message = "Could not read that file."
+                    message = str(R.string.could_not_read_that_file)
                 } else {
                     csv = text
                     val rows = text.lines().count { it.isNotBlank() } - 1
-                    csvLabel = "$rows contacts in file"
+                    csvLabel = str(R.string.contacts_in_file, rows)
                 }
             }
         }
@@ -247,49 +274,49 @@ private fun NewCampaignForm(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { Text("New campaign", style = MaterialTheme.typography.headlineSmall) }
+        item { Text(str(R.string.new_campaign), style = MaterialTheme.typography.headlineSmall) }
         item {
-            OutlinedTextField(name, { name = it }, label = { Text("Campaign name") }, singleLine = true,
+            OutlinedTextField(name, { name = it }, label = { Text(str(R.string.campaign_name)) }, singleLine = true,
                 modifier = Modifier.fillMaxWidth())
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(goal, { goal = it }, label = { Text("One success is") }, singleLine = true,
+                OutlinedTextField(goal, { goal = it }, label = { Text(str(R.string.one_success_is)) }, singleLine = true,
                     modifier = Modifier.weight(2f))
-                OutlinedTextField(target, { target = it.filter(Char::isDigit).take(5) }, label = { Text("Target") },
+                OutlinedTextField(target, { target = it.filter(Char::isDigit).take(5) }, label = { Text(str(R.string.target)) },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f))
             }
         }
         item {
-            OutlinedTextField(pitch, { pitch = it }, label = { Text("What the agent offers") },
-                placeholder = { Text("Outer Ring Road villa plots") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(pitch, { pitch = it }, label = { Text(str(R.string.what_the_agent_offers)) },
+                placeholder = { Text(str(R.string.outer_ring_road_villa_plots)) }, modifier = Modifier.fillMaxWidth())
         }
         item {
-            OutlinedTextField(business, { business = it }, label = { Text("Calling on behalf of") }, singleLine = true,
+            OutlinedTextField(business, { business = it }, label = { Text(str(R.string.calling_on_behalf_of)) }, singleLine = true,
                 modifier = Modifier.fillMaxWidth())
         }
         item {
-            CampaignPicker("Default language", language, VOICE_AGENT_LANGUAGES) { language = VOICE_AGENT_LANGUAGES[it] }
-            Text("A 'language' column in your file sets it per contact.", style = MaterialTheme.typography.bodySmall,
+            CampaignPicker(str(R.string.default_language), agentLanguageLabel(language), AGENT_LANGUAGE_LABELS) { language = VOICE_AGENT_LANGUAGES[it] }
+            Text(str(R.string.a_language_column_in_your_file), style = MaterialTheme.typography.bodySmall,
                 color = SangamMuted)
         }
         item {
-            Text("Calls at once: ${concurrency.toInt()}", fontWeight = FontWeight.Medium)
+            Text(str(R.string.calls_at_once, concurrency.toInt()), fontWeight = FontWeight.Medium)
             Slider(value = concurrency, onValueChange = { concurrency = it }, valueRange = 1f..100f)
         }
         item {
             OutlinedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Contacts", fontWeight = FontWeight.Bold)
-                    Text("CSV with a header row: phone (required), name, language, and any other columns your agent can use.",
+                    Text(str(R.string.contacts), fontWeight = FontWeight.Bold)
+                    Text(str(R.string.csv_with_a_header_row_phone),
                         style = MaterialTheme.typography.bodySmall, color = SangamMuted)
                     OutlinedButton(onClick = {
                         picker.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "application/vnd.ms-excel"))
                     }) {
                         Icon(Icons.Default.UploadFile, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text(csvLabel ?: "Choose CSV file")
+                        Text(csvLabel ?: str(R.string.choose_csv_file))
                     }
                 }
             }
@@ -299,25 +326,25 @@ private fun NewCampaignForm(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Simulation", fontWeight = FontWeight.Bold)
-                            Text("Plays the calls out without dialling anyone. Free.",
+                            Text(str(R.string.simulation), fontWeight = FontWeight.Bold)
+                            Text(str(R.string.plays_the_calls_out_without_dialling),
                                 style = MaterialTheme.typography.bodySmall, color = SangamMuted)
                         }
                         Switch(checked = simulate, onCheckedChange = { simulate = it || agents.isEmpty() })
                     }
                     if (!simulate) {
-                        CampaignPicker("Voice agent", agent?.label ?: "", agents.map { it.label }) { agent = agents[it] }
+                        CampaignPicker(str(R.string.voice_agent), agent?.label ?: "", agents.map { it.label }) { agent = agents[it] }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = consent, onCheckedChange = { consent = it })
                             Text(
-                                "Every number on this list has opted in or is checked against the DND (NCPR) registry.",
+                                str(R.string.every_number_on_this_list_has),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
-                        Text("Calls go out only between 9 AM and 9 PM IST and use your call credit.",
+                        Text(str(R.string.calls_go_out_only_between_9),
                             style = MaterialTheme.typography.bodySmall, color = SangamMuted)
                     } else if (agents.isEmpty()) {
-                        Text("Real calls need a voice agent with a phone number linked to your business.",
+                        Text(str(R.string.real_calls_need_a_voice_agent),
                             style = MaterialTheme.typography.bodySmall, color = SangamMuted)
                     }
                 }
@@ -326,7 +353,7 @@ private fun NewCampaignForm(
         message?.let { item { Text(it, color = SangamCrimson) } }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onCancel) { Text("Cancel") }
+                TextButton(onClick = onCancel) { Text(str(R.string.cancel)) }
                 Button(
                     onClick = {
                         busy = true
@@ -334,28 +361,43 @@ private fun NewCampaignForm(
                         scope.launch {
                             try {
                                 val api = ApiClient.campaignApi
-                                val c = api.create(
-                                    CampaignCreateRequest(
-                                        name = name.trim(),
-                                        mode = if (simulate) "simulation" else "live",
-                                        app_id = if (simulate) null else agent?.app_id,
-                                        goal = goal.trim(),
-                                        target_count = targetN,
-                                        language = language,
-                                        pitch = pitch.trim().ifBlank { null },
-                                        business_name = business.trim().ifBlank { null },
-                                        concurrency = concurrency.toInt(),
-                                        consent_confirmed = consent,
-                                    )
+                                val request = CampaignCreateRequest(
+                                    name = name.trim(),
+                                    mode = if (simulate) "simulation" else "live",
+                                    app_id = if (simulate) null else agent?.app_id,
+                                    goal = goal.trim(),
+                                    target_count = targetN,
+                                    language = language,
+                                    pitch = pitch.trim().ifBlank { null },
+                                    business_name = business.trim().ifBlank { null },
+                                    concurrency = concurrency.toInt(),
+                                    consent_confirmed = consent,
                                 )
-                                val up = api.uploadContacts(c.id, ContactsUploadRequest(csv))
-                                if (up.added == 0) {
-                                    message = "No callable numbers in that file (${up.invalid_count} not recognised, " +
-                                        "${up.suppressed} on DND)."
-                                } else {
-                                    api.start(c.id)
-                                    onStarted(c.id)
+                                var id = draftId
+                                if (id != null && (request != draftRequest || (uploadedCsv != null && uploadedCsv != csv))) {
+                                    // Settings or the file changed since the last try: drop that draft
+                                    // so no one from the old list gets called, and start clean.
+                                    try { api.cancel(id) } catch (_: Exception) { }
+                                    id = null
+                                    draftId = null
+                                    uploadedCsv = null
                                 }
+                                if (id == null) {
+                                    id = api.create(request).id
+                                    draftId = id
+                                    draftRequest = request
+                                }
+                                if (uploadedCsv != csv) {
+                                    val up = api.uploadContacts(id, ContactsUploadRequest(csv))
+                                    if (up.campaign.contacts_total == 0) {
+                                        message = str(R.string.no_callable_numbers_in_that_file, up.invalid_count, up.suppressed)
+                                        busy = false
+                                        return@launch
+                                    }
+                                    uploadedCsv = csv
+                                }
+                                api.start(id)
+                                onStarted(id)
                             } catch (e: Exception) {
                                 message = describeCampaignError(e)
                             }
@@ -363,11 +405,11 @@ private fun NewCampaignForm(
                         }
                     },
                     enabled = ready && !busy,
-                    modifier = Modifier.weight(1f).height(52.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                 ) {
                     Icon(Icons.Default.Campaign, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (busy) "Starting" else "Start calling")
+                    Text(if (busy) str(R.string.starting) else str(R.string.start_calling))
                 }
             }
         }
@@ -406,20 +448,30 @@ private fun readText(context: Context, uri: Uri): String? = try {
 
 fun describeCampaignError(e: Exception): String = when (e) {
     is HttpException -> {
-        val detail = try {
-            e.response()?.errorBody()?.string()?.let { body ->
-                Regex("\"detail\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1)
-            }
-        } catch (_: Exception) {
-            null
-        }
+        val detail = e.serverDetail()
         when (e.code()) {
-            402 -> "Add call credit to run a live campaign."
-            404 -> "That campaign or agent is not available to your business."
-            409, 422 -> detail ?: "Check the campaign details and try again."
-            413 -> detail ?: "That list is too long for one campaign."
-            else -> detail ?: "Something went wrong (${e.code()}). Try again."
+            402 -> str(R.string.calling_not_switched_on)
+            404 -> str(R.string.that_campaign_or_agent_is_not)
+            409, 422 -> localizedCampaignDetail(detail) ?: str(R.string.check_the_campaign_details_and_try)
+            413 -> str(R.string.that_list_is_too_long_for)
+            else -> localizedCampaignDetail(detail) ?: str(R.string.something_went_wrong_try_again, e.code())
         }
     }
-    else -> "Could not reach the server. Check your internet and try again."
+    else -> str(R.string.could_not_reach_the_server_check)
+}
+
+/**
+ * The server explains refusals in English. Show the known ones in the user's language;
+ * anything unknown falls back to a generic localised message rather than raw English.
+ */
+private fun localizedCampaignDetail(detail: String?): String? {
+    val d = detail ?: return null
+    return when {
+        d.contains("no outbound phone number", ignoreCase = true) -> str(R.string.err_agent_no_outbound_number)
+        d.contains("has ended", ignoreCase = true) -> str(R.string.err_campaign_ended)
+        d.contains("Upload contacts first", ignoreCase = true) -> str(R.string.err_upload_contacts_first)
+        d.contains("DND", ignoreCase = false) -> str(R.string.err_confirm_dnd_first)
+        d.startsWith("Campaign is ", ignoreCase = true) -> str(R.string.err_campaign_state_changed)
+        else -> null
+    }
 }
