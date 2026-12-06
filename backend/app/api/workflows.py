@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import delete as sa_delete, func, select, update
 
 from app.db.session import get_session
 from app.models.workflow import Workflow, WorkflowState, WorkflowPhase
@@ -13,9 +13,38 @@ from app.schemas.workflow import (
 )
 from app.api.dependencies import get_current_actor
 from app.models.actor import Actor
-from app.core.access import load_accessible_workflow, workflows_visible_to
+from app.models.audit_log import AuditLog
+from app.models.sla import SLATracking
+from app.core.access import is_admin, load_accessible_workflow, workflows_visible_to
 
 router = APIRouter(prefix="/workflows", tags=["workflows"])
+
+# Keys the server writes and later trusts. ``semantic_boundaries.risk_score``
+# decides whether an approval may be auto-approved, and ``auto_retry_count``
+# caps retries, so a client must never set either.
+_SERVER_OWNED_ATTRIBUTES = ("semantic_boundaries", "auto_retry_count")
+
+
+def _client_attributes(incoming: Optional[dict], current: Optional[dict] = None) -> Optional[dict]:
+    if incoming is None:
+        return current
+    cleaned = {k: v for k, v in incoming.items() if k not in _SERVER_OWNED_ATTRIBUTES}
+    for key in _SERVER_OWNED_ATTRIBUTES:
+        if current and key in current:
+            cleaned[key] = current[key]
+    return cleaned
+
+
+async def _load_owned(session: AsyncSession, actor: Actor, workflow_id: UUID) -> Workflow:
+    """Only the initiator (or an admin in the same organization) may edit or delete.
+
+    Approvers and handoff parties can see a workflow, but must not be able to
+    rename it, rewrite its attributes, or delete it out from under the owner.
+    """
+    workflow = await _load(session, actor, workflow_id)
+    if workflow.initiator_id != actor.id and not is_admin(actor):
+        raise HTTPException(status_code=403, detail="Only the workflow's initiator can change it")
+    return workflow
 
 
 async def _load(session: AsyncSession, actor: Actor, workflow_id: UUID) -> Workflow:
@@ -39,7 +68,7 @@ async def create_workflow(
         initiator_id=current_actor.id,
         organization_id=current_actor.zitadel_org_id,
         phases=data.phases if data.phases else [p for p in WorkflowPhase],
-        extra_attributes=data.extra_attributes,
+        extra_attributes=_client_attributes(data.extra_attributes),
     )
     session.add(workflow)
     await session.commit()
@@ -97,10 +126,14 @@ async def update_workflow(
     session: AsyncSession = Depends(get_session),
     current_actor: Actor = Depends(get_current_actor),
 ):
-    workflow = await _load(session, current_actor, workflow_id)
+    workflow = await _load_owned(session, current_actor, workflow_id)
 
     update_data = data.model_dump(exclude_unset=True)
     update_data.pop("initiator_id", None)
+    if "extra_attributes" in update_data:
+        update_data["extra_attributes"] = _client_attributes(
+            update_data["extra_attributes"], workflow.extra_attributes
+        )
     for field, value in update_data.items():
         setattr(workflow, field, value)
 
@@ -190,6 +223,10 @@ async def delete_workflow(
     session: AsyncSession = Depends(get_session),
     current_actor: Actor = Depends(get_current_actor),
 ):
-    workflow = await _load(session, current_actor, workflow_id)
+    workflow = await _load_owned(session, current_actor, workflow_id)
+    # Keep the audit trail, detached; drop SLA timers. Approvals, handoffs,
+    # waiting events and exceptions cascade from the relationship.
+    await session.execute(update(AuditLog).where(AuditLog.workflow_id == workflow.id).values(workflow_id=None))
+    await session.execute(sa_delete(SLATracking).where(SLATracking.workflow_id == workflow.id))
     await session.delete(workflow)
     await session.commit()

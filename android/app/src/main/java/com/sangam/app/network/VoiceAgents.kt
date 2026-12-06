@@ -129,6 +129,9 @@ class VoiceAgentSession(private val appId: String, private val language: String?
     private var micJob: Job? = null
     private var player: AudioTrack? = null
     private var playerRate = SAMPLE_RATE
+    private val audioLock = Any()
+    @Volatile
+    private var released = false
 
     fun start() {
         if (_state.value == VoiceSessionState.Connecting || _state.value == VoiceSessionState.Live) return
@@ -180,6 +183,7 @@ class VoiceAgentSession(private val appId: String, private val language: String?
     }
 
     fun release() {
+        released = true
         stopAudio()
         ws?.cancel()
         ws = null
@@ -200,7 +204,7 @@ class VoiceAgentSession(private val appId: String, private val language: String?
                     startMic(webSocket)
                 }
                 "transcript" -> addLine(msg.optString("role"), msg.optString("content"))
-                "audio_format" -> preparePlayer(msg.optInt("sample_rate", SAMPLE_RATE))
+                "audio_format" -> if (!released) synchronized(audioLock) { preparePlayer(msg.optInt("sample_rate", SAMPLE_RATE)) }
                 "event" -> if (msg.optString("event") == "user_interrupt") flushPlayback()
                 "ended" -> {
                     _state.value = VoiceSessionState.Ended(msg.optString("reason"), msg.optInt("seconds"))
@@ -214,9 +218,16 @@ class VoiceAgentSession(private val appId: String, private val language: String?
         }
 
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-            val track = player ?: preparePlayer(playerRate)
-            val data = bytes.toByteArray()
-            track.write(data, 0, data.size)
+            // Audio still in flight after hang-up must not open a new speaker
+            // track that nothing would release until the screen closes.
+            // (The greeting can arrive before "ready", so Connecting still plays.)
+            val st = _state.value
+            if (released || st is VoiceSessionState.Ended || st is VoiceSessionState.Failed) return
+            synchronized(audioLock) {
+                val track = player ?: preparePlayer(playerRate)
+                val data = bytes.toByteArray()
+                track.write(data, 0, data.size)
+            }
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
@@ -313,7 +324,7 @@ class VoiceAgentSession(private val appId: String, private val language: String?
         }
     }
 
-    private fun stopAudio() {
+    private fun stopAudio() = synchronized(audioLock) {
         micJob?.cancel()
         micJob = null
         recorder?.let {

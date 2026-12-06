@@ -1,5 +1,9 @@
 package com.sangam.app.ui.screens
 
+import com.sangam.app.ui.components.displayPhone
+import com.sangam.app.ui.components.str
+import com.sangam.app.ui.components.FitText
+
 import com.sangam.app.ui.components.SecondaryButton
 import com.sangam.app.ui.components.PrimaryButton
 import android.content.Context
@@ -76,18 +80,18 @@ val THREE_MASCOTS = AVAILABLE_MASCOTS
 val MASCOT_POSES = listOf("idle", "thinking", "victory", "peekaboo", "frozen", "adjudicator")
 
 val VERTICAL_PACK_CHIPS = listOf(
-    "b2b_minerals" to "B2B Minerals & Factory",
-    "csc_meeseva" to "CSC / MeeSeva Kendra",
-    "dental_clinic" to "Dental & OPD Clinic",
-    "real_estate" to "Real Estate & Plots",
-    "restaurant_cloud" to "Restaurant & Catering",
-    "salon_bridal" to "Salon & Bridal Studio",
-    "auto_service" to "Auto Service Centre",
-    "ca_tax_legal" to "CA, GST & Legal Office",
-    "hotel_resort" to "Hotel & Homestay",
-    "hardware_tiles" to "Hardware & Tiles Wholesale",
-    "jewellery_bullion" to "Jewellery Showroom",
-    "personal_vip" to "VIP Personal Secretary",
+    "b2b_minerals" to R.string.pack_b2b_minerals,
+    "csc_meeseva" to R.string.pack_csc_meeseva,
+    "dental_clinic" to R.string.pack_dental_clinic,
+    "real_estate" to R.string.pack_real_estate,
+    "restaurant_cloud" to R.string.pack_restaurant_cloud,
+    "salon_bridal" to R.string.pack_salon_bridal,
+    "auto_service" to R.string.pack_auto_service,
+    "ca_tax_legal" to R.string.pack_ca_tax_legal,
+    "hotel_resort" to R.string.pack_hotel_resort,
+    "hardware_tiles" to R.string.pack_hardware_tiles,
+    "jewellery_bullion" to R.string.pack_jewellery_bullion,
+    "personal_vip" to R.string.pack_personal_vip,
 )
 
 @Composable
@@ -172,16 +176,16 @@ val AGENT_LANGUAGES = listOf(
 
 /** Apps the agent can update after a call. Ids are the backend's toolkit names. */
 private val APP_INTEGRATIONS = listOf(
-    Triple("WHATSAPP", "WhatsApp", "Send the caller your catalogue, quote or location"),
-    Triple("GOOGLESHEETS", "Google Sheets", "Add every caller as a new row"),
-    Triple("GOOGLECALENDAR", "Google Calendar", "Book visits and appointments"),
-    Triple("TALLY_PRIME", "Tally Prime", "Create a draft sales order"),
-    Triple("INDIAMART", "IndiaMART", "Call new IndiaMART leads within a minute"),
-    Triple("ZOHO_CRM", "Zoho CRM", "Save the lead and call notes"),
-    Triple("SHOPIFY", "Shopify", "Confirm cash-on-delivery orders by phone"),
-    Triple("SHIPROCKET", "Shiprocket", "Tell callers where their parcel is"),
-    Triple("GMAIL", "Gmail", "Email you a summary after each call"),
-    Triple("TELEGRAM", "Telegram", "Message you when a hot lead calls"),
+    Triple("WHATSAPP", "WhatsApp", R.string.app_whatsapp),
+    Triple("GOOGLESHEETS", "Google Sheets", R.string.app_googlesheets),
+    Triple("GOOGLECALENDAR", "Google Calendar", R.string.app_googlecalendar),
+    Triple("TALLY_PRIME", "Tally Prime", R.string.app_tally_prime),
+    Triple("INDIAMART", "IndiaMART", R.string.app_indiamart),
+    Triple("ZOHO_CRM", "Zoho CRM", R.string.app_zoho_crm),
+    Triple("SHOPIFY", "Shopify", R.string.app_shopify),
+    Triple("SHIPROCKET", "Shiprocket", R.string.app_shiprocket),
+    Triple("GMAIL", "Gmail", R.string.app_gmail),
+    Triple("TELEGRAM", "Telegram", R.string.app_telegram),
 )
 
 private fun dialable(phone: String): String? =
@@ -201,12 +205,17 @@ fun OnboardingWizardScreen(
     var selectedMascot by remember { mutableStateOf(prefs.getString("selected_mascot", "kite") ?: "kite") }
     var currentPose by remember { mutableStateOf("idle") }
     var selectedPack by remember { mutableStateOf<String?>(null) }
-    var selectedLanguage by remember { mutableStateOf(prefs.getString("agent_language", "hi-IN") ?: "hi-IN") }
+    // Until the owner picks one: the business's language if known, else the app's own language.
+    val pickedLanguage = remember { prefs.getString("agent_language", null) }
+    val ui = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language.let { if (it == "or") "od" else it }
+    var selectedLanguage by remember {
+        mutableStateOf(pickedLanguage ?: AGENT_LANGUAGES.firstOrNull { it.first.startsWith("$ui-") }?.first ?: "hi-IN")
+    }
     var targetUrl by remember { mutableStateOf("") }
     var urlError by remember { mutableStateOf<String?>(null) }
     var description by remember { mutableStateOf("") }
     var statusBanner by remember {
-        mutableStateOf("Paste your website or Google Maps link, or describe your business, and we'll build your agent.")
+        mutableStateOf(str(R.string.paste_your_website_or_google_maps))
     }
     var isBusy by remember { mutableStateOf(false) }
 
@@ -224,9 +233,12 @@ fun OnboardingWizardScreen(
             val w = ApiClient.onboardingApi.getMyBusiness()
             (w["assigned_did"] as? String)?.takeIf { it.isNotBlank() }?.let { deployedPhone = it }
             (w["business_name"] as? String)?.takeIf { it.isNotBlank() }?.let { deployedBusiness = it }
-            (w["primary_language"] as? String)?.takeIf { it.isNotBlank() }?.let { defaultLanguage = it }
+            (w["primary_language"] as? String)?.takeIf { it.isNotBlank() }?.let { code ->
+                defaultLanguage = code
+                if (pickedLanguage == null && AGENT_LANGUAGES.any { it.first == code }) selectedLanguage = code
+            }
         } catch (e: Exception) {
-            statusBanner = friendlyError(e, "load your agent")
+            statusBanner = friendlyError(e, str(R.string.load_your_agent))
         }
     }
 
@@ -239,6 +251,15 @@ fun OnboardingWizardScreen(
 
     DisposableEffect(Unit) {
         onDispose { mediaPlayer?.release() }
+    }
+
+    // Tablets and some work profiles have no dialer; that must not crash the app.
+    fun openDialer(uri: String) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse(uri)))
+        } catch (_: android.content.ActivityNotFoundException) {
+            statusBanner = str(R.string.device_cannot_call)
+        }
     }
 
     fun playVoiceSample(assetPath: String, label: String) {
@@ -259,7 +280,7 @@ fun OnboardingWizardScreen(
             mediaPlayer = mp
             playingAudioAsset = assetPath
             currentPose = "guidance"
-            statusBanner = "Playing a $label sample call."
+            statusBanner = str(R.string.playing_a_sample_call, label)
         } catch (_: Exception) {
             playingAudioAsset = null
         }
@@ -268,14 +289,14 @@ fun OnboardingWizardScreen(
     fun buildFromUrl() {
         val url = targetUrl.trim().let { if (it.isNotEmpty() && !it.contains("://")) "https://$it" else it }
         if (url.isEmpty() || !android.util.Patterns.WEB_URL.matcher(url).matches()) {
-            urlError = "Enter a link like yourshop.in or a Google Maps link."
+            urlError = str(R.string.enter_a_link_like_yourshop_in)
             return
         }
         urlError = null
         scope.launch {
             isBusy = true
             currentPose = "scanning"
-            statusBanner = "Reading your page and building your agent. This takes about a minute."
+            statusBanner = str(R.string.reading_your_page_and_building_your)
             try {
                 val res = ApiClient.onboardingApi.ingestUrl(
                     UrlIngestRequestDto(
@@ -288,10 +309,11 @@ fun OnboardingWizardScreen(
                 currentPose = "celebration"
                 val biz = res["business_name"]?.toString()?.takeIf { it.isNotBlank() }
                 if (biz != null) deployedBusiness = biz
-                statusBanner = "Your agent for ${biz ?: "your business"} is ready. We will set up your business number and switch on live calling."
+                statusBanner = deployedPhone?.let { str(R.string.agent_for_updated_calls_use_it, biz ?: str(R.string.your_business), displayPhone(it)) }
+                    ?: str(R.string.agent_ready_number_next, biz ?: str(R.string.your_business))
             } catch (e: Exception) {
                 currentPose = "guidance"
-                statusBanner = friendlyError(e, "read that link")
+                statusBanner = friendlyError(e, str(R.string.read_that_link))
             } finally {
                 isBusy = false
             }
@@ -301,13 +323,13 @@ fun OnboardingWizardScreen(
     fun buildFromDescription() {
         val text = description.trim()
         if (text.length < 20) {
-            statusBanner = "Write a sentence or two about what you sell, your timings and your area."
+            statusBanner = str(R.string.write_a_sentence_or_two_about)
             return
         }
         scope.launch {
             isBusy = true
             currentPose = "listening"
-            statusBanner = "Building your agent from your description..."
+            statusBanner = str(R.string.building_your_agent_from_your_description)
             try {
                 ApiClient.onboardingApi.ingestVoice(
                     VoiceNarrationRequestDto(
@@ -317,10 +339,12 @@ fun OnboardingWizardScreen(
                     )
                 )
                 currentPose = "celebration"
-                statusBanner = "Your agent is ready. We will set up your business number and switch on live calling."
+                // A business that already has its number is live; say so instead of promising setup.
+                statusBanner = deployedPhone?.let { str(R.string.agent_updated_calls_use_it, displayPhone(it)) }
+                    ?: str(R.string.your_agent_ready_number_next)
             } catch (e: Exception) {
                 currentPose = "guidance"
-                statusBanner = friendlyError(e, "build your agent")
+                statusBanner = friendlyError(e, str(R.string.build_your_agent))
             }
             isBusy = false
         }
@@ -329,11 +353,10 @@ fun OnboardingWizardScreen(
     if (showDeleteConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
-            title = { Text("Delete your account?") },
+            title = { Text(str(R.string.delete_your_account)) },
             text = {
                 Text(
-                    "This permanently deletes your profile, call recordings, call balance and connected apps, " +
-                        "and releases your agent's phone number. This cannot be undone."
+                    str(R.string.this_permanently_deletes_your_profile_call)
                 )
             },
             confirmButton = {
@@ -343,7 +366,7 @@ fun OnboardingWizardScreen(
                         scope.launch {
                             val actorId = TokenManager.getActorId()
                             if (actorId.isNullOrBlank()) {
-                                statusBanner = "Sign in again before deleting this account."
+                                statusBanner = str(R.string.sign_in_again_before_deleting_this)
                                 return@launch
                             }
                             try {
@@ -351,18 +374,18 @@ fun OnboardingWizardScreen(
                                 FirebaseSession.deleteLoginAndSignOut(context)
                                 onAccountDeleted()
                             } catch (e: Exception) {
-                                statusBanner = friendlyError(e, "delete the account")
+                                statusBanner = friendlyError(e, str(R.string.delete_the_account))
                             }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = SangamCrimson),
                 ) {
-                    Text("Delete permanently")
+                    Text(str(R.string.delete_permanently))
                 }
             },
             dismissButton = {
                 SecondaryButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text("Cancel")
+                    Text(str(R.string.cancel))
                 }
             },
         )
@@ -371,9 +394,9 @@ fun OnboardingWizardScreen(
     if (showReportAiDialog) {
         AlertDialog(
             onDismissRequest = { showReportAiDialog = false },
-            title = { Text("Report a wrong answer") },
+            title = { Text(str(R.string.report_a_wrong_answer)) },
             text = {
-                Text("Tell us the agent quoted a wrong price, switched to the wrong language, or said something inappropriate. Our team reviews every report.")
+                Text(str(R.string.tell_us_the_agent_quoted_a))
             },
             confirmButton = {
                 PrimaryButton(
@@ -388,19 +411,19 @@ fun OnboardingWizardScreen(
                                         reason = "User flagged utterance for guardrail tuning",
                                     )
                                 )
-                                statusBanner = "Thanks. Your report was sent for review."
+                                statusBanner = str(R.string.thanks_your_report_was_sent_for)
                             } catch (e: Exception) {
-                                statusBanner = friendlyError(e, "send the report")
+                                statusBanner = friendlyError(e, str(R.string.send_the_report))
                             }
                         }
                     },
                 ) {
-                    Text("Send report")
+                    Text(str(R.string.send_report))
                 }
             },
             dismissButton = {
                 SecondaryButton(onClick = { showReportAiDialog = false }) {
-                    Text("Cancel")
+                    Text(str(R.string.cancel))
                 }
             },
         )
@@ -409,18 +432,18 @@ fun OnboardingWizardScreen(
     if (showForwardOffDialog) {
         AlertDialog(
             onDismissRequest = { showForwardOffDialog = false },
-            title = { Text("Turn off call forwarding?") },
+            title = { Text(str(R.string.turn_off_call_forwarding)) },
             text = {
-                Text("Your phone dials ##002#, which turns off all call forwarding on this SIM, including any you set up before Sangamitra. Missed calls will no longer reach your agent.")
+                Text(str(R.string.your_phone_dials_002_which_turns))
             },
             confirmButton = {
                 PrimaryButton(onClick = {
                     showForwardOffDialog = false
-                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode("##002#"))))
-                }) { Text("Open dialer") }
+                    openDialer("tel:" + Uri.encode("##002#"))
+                }) { Text(str(R.string.open_dialer)) }
             },
             dismissButton = {
-                SecondaryButton(onClick = { showForwardOffDialog = false }) { Text("Cancel") }
+                SecondaryButton(onClick = { showForwardOffDialog = false }) { Text(str(R.string.cancel)) }
             },
         )
     }
@@ -428,11 +451,11 @@ fun OnboardingWizardScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Voice agent", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { FitText(str(R.string.voice_agent)) },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
                     IconButton(onClick = onOpenCallInbox) {
-                        Icon(Icons.Default.Inbox, contentDescription = "Call inbox")
+                        Icon(Icons.Default.Inbox, contentDescription = str(R.string.call_inbox))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = SangamPureWhite),
@@ -478,8 +501,8 @@ fun OnboardingWizardScreen(
 
             // 1. Business details
             item {
-                SetupSection(step = "Step 1", title = "Tell us about your business") {
-                    Text("Your agent answers in", style = MaterialTheme.typography.labelLarge, color = SangamZinc)
+                SetupSection(step = str(R.string.step_1), title = str(R.string.tell_us_about_your_business)) {
+                    Text(str(R.string.your_agent_answers_in), style = MaterialTheme.typography.labelLarge, color = SangamZinc)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -499,7 +522,7 @@ fun OnboardingWizardScreen(
                     OutlinedTextField(
                         value = targetUrl,
                         onValueChange = { targetUrl = it; urlError = null },
-                        label = { Text("Website or Google Maps link") },
+                        label = { Text(str(R.string.website_or_google_maps_link)) },
                         placeholder = { Text("yourshop.in") },
                         leadingIcon = { Icon(Icons.Default.Language, contentDescription = null) },
                         isError = urlError != null,
@@ -518,18 +541,18 @@ fun OnboardingWizardScreen(
                     ) {
                         Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Build my agent from this link")
+                        Text(str(R.string.build_my_agent_from_this_link))
                     }
 
                     Text(
-                        "No website? Describe your business instead.",
+                        str(R.string.no_website_describe_your_business_instead),
                         style = MaterialTheme.typography.bodyMedium,
                         color = SangamZinc,
                     )
                     OutlinedTextField(
                         value = description,
                         onValueChange = { description = it },
-                        label = { Text("What you sell, timings, area") },
+                        label = { Text(str(R.string.what_you_sell_timings_area)) },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 2,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -541,10 +564,10 @@ fun OnboardingWizardScreen(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
                     ) {
-                        Text("Build from my description")
+                        Text(str(R.string.build_from_my_description))
                     }
 
-                    Text("Type of business (optional)", style = MaterialTheme.typography.labelLarge, color = SangamZinc)
+                    Text(str(R.string.type_of_business_optional), style = MaterialTheme.typography.labelLarge, color = SangamZinc)
                     // Wraps instead of scrolling sideways: half-cut chips hid that more existed.
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -554,7 +577,7 @@ fun OnboardingWizardScreen(
                             FilterChip(
                                 selected = selectedPack == packId,
                                 onClick = { selectedPack = if (selectedPack == packId) null else packId },
-                                label = { Text(packTitle) },
+                                label = { Text(str(packTitle)) },
                             )
                         }
                     }
@@ -563,7 +586,7 @@ fun OnboardingWizardScreen(
 
             // 2. Look and voice
             item {
-                SetupSection(step = "Step 2", title = "Choose how your agent looks") {
+                SetupSection(step = str(R.string.step_2), title = str(R.string.choose_how_your_agent_looks)) {
                     // Two per row: four in a row squeezes names into one letter per line on small phones.
                     AVAILABLE_MASCOTS.chunked(2).forEach { pair ->
                         Row(
@@ -614,18 +637,18 @@ fun OnboardingWizardScreen(
                         }
                     }
 
-                    Text("Hear a sample call", style = MaterialTheme.typography.labelLarge, color = SangamZinc)
+                    Text(str(R.string.hear_a_sample_call), style = MaterialTheme.typography.labelLarge, color = SangamZinc)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
-                            Triple("audio/abhishek_kn.wav", "Kannada", "ಕನ್ನಡ"),
-                            Triple("audio/abhishek_ml.wav", "Malayalam", "മലയാളം"),
-                            Triple("audio/abhishek_te.wav", "Telugu", "తెలుగు"),
+                            Triple("audio/abhishek_kn.wav", str(R.string.kannada), "ಕನ್ನಡ"),
+                            Triple("audio/abhishek_ml.wav", str(R.string.malayalam), "മലയാളം"),
+                            Triple("audio/abhishek_te.wav", str(R.string.telugu), "తెలుగు"),
                         ).forEach { (asset, langName, nativeLabel) ->
                             val isPlaying = playingAudioAsset == asset
                             SecondaryButton(
                                 onClick = { playVoiceSample(asset, langName) },
                                 modifier = Modifier.semantics {
-                                    contentDescription = (if (isPlaying) "Stop " else "Play ") + "$langName sample"
+                                    contentDescription = if (isPlaying) str(R.string.stop_sample, langName) else str(R.string.play_sample, langName)
                                 },
                             ) {
                                 Icon(
@@ -643,15 +666,14 @@ fun OnboardingWizardScreen(
 
             // 3. Going live (no in-app purchases; the team sets up the number)
             item {
-                SetupSection(step = "Step 3", title = "Go live") {
+                SetupSection(step = str(R.string.step_3), title = str(R.string.go_live)) {
                     Text(
-                        if (deployedPhone != null) "Your business number is live." else "Get your business number",
+                        if (deployedPhone != null) str(R.string.your_business_number_is_live) else str(R.string.get_your_business_number),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        "The Sangamitra team assigns your dedicated +91 number and links your agent to it. " +
-                            "Write to us and we will set it up. Nothing is charged in the app.",
+                        str(R.string.team_assigns_your_number),
                         style = MaterialTheme.typography.bodySmall,
                         color = SangamZinc,
                     )
@@ -666,14 +688,14 @@ fun OnboardingWizardScreen(
                             try {
                                 context.startActivity(intent)
                             } catch (_: Exception) {
-                                statusBanner = "Write to $SUPPORT_EMAIL to get your number."
+                                statusBanner = str(R.string.write_to_get_your_number, SUPPORT_EMAIL)
                             }
                         },
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
                     ) {
-                        Text("Email us to go live")
+                        Text(str(R.string.email_us_to_go_live))
                     }
                 }
             }
@@ -693,14 +715,14 @@ fun OnboardingWizardScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "Step 4 · Your agent's number",
+                                str(R.string.step_4_your_agent_s_number),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = Color(0xFFD4D4D8),
                                 modifier = Modifier.weight(1f),
                             )
                             Surface(color = SangamPureWhite, shape = RoundedCornerShape(4.dp)) {
                                 Text(
-                                    if (phone != null) "LIVE" else "NOT LIVE",
+                                    if (phone != null) str(R.string.live) else str(R.string.not_live),
                                     color = SangamObsidian,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
@@ -710,14 +732,14 @@ fun OnboardingWizardScreen(
                             }
                         }
                         Text(
-                            phone ?: "No number yet",
+                            phone?.let(::displayPhone) ?: str(R.string.no_number_yet),
                             style = MaterialTheme.typography.headlineLarge,
                             color = SangamPureWhite,
                             fontFamily = if (phone != null) FontFamily.Monospace else FontFamily.Default,
                         )
                         Text(
                             if (phone == null) {
-                                "Your dedicated +91 number appears here once the team sets it up."
+                                str(R.string.number_appears_once_set_up)
                             } else {
                                 listOfNotNull(
                                     deployedBusiness,
@@ -729,7 +751,7 @@ fun OnboardingWizardScreen(
                         )
                         if (dial != null) {
                             PrimaryButton(
-                                onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$dial"))) },
+                                onClick = { openDialer("tel:" + Uri.encode(dial)) },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = SangamPureWhite,
                                     contentColor = SangamObsidian,
@@ -740,10 +762,10 @@ fun OnboardingWizardScreen(
                             ) {
                                 Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Call my agent to test it")
+                                Text(str(R.string.call_my_agent_to_test_it))
                             }
                             Text(
-                                "Send missed calls on your own SIM to your agent:",
+                                str(R.string.send_missed_calls_on_your_own),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFFD4D4D8),
                             )
@@ -751,22 +773,23 @@ fun OnboardingWizardScreen(
                                 SecondaryButton(
                                     onClick = {
                                         // *61* forwards unanswered calls only; busy and switched-off still ring the owner.
-                                        val code = Uri.encode("*61*${dial.removePrefix("+91")}#")
-                                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$code")))
+                                        // Full +91 form: a bare 10-digit landline DID (80xxxxxxxx) is not
+                                        // dialable from a mobile without its 0, while +91 works on every network.
+                                        openDialer("tel:" + Uri.encode("*61*$dial#"))
                                     },
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = SangamPureWhite),
                                     border = BorderStroke(1.dp, Color(0xFF71717A)),
                                 ) {
                                     Icon(Icons.Default.PhoneForwarded, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Turn on forwarding")
+                                    Text(str(R.string.turn_on_forwarding))
                                 }
                                 SecondaryButton(
                                     onClick = { showForwardOffDialog = true },
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = SangamPureWhite),
                                     border = BorderStroke(1.dp, Color(0xFF71717A)),
                                 ) {
-                                    Text("Turn off")
+                                    Text(str(R.string.turn_off))
                                 }
                             }
                         }
@@ -776,9 +799,9 @@ fun OnboardingWizardScreen(
 
             // 5. Connected apps
             item {
-                SetupSection(step = "Optional", title = "Connect your apps") {
+                SetupSection(step = str(R.string.optional), title = str(R.string.connect_your_apps)) {
                     Text(
-                        "After each call, your agent can update these for you.",
+                        str(R.string.after_each_call_your_agent_can),
                         style = MaterialTheme.typography.bodyMedium,
                         color = SangamZinc,
                     )
@@ -802,7 +825,7 @@ fun OnboardingWizardScreen(
                                                 )
                                             } catch (e: Exception) {
                                                 connectedTools[toolkit] = !checked
-                                                statusBanner = friendlyError(e, "connect $name")
+                                                statusBanner = friendlyError(e, str(R.string.connect, name))
                                             }
                                         }
                                     },
@@ -813,7 +836,7 @@ fun OnboardingWizardScreen(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(name, fontWeight = FontWeight.SemiBold)
-                                Text(blurb, style = MaterialTheme.typography.bodySmall, color = SangamZinc)
+                                Text(str(blurb), style = MaterialTheme.typography.bodySmall, color = SangamZinc)
                             }
                             // The whole row toggles, so the switch itself is not a separate touch target.
                             Switch(checked = enabled, onCheckedChange = null)
@@ -824,7 +847,7 @@ fun OnboardingWizardScreen(
 
             // 7. Account and safety (Play policy: report AI output, delete account)
             item {
-                SetupSection(step = "Account", title = "Safety and privacy") {
+                SetupSection(step = str(R.string.account), title = str(R.string.safety_and_privacy)) {
                     SecondaryButton(
                         onClick = { showReportAiDialog = true },
                         modifier = Modifier
@@ -833,7 +856,7 @@ fun OnboardingWizardScreen(
                     ) {
                         Icon(Icons.Default.Flag, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Report a wrong answer")
+                        Text(str(R.string.report_a_wrong_answer))
                     }
                     SecondaryButton(
                         onClick = { showDeleteConfirmDialog = true },
@@ -844,7 +867,7 @@ fun OnboardingWizardScreen(
                     ) {
                         Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Delete account")
+                        Text(str(R.string.delete_account))
                     }
                 }
             }
