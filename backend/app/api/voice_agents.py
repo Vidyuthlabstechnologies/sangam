@@ -23,6 +23,8 @@ Live session protocol (``/voice-agents/ws/{app_id}?token=<Firebase ID token>``):
                     binary frame   agent audio in that format
                     text {"type":"transcript","role":"user"|"agent","content":...}
                     text {"type":"event","event":"user_interrupt"|...}  stop playback on user_interrupt
+                    text {"type":"dialect","dialect":id,"confidence":c,...}  the caller's
+                         speech now reads as this dialect pack (sent when it changes)
                     text {"type":"ended","reason":...,"seconds":N}
 """
 from __future__ import annotations
@@ -57,7 +59,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import get_current_actor
 from app.api.onboarding import _is_admin, resolve_tenant
 from app.config import settings
-from app.core import campaign_engine
+from app.core import campaign_engine, dialects
+from app.core.dialects import tracking as dialect_tracking
+from app.core.dialects.classifier import MIN_USEFUL_CONFIDENCE, classify_text
 from app.core.compliance import ai_identity_variables, disclosed_opener
 from app.core.campaign_engine import LEGAL_END_HOUR, LEGAL_START_HOUR, normalize_phone
 from app.core.tenants import TenantService
@@ -133,6 +137,21 @@ class BindingIn(BaseModel):
     label: str = Field("", max_length=100)
     connection_id: str | None = None
     agent_phone_number: str | None = None
+    # {dialect pack id: app_id} of sibling agents whose voice suits that accent.
+    dialect_variants: dict[str, str] | None = None
+
+    @field_validator("dialect_variants")
+    @classmethod
+    def _variants(cls, v: dict[str, str] | None) -> dict[str, str] | None:
+        if not v:
+            return None
+        if len(v) > 50:
+            raise ValueError("too many dialect_variants")
+        for pack_id, app in v.items():
+            if dialects.get_pack(pack_id) is None:
+                raise ValueError(f"unknown dialect {pack_id!r}; see GET /dialects")
+            _validate_id(app, "dialect_variants app_id")
+        return v
 
     @field_validator("app_id")
     @classmethod
@@ -160,6 +179,7 @@ class BindingOut(BaseModel):
     label: str
     agent_phone_number: str | None
     can_call_out: bool
+    dialect_variants: dict[str, str] | None = None
 
 
 def _binding_out(b: SamvaadAgentBinding) -> BindingOut:
@@ -171,6 +191,7 @@ def _binding_out(b: SamvaadAgentBinding) -> BindingOut:
         label=b.label,
         agent_phone_number=b.agent_phone_number,
         can_call_out=bool(b.connection_id and b.agent_phone_number and b.app_version),
+        dialect_variants=b.dialect_variants or None,
     )
 
 
@@ -181,11 +202,25 @@ class OutboundCallIn(BaseModel):
     agent_variables: dict[str, Any] | None = None
     initial_language_name: str | None = None
     initial_bot_message: str | None = Field(None, max_length=500)
+    # Dialect matching: "auto" (from pincode, address and past calls), "off",
+    # or a pack id from GET /dialects.
+    dialect: str = Field("auto", max_length=40)
+    pincode: str | None = Field(None, max_length=10)
+    address: str | None = Field(None, max_length=300)
+    name: str | None = Field(None, max_length=120)
 
     @field_validator("app_id")
     @classmethod
     def _app(cls, v: str) -> str:
         return _validate_id(v, "app_id")
+
+    @field_validator("dialect")
+    @classmethod
+    def _dialect(cls, v: str) -> str:
+        v = (v or "auto").strip().lower()
+        if not dialects.valid_mode(v):
+            raise ValueError("dialect must be auto, off, or a pack id from GET /dialects")
+        return v
 
     @field_validator("user_phone_number")
     @classmethod
@@ -221,6 +256,7 @@ class CallOut(BaseModel):
     app_version: int
     user_phone: str
     status: str
+    dialect: str | None = None
     duration_seconds: float | None
     interaction_id: str | None
     failure_reason: str | None
@@ -238,6 +274,7 @@ def _call_out(c: SamvaadCallAttempt) -> CallOut:
         app_version=c.app_version,
         user_phone=c.user_phone_masked,
         status=c.status,
+        dialect=c.dialect,
         duration_seconds=c.duration_seconds,
         interaction_id=c.interaction_id,
         failure_reason=c.failure_reason,
@@ -323,6 +360,7 @@ async def upsert_binding(
     binding.label = body.label
     binding.connection_id = body.connection_id
     binding.agent_phone_number = body.agent_phone_number
+    binding.dialect_variants = body.dialect_variants
     session.add(binding)
     await session.commit()
     await session.refresh(binding)
@@ -488,51 +526,99 @@ async def place_outbound_call(
     if (pending or 0) >= settings.samvaad_max_pending_calls:
         raise HTTPException(status_code=429, detail="Too many calls in progress; wait for some to finish")
 
+    tenant = await TenantService(session).get(tid)
+    business_name = tenant.business_name if tenant else None
+    person_vars = {
+        **(body.agent_variables or {}),
+        **{k: v for k, v in {"pincode": body.pincode, "address": body.address}.items() if v},
+    }
+    learned = (
+        await dialect_tracking.learned_priors(session, tid, [body.user_phone_number])
+        if body.dialect == "auto" else {}
+    )
+    plan = dialects.plan_call(
+        mode=body.dialect,
+        variables=person_vars,
+        phone=body.user_phone_number,
+        contact_language=body.initial_language_name,
+        default_language="English",
+        learned=learned.get(body.user_phone_number),
+        owner_opener=body.initial_bot_message,
+        name=body.name or str((body.agent_variables or {}).get("name") or ""),
+        business=business_name,
+    )
+
+    # A sibling agent whose voice suits this accent places the call, if the admin set one.
+    main_line = campaign_engine.outbound_line(binding)
+    if main_line is None:
+        raise HTTPException(status_code=409, detail="This agent has no outbound phone number")
+    line = main_line
+    if plan is not None and plan.choice.dialect_id:
+        line = (await campaign_engine.voice_variants(session, binding)).get(plan.choice.dialect_id, main_line)
+
     token = secrets.token_urlsafe(32)
     attempt = SamvaadCallAttempt(
+        dialect=plan.choice.dialect_id if plan else None,
         tenant_id=tid,
         actor_id=current_actor.id,
-        app_id=binding.app_id,
-        app_version=binding.app_version,
+        app_id=line.app_id,
+        app_version=line.app_version,
         user_phone_masked=_mask_phone(body.user_phone_number),
         user_phone=body.user_phone_number,
         webhook_token_hash=_hash_token(token),
     )
     session.add(attempt)
+    await session.flush()
+    if plan is not None:
+        dialect_tracking.record_dial(
+            session, tenant_id=tid, phone=body.user_phone_number, choice=plan.choice,
+            opening_language=plan.language, call_id=attempt.id,
+        )
     await session.commit()
 
-    tenant = await TenantService(session).get(tid)
-    business_name = tenant.business_name if tenant else None
     overrides = {
         k: v
         for k, v in {
-            "initial_language_name": body.initial_language_name,
-            "initial_bot_message": disclosed_opener(body.initial_bot_message, business_name),
+            # Without a dialect, the agent's own default language stands.
+            "initial_language_name": body.initial_language_name or (
+                plan.language if plan and plan.choice.pack else None
+            ),
+            "initial_bot_message": disclosed_opener(
+                body.initial_bot_message or (plan.opener if plan else None), business_name
+            ),
         }.items()
         if v
     }
     try:
         attempt_id = await SamvaadClient().create_outbound_call(
-            app_id=binding.app_id,
-            app_version=binding.app_version,
-            connection_id=binding.connection_id,
-            agent_phone_number=binding.agent_phone_number,
+            app_id=line.app_id,
+            app_version=line.app_version,
+            connection_id=line.connection_id,
+            agent_phone_number=line.agent_phone_number,
             user_phone_number=body.user_phone_number,
             webhook_url=_webhook_url(request, token),
             webhook_metadata={"call_id": str(attempt.id)},
-            agent_variables={**(body.agent_variables or {}), **ai_identity_variables(business_name)},
+            agent_variables={
+                **(body.agent_variables or {}),
+                **(plan.agent_variables if plan else {}),
+                **ai_identity_variables(business_name),
+            },
             overrides=overrides or None,
         )
     except HTTPException as exc:
         attempt.status = SamvaadCallStatus.FAILED
         attempt.failure_reason = f"not placed: {exc.detail}"[:500]
         attempt.completed_at = utcnow_naive()
+        await dialect_tracking.record_outcome(
+            session, call_id=attempt.id, status="not_placed", succeeded=None, duration=None,
+            final_vars=None, turns=None,
+        )
         await session.commit()
         raise
     attempt.attempt_id = attempt_id
     await session.commit()
     await session.refresh(attempt)
-    logger.info("Samvaad outbound queued tenant=%s app=%s attempt=%s", tid, binding.app_id, attempt_id)
+    logger.info("Samvaad outbound queued tenant=%s app=%s attempt=%s", tid, line.app_id, attempt_id)
     return _call_out(attempt)
 
 
@@ -639,7 +725,9 @@ async def outbound_webhook(
     # A campaign call frees a line: record its outcome and dial the next contact.
     from app.core.campaign_engine import on_call_finished
 
-    await on_call_finished(session, call, lambda t: _webhook_url(request, t))
+    await on_call_finished(
+        session, call, lambda t: _webhook_url(request, t), original_turns=payload.interaction_transcript
+    )
     return {"ok": True}
 
 
@@ -654,9 +742,15 @@ async def voice_session_proxy(
     token: str = Query(""),
     tenant_id: str | None = Query(None),
     language: str | None = Query(None),
+    dialect: str | None = Query(None),
     session: AsyncSession = Depends(get_session),
 ):
-    """Talk to an agent from the app. The Samvaad session runs here, never on the phone."""
+    """Talk to an agent from the app. The Samvaad session runs here, never on the phone.
+
+    ``dialect`` (a pack id) opens the agent in that dialect. Either way, every
+    user transcript is classified and a {"type":"dialect",...} message reports
+    what the caller sounds like whenever that reading changes.
+    """
     try:
         actor = await link_actor(session, await verify_access_token_async(websocket_token(ws.headers, token)))
     except InvalidAccessToken:
@@ -667,6 +761,8 @@ async def voice_session_proxy(
             raise HTTPException(status_code=404, detail="Agent not found")
         if language and language not in LANGUAGE_NAMES:
             raise HTTPException(status_code=422, detail="Unknown language")
+        if dialect and dialects.get_pack(dialect) is None:
+            raise HTTPException(status_code=422, detail="Unknown dialect")
         tid = await resolve_tenant(session, actor, tenant_id)
         binding = await _binding_for(session, tid, app_id)
     except HTTPException as exc:
@@ -691,8 +787,28 @@ async def voice_session_proxy(
         async with send_lock:
             await ws.send_text(json.dumps(msg))
 
+    heard: list[str] = []
+    last_reading: dict[str, Any] = {}
+
     async def on_transcript(role: str, content: str) -> None:
         await send_json({"type": "transcript", "role": role, "content": content})
+        if role != "user" or not content.strip():
+            return
+        # Listen and adapt: classify everything the caller has said so far.
+        heard.append(content[:2000])
+        found = classify_text("\n".join(heard[-20:]), language)
+        if (
+            found.dialect
+            and found.confidence >= MIN_USEFUL_CONFIDENCE
+            and found.dialect != last_reading.get("dialect")
+        ):
+            last_reading["dialect"] = found.dialect
+            await send_json({"type": "dialect", **found.to_dict()})
+
+    session_plan = dialects.plan_call(
+        mode=dialect, variables=None, phone=None, contact_language=language, default_language="English",
+        learned=None, owner_opener=None, name=None, business=None,
+    ) if dialect else None
 
     async def on_audio(pcm: bytes, sample_rate: int) -> None:
         async with send_lock:
@@ -712,7 +828,8 @@ async def voice_session_proxy(
             on_transcript=on_transcript,
             on_audio=on_audio,
             on_event=on_event,
-            initial_language_name=language,
+            initial_language_name=language or (session_plan.language if session_plan else None),
+            agent_variables=session_plan.agent_variables if session_plan else None,
         )
     except HTTPException as exc:
         await send_json({"type": "error", "status": exc.status_code, "detail": exc.detail})

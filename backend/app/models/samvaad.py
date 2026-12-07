@@ -31,6 +31,9 @@ class SamvaadAgentBinding(Base):
     # Telephony leg for outbound calls; both empty = web sessions only.
     connection_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
     agent_phone_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Voice variants: {dialect pack id: app_id of a sibling agent with a voice
+    # tuned for that accent}. Each sibling needs its own binding to this tenant.
+    dialect_variants: Mapped[dict[str, str] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, onupdate=utcnow_naive, nullable=False)
 
@@ -63,6 +66,8 @@ class SamvaadCallAttempt(Base):
     # sha256 of the secret in the webhook URL. The payload is unsigned, so the URL is the proof.
     webhook_token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default=SamvaadCallStatus.QUEUED)
+    # Dialect pack the call opened in (null: none chosen).
+    dialect: Mapped[str | None] = mapped_column(String(40), nullable=True)
     duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     interaction_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
     failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -1,0 +1,247 @@
+{
+  "id": "karnataka",
+  "description": "Karnataka by area. A first pass: review pincodes and weights with people from each region. The caller's own speech always overrides these.",
+  "localities": [
+    {
+      "area": "Bengaluru",
+      "names": [
+        "bengaluru",
+        "bangalore",
+        "koramangala",
+        "indiranagar",
+        "whitefield",
+        "electronic city",
+        "hsr layout",
+        "btm layout",
+        "jayanagar",
+        "jp nagar",
+        "marathahalli",
+        "hebbal",
+        "yelahanka",
+        "malleshwaram",
+        "rajajinagar",
+        "banashankari",
+        "bellandur",
+        "sarjapur",
+        "yeshwanthpur",
+        "basavanagudi"
+      ],
+      "weights": {
+        "bengaluru-kannada": 0.6,
+        "mysuru-kannada": 0.15,
+        "hyd-it-hinglish": 0.15,
+        "chennai-tamil": 0.05,
+        "andhra-telugu": 0.05
+      }
+    },
+    {
+      "area": "Old Mysore",
+      "names": [
+        "mysuru",
+        "mysore",
+        "mandya",
+        "hassan",
+        "chamarajanagar",
+        "tumakuru",
+        "tumkur",
+        "ramanagara",
+        "channapatna",
+        "maddur",
+        "srirangapatna",
+        "kolar",
+        "chikkaballapur"
+      ],
+      "weights": {
+        "mysuru-kannada": 0.9,
+        "bengaluru-kannada": 0.1
+      }
+    },
+    {
+      "area": "North Karnataka",
+      "names": [
+        "hubballi",
+        "hubli",
+        "dharwad",
+        "belagavi",
+        "belgaum",
+        "vijayapura",
+        "bijapur",
+        "bagalkot",
+        "kalaburagi",
+        "gulbarga",
+        "ballari",
+        "bellary",
+        "raichur",
+        "bidar",
+        "gadag",
+        "haveri",
+        "koppal",
+        "yadgir"
+      ],
+      "weights": {
+        "north-karnataka-kannada": 0.9,
+        "hyd-dakhni": 0.05,
+        "mysuru-kannada": 0.05
+      }
+    },
+    {
+      "area": "Coastal Karnataka",
+      "names": [
+        "mangaluru",
+        "mangalore",
+        "udupi",
+        "manipal",
+        "puttur",
+        "karkala",
+        "kundapura",
+        "bantwal",
+        "surathkal",
+        "bhatkal",
+        "karwar"
+      ],
+      "weights": {
+        "coastal-kannada": 0.85,
+        "mysuru-kannada": 0.1,
+        "bengaluru-kannada": 0.05
+      }
+    }
+  ],
+  "pincode_prefixes": [
+    {
+      "prefix": "560",
+      "area": "Bengaluru",
+      "weights": {
+        "bengaluru-kannada": 0.6,
+        "mysuru-kannada": 0.15,
+        "hyd-it-hinglish": 0.15,
+        "chennai-tamil": 0.05,
+        "andhra-telugu": 0.05
+      }
+    },
+    {
+      "prefix": "562",
+      "area": "Bengaluru rural",
+      "weights": {
+        "mysuru-kannada": 0.6,
+        "bengaluru-kannada": 0.4
+      }
+    },
+    {
+      "prefix": "57",
+      "area": "Old Mysore",
+      "weights": {
+        "mysuru-kannada": 0.9,
+        "bengaluru-kannada": 0.1
+      }
+    },
+    {
+      "prefix": "574",
+      "area": "Dakshina Kannada",
+      "weights": {
+        "coastal-kannada": 0.9,
+        "mysuru-kannada": 0.1
+      }
+    },
+    {
+      "prefix": "575",
+      "area": "Mangaluru",
+      "weights": {
+        "coastal-kannada": 0.9,
+        "bengaluru-kannada": 0.1
+      }
+    },
+    {
+      "prefix": "576",
+      "area": "Udupi",
+      "weights": {
+        "coastal-kannada": 0.9,
+        "mysuru-kannada": 0.1
+      }
+    },
+    {
+      "prefix": "58",
+      "area": "North Karnataka",
+      "weights": {
+        "north-karnataka-kannada": 0.9,
+        "mysuru-kannada": 0.1
+      }
+    },
+    {
+      "prefix": "59",
+      "area": "Belagavi and north",
+      "weights": {
+        "north-karnataka-kannada": 0.9,
+        "mysuru-kannada": 0.1
+      }
+    },
+    {
+      "prefix": "56",
+      "area": "Karnataka",
+      "weights": {
+        "mysuru-kannada": 0.6,
+        "bengaluru-kannada": 0.4
+      }
+    }
+  ],
+  "std_codes": [
+    {
+      "code": "80",
+      "area": "Bengaluru",
+      "weights": {
+        "bengaluru-kannada": 0.6,
+        "mysuru-kannada": 0.15,
+        "hyd-it-hinglish": 0.15,
+        "chennai-tamil": 0.05,
+        "andhra-telugu": 0.05
+      }
+    },
+    {
+      "code": "821",
+      "area": "Mysuru",
+      "weights": {
+        "mysuru-kannada": 1.0
+      }
+    },
+    {
+      "code": "824",
+      "area": "Mangaluru",
+      "weights": {
+        "coastal-kannada": 1.0
+      }
+    },
+    {
+      "code": "836",
+      "area": "Hubballi-Dharwad",
+      "weights": {
+        "north-karnataka-kannada": 1.0
+      }
+    },
+    {
+      "code": "831",
+      "area": "Belagavi",
+      "weights": {
+        "north-karnataka-kannada": 1.0
+      }
+    },
+    {
+      "code": "8472",
+      "area": "Kalaburagi",
+      "weights": {
+        "north-karnataka-kannada": 0.9,
+        "hyd-dakhni": 0.1
+      }
+    }
+  ],
+  "telecom_circles": [
+    {
+      "circle": "karnataka",
+      "area": "Karnataka circle",
+      "weights": {
+        "mysuru-kannada": 0.4,
+        "bengaluru-kannada": 0.3,
+        "north-karnataka-kannada": 0.2,
+        "coastal-kannada": 0.1
+      }
+    }
+  ]
+}

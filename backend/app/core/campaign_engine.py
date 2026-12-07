@@ -28,6 +28,7 @@ scripted conversation in the contact's language.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 import bisect
 import csv
 import hashlib
@@ -59,7 +60,9 @@ from app.models.samvaad import (
     SamvaadCallAttempt,
     SamvaadCallStatus,
 )
+from app.core import dialects
 from app.core.compliance import ai_identity_variables, disclosed_opener
+from app.core.dialects import tracking as dialect_tracking
 from app.models.voice_callback import VoiceCallback
 from app.models.sangamitra_release import utcnow_naive
 
@@ -365,13 +368,24 @@ async def _single_call_finished(session: AsyncSession, call: SamvaadCallAttempt)
 
 
 async def on_call_finished(
-    session: AsyncSession, call: SamvaadCallAttempt, webhook_url_for: WebhookUrlFor
+    session: AsyncSession,
+    call: SamvaadCallAttempt,
+    webhook_url_for: WebhookUrlFor,
+    original_turns: list[dict[str, Any]] | None = None,
 ) -> None:
-    """The Samvaad webhook settled a call; if it belonged to a campaign, record it and refill."""
+    """The Samvaad webhook settled a call; if it belonged to a campaign, record it and refill.
+
+    ``original_turns`` is the transcript in the language actually spoken, when
+    the webhook carried it; it is what the dialect log classifies.
+    """
     contact = (
         await session.execute(select(CampaignContact).where(CampaignContact.call_id == call.id))
     ).scalar_one_or_none()
     if contact is None:
+        await dialect_tracking.record_outcome(
+            session, call_id=call.id, status=call.status, succeeded=None, duration=call.duration_seconds,
+            final_vars=call.final_agent_variables, turns=original_turns,
+        )
         await _single_call_finished(session, call)
         return
     campaign = await _lock_campaign(session, contact.campaign_id)
@@ -386,6 +400,11 @@ async def on_call_finished(
         duration=call.duration_seconds,
         final_vars=call.final_agent_variables,
         transcript=call.transcript,
+    )
+    await dialect_tracking.record_outcome(
+        session, call_id=call.id, status=call.status, succeeded=contact.succeeded,
+        duration=call.duration_seconds, final_vars=call.final_agent_variables, turns=original_turns,
+        person_name=contact.name,
     )
     await session.commit()
     await advance(session, campaign.id, webhook_url_for)
@@ -507,7 +526,12 @@ def plan_simulated_call(campaign: CallCampaign, contact: CampaignContact, now: d
         branch = "success" if r < 0.42 else "not_interested" if r < 0.74 else "callback" if r < 0.94 else "opt_out"
         talk = {"success": rng.uniform(70, 140), "not_interested": rng.uniform(25, 50),
                 "callback": rng.uniform(20, 40), "opt_out": rng.uniform(15, 30)}[branch]
-    language = contact.language or campaign.language
+    dialect_plan = dialects.plan_call(
+        mode=campaign.dialect_mode or "auto", variables=contact.variables, phone=contact.phone,
+        contact_language=contact.language, default_language=campaign.language, learned=None,
+        owner_opener=campaign.opening_line, name=contact.name, business=campaign.business_name,
+    )
+    language = dialect_plan.language if dialect_plan else (contact.language or campaign.language)
     if language not in _SCRIPTS:
         language = "English"
     total = (ring + talk) / speed
@@ -515,6 +539,9 @@ def plan_simulated_call(campaign: CallCampaign, contact: CampaignContact, now: d
         "status": status,
         "branch": branch,
         "language": language,
+        "dialect": dialect_plan.choice.dialect_id if dialect_plan else None,
+        # The pack's first line, when the script language matches the pack's.
+        "opener": dialect_plan.opener if dialect_plan and dialect_plan.language == language else None,
         "ring_s": round(ring / speed, 2),
         "talk_s": round(talk, 1),
         "ends_at": (now + timedelta(seconds=total)).isoformat(),
@@ -532,6 +559,8 @@ def simulated_transcript(campaign: CallCampaign, contact: CampaignContact, plan:
         "pitch": campaign.pitch or campaign.goal,
     }
     turns = script["open"] + script[plan["branch"]]
+    if plan.get("opener"):
+        turns = [("agent", plan["opener"].replace("{", "{{").replace("}", "}}"))] + turns[1:]
     return [
         {"role": role, "content": text.format(**fill).replace("  ", " "), "language": plan["language"]}
         for role, text in turns
@@ -807,6 +836,7 @@ async def advance(session: AsyncSession, campaign_id: Any, webhook_url_for: Webh
             contact.attempts += 1
             contact.dialed_at = now
             contact.sim_plan = plan_simulated_call(campaign, contact, now)
+            contact.dialect = contact.sim_plan.get("dialect")
         await session.commit()
         return campaign
 
@@ -821,6 +851,43 @@ async def _blocked_numbers(session: AsyncSession, tenant_id: str, phones: list[s
         select(DoNotCallEntry.phone).where(DoNotCallEntry.tenant_id == tenant_id, DoNotCallEntry.phone.in_(phones))
     )
     return set(rows.scalars().all())
+
+
+@dataclass(frozen=True)
+class OutboundLine:
+    """One agent that can place outbound calls: who speaks, and from which number."""
+
+    app_id: str
+    app_version: int
+    connection_id: str
+    agent_phone_number: str
+
+
+def outbound_line(binding: SamvaadAgentBinding | None) -> OutboundLine | None:
+    if binding is None or not (binding.connection_id and binding.agent_phone_number and binding.app_version):
+        return None
+    return OutboundLine(binding.app_id, binding.app_version, binding.connection_id, binding.agent_phone_number)
+
+
+async def voice_variants(session: AsyncSession, binding: SamvaadAgentBinding) -> dict[str, OutboundLine]:
+    """{dialect pack id: binding} for the agent's voice variants that can call out.
+
+    Samvaad sets voices per language, not per call, so a different accent
+    within one language needs its own agent (same prompt, different Bulbul
+    voice). An admin lists those siblings on the main binding; each must be
+    bound to the same business with its own outbound line, or it is ignored.
+    """
+    wanted = {k: v for k, v in (binding.dialect_variants or {}).items() if isinstance(v, str)}
+    if not wanted:
+        return {}
+    rows = await session.execute(
+        select(SamvaadAgentBinding).where(
+            SamvaadAgentBinding.tenant_id == binding.tenant_id,
+            SamvaadAgentBinding.app_id.in_(set(wanted.values())),
+        )
+    )
+    by_app = {line.app_id: line for line in map(outbound_line, rows.scalars().all()) if line is not None}
+    return {pack: by_app[app] for pack, app in wanted.items() if app in by_app}
 
 
 async def _dial_live(
@@ -840,61 +907,96 @@ async def _dial_live(
             )
         )
     ).scalar_one_or_none()
-    if binding is None or not (binding.connection_id and binding.agent_phone_number and binding.app_version):
+    main_line = outbound_line(binding)
+    if binding is None or main_line is None:
         campaign.status = CampaignStatus.PAUSED
         campaign.hold_reason = "The agent for this campaign has no outbound number any more."
         await session.commit()
         return
-    app_id, app_version = binding.app_id, binding.app_version
-    connection_id, agent_number = binding.connection_id, binding.agent_phone_number
+    variants = await voice_variants(session, binding)
 
+    mode = campaign.dialect_mode or "auto"
+    learned = (
+        await dialect_tracking.learned_priors(session, campaign.tenant_id, [c.phone for c in contacts])
+        if mode == "auto" else {}
+    )
     jobs = []
     for contact in contacts:
+        plan = dialects.plan_call(
+            mode=mode,
+            variables=contact.variables,
+            phone=contact.phone,
+            contact_language=contact.language,
+            default_language=campaign.language,
+            learned=learned.get(contact.phone),
+            owner_opener=campaign.opening_line,
+            name=contact.name,
+            business=campaign.business_name,
+        )
+        # The accent lives in the agent's voice: if this agent has a sibling
+        # tuned for the contact's dialect, that sibling makes the call.
+        line = variants.get(plan.choice.dialect_id or "", main_line) if plan else main_line
         token = secrets.token_urlsafe(32)
         attempt = SamvaadCallAttempt(
             tenant_id=campaign.tenant_id,
             actor_id=campaign.created_by,
-            app_id=app_id,
-            app_version=app_version,
+            app_id=line.app_id,
+            app_version=line.app_version,
             user_phone_masked=mask_phone(contact.phone),
             webhook_token_hash=hashlib.sha256(token.encode()).hexdigest(),
         )
+        attempt.dialect = plan.choice.dialect_id if plan else None
         session.add(attempt)
         await session.flush()
         contact.status = ContactStatus.DIALING
         contact.attempts += 1
         contact.dialed_at = now
         contact.call_id = attempt.id
-        jobs.append((contact, attempt, token))
+        contact.dialect = attempt.dialect
+        if plan is not None:
+            dialect_tracking.record_dial(
+                session, tenant_id=campaign.tenant_id, phone=contact.phone, choice=plan.choice,
+                opening_language=plan.language, call_id=attempt.id, campaign_id=campaign.id,
+            )
+        jobs.append((contact, attempt, token, plan, line))
     # Committed before dialling, so a webhook that beats our response finds its row.
     await session.commit()
 
     client = SamvaadClient()
     gate = asyncio.Semaphore(10)
 
-    async def place(contact: CampaignContact, attempt: SamvaadCallAttempt, token: str) -> str | HTTPException:
+    async def place(
+        contact: CampaignContact,
+        attempt: SamvaadCallAttempt,
+        token: str,
+        plan: dialects.CallPlan | None,
+        line: OutboundLine,
+    ) -> str | HTTPException:
         variables = {
             "name": contact.name,
             "business_name": campaign.business_name,
             "goal": campaign.goal,
             "pitch": campaign.pitch or "",
             **(contact.variables or {}),
+            **(plan.agent_variables if plan else {}),
             # Last, so a CSV column cannot switch the disclosure off.
             **ai_identity_variables(campaign.business_name),
         }
-        overrides: dict[str, Any] = {"initial_language_name": contact.language or campaign.language}
+        language = plan.language if plan else (contact.language or campaign.language)
+        overrides: dict[str, Any] = {"initial_language_name": language}
         opener = disclosed_opener(
-            (campaign.opening_line or "").replace("{name}", contact.name or ""), campaign.business_name
+            (campaign.opening_line or "").replace("{name}", contact.name or "") or (plan.opener if plan else ""),
+            campaign.business_name,
         )
         if opener:
             overrides["initial_bot_message"] = opener
         async with gate:
             try:
                 return await client.create_outbound_call(
-                    app_id=app_id,
-                    app_version=app_version,
-                    connection_id=connection_id,
-                    agent_phone_number=agent_number,
+                    app_id=line.app_id,
+                    app_version=line.app_version,
+                    connection_id=line.connection_id,
+                    agent_phone_number=line.agent_phone_number,
                     user_phone_number=contact.phone,
                     webhook_url=webhook_url_for(token),
                     webhook_metadata={"call_id": str(attempt.id), "campaign_id": str(campaign.id)},
@@ -904,8 +1006,8 @@ async def _dial_live(
             except HTTPException as exc:
                 return exc
 
-    results = await asyncio.gather(*(place(c, a, t) for c, a, t in jobs))
-    for (contact, attempt, _), result in zip(jobs, results):
+    results = await asyncio.gather(*(place(*job) for job in jobs))
+    for (contact, attempt, _, _, _), result in zip(jobs, results):
         if isinstance(result, str):
             attempt.attempt_id = result
             continue
@@ -918,7 +1020,15 @@ async def _dial_live(
             contact.attempts = max(contact.attempts - 1, 0)
             contact.call_id = None
             campaign.hold_reason = "Calling platform is busy; retrying shortly."
+            await dialect_tracking.record_outcome(
+                session, call_id=attempt.id, status="not_placed", succeeded=None, duration=None,
+                final_vars=None, turns=None,
+            )
         else:
+            await dialect_tracking.record_outcome(
+                session, call_id=attempt.id, status=ContactStatus.FAILED, succeeded=False, duration=None,
+                final_vars=None, turns=None,
+            )
             await apply_outcome(
                 session, campaign, contact, status=ContactStatus.FAILED, duration=None, final_vars=None,
                 transcript=None, summary=f"Could not place the call: {result.detail}"[:500],

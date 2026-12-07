@@ -39,6 +39,7 @@ from app.api.voice_agents import (
     _webhook_url,
 )
 from app.core import campaign_engine as engine
+from app.core import dialects
 from app.core import compliance
 from app.core.tenants import TenantService
 from app.core.samvaad import LANGUAGE_NAMES
@@ -84,7 +85,18 @@ class CampaignIn(BaseModel):
     consent_confirmed: bool = False
     purpose: Literal["service", "promotional"] = "service"
     sim_speed: float = Field(1.0, ge=1.0, le=20.0)
+    # "auto": each contact's dialect from pincode/address columns and past calls;
+    # "off": none; or a pack id from GET /dialects for every contact.
+    dialect_mode: str = Field("auto", max_length=40)
     tenant_id: str | None = None
+
+    @field_validator("dialect_mode")
+    @classmethod
+    def _dialect(cls, v: str) -> str:
+        v = (v or "auto").strip().lower()
+        if not dialects.valid_mode(v):
+            raise ValueError("dialect_mode must be auto, off, or a pack id from GET /dialects")
+        return v
 
     @field_validator("app_id")
     @classmethod
@@ -131,6 +143,7 @@ class CampaignOut(BaseModel):
     window_end_hour: int
     consent_confirmed: bool
     purpose: str = "service"
+    dialect_mode: str = "auto"
     status: str
     hold_reason: str | None
     sim_speed: float
@@ -147,6 +160,7 @@ class ContactOut(BaseModel):
     name: str
     phone: str
     language: str | None
+    dialect: str | None = None
     status: str
     attempts: int
     succeeded: bool
@@ -186,7 +200,7 @@ def _campaign_out(c: CallCampaign, by_status: dict[str, int]) -> CampaignOut:
         target_count=c.target_count, language=c.language, pitch=c.pitch, business_name=c.business_name,
         concurrency=c.concurrency, max_attempts=c.max_attempts, window_start_hour=c.window_start_hour,
         window_end_hour=c.window_end_hour, consent_confirmed=c.consent_confirmed,
-        purpose=c.purpose or "service", status=c.status,
+        purpose=c.purpose or "service", dialect_mode=c.dialect_mode or "auto", status=c.status,
         hold_reason=c.hold_reason, sim_speed=c.sim_speed, success_count=c.success_count,
         contacts_total=sum(by_status.values()), counts=by_status, started_at=c.started_at,
         finished_at=c.finished_at, created_at=c.created_at,
@@ -195,8 +209,8 @@ def _campaign_out(c: CallCampaign, by_status: dict[str, int]) -> CampaignOut:
 
 def _contact_out(c: CampaignContact) -> ContactOut:
     return ContactOut(
-        id=c.id, name=c.name, phone=engine.mask_phone(c.phone), language=c.language, status=c.status,
-        attempts=c.attempts, succeeded=c.succeeded, opted_out=c.opted_out, summary=c.summary,
+        id=c.id, name=c.name, phone=engine.mask_phone(c.phone), language=c.language, dialect=c.dialect,
+        status=c.status, attempts=c.attempts, succeeded=c.succeeded, opted_out=c.opted_out, summary=c.summary,
         duration_seconds=c.duration_seconds, dialed_at=c.dialed_at, completed_at=c.completed_at,
     )
 
@@ -341,6 +355,7 @@ async def create_campaign(
         success_values=[v.strip().lower() for v in body.success_values if v.strip()],
         consent_confirmed=body.consent_confirmed,
         purpose=body.purpose,
+        dialect_mode=body.dialect_mode,
         sim_speed=body.sim_speed if body.mode == "simulation" else 1.0,
     )
     session.add(campaign)
@@ -693,6 +708,13 @@ class DemoIn(BaseModel):
     tenant_id: str | None = None
 
 
+_SAMPLE_AREAS = {
+    "Telugu": ["Kukatpally", "KPHB Colony", "Uppal", "LB Nagar", "Secunderabad", "Dilsukhnagar", "Ameerpet"],
+    "Hindi": ["Charminar", "Tolichowki", "Mehdipatnam", "Malakpet", "Falaknuma"],
+    "English": ["Gachibowli", "Madhapur", "HITEC City", "Kondapur"],
+}
+
+
 @router.post("/demo", response_model=CampaignOut, status_code=201)
 async def create_demo(
     body: DemoIn,
@@ -720,7 +742,8 @@ async def create_demo(
             # Sample numbers: a simulation never dials them.
             "phone": f"+9190000{i:05d}",
             "language": lang,
-            "variables": None,
+            # A Hyderabad area per contact, so the demo shows dialect matching.
+            "variables": {"area": rng.choice(_SAMPLE_AREAS[lang])},
             "dnd": False,
         })
     await _add_contacts(session, campaign, rows)

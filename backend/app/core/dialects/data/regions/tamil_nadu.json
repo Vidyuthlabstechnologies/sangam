@@ -1,0 +1,236 @@
+{
+  "id": "tamil-nadu",
+  "description": "Tamil Nadu by area. A first pass: review pincodes and weights with people from each region. The caller's own speech always overrides these.",
+  "localities": [
+    {
+      "area": "Chennai",
+      "names": [
+        "chennai",
+        "madras",
+        "t nagar",
+        "t. nagar",
+        "adyar",
+        "velachery",
+        "tambaram",
+        "anna nagar",
+        "mylapore",
+        "guindy",
+        "porur",
+        "royapettah",
+        "triplicane",
+        "perambur",
+        "vadapalani",
+        "egmore",
+        "omr",
+        "sholinganallur",
+        "chromepet",
+        "ambattur"
+      ],
+      "weights": {
+        "chennai-tamil": 0.75,
+        "hyd-it-hinglish": 0.1,
+        "madurai-tamil": 0.1,
+        "andhra-telugu": 0.05
+      }
+    },
+    {
+      "area": "Kongu belt",
+      "names": [
+        "coimbatore",
+        "kovai",
+        "tiruppur",
+        "tirupur",
+        "erode",
+        "pollachi",
+        "salem",
+        "namakkal",
+        "karur",
+        "gobichettipalayam",
+        "mettupalayam",
+        "udumalpet"
+      ],
+      "weights": {
+        "kongu-tamil": 0.85,
+        "chennai-tamil": 0.1,
+        "bengaluru-kannada": 0.05
+      }
+    },
+    {
+      "area": "Madurai and south",
+      "names": [
+        "madurai",
+        "tirunelveli",
+        "nellai",
+        "thoothukudi",
+        "tuticorin",
+        "virudhunagar",
+        "sivakasi",
+        "ramanathapuram",
+        "dindigul",
+        "theni",
+        "tenkasi",
+        "nagercoil",
+        "kanyakumari",
+        "sivaganga",
+        "karaikudi"
+      ],
+      "weights": {
+        "madurai-tamil": 0.9,
+        "chennai-tamil": 0.1
+      }
+    }
+  ],
+  "pincode_prefixes": [
+    {
+      "prefix": "600",
+      "area": "Chennai",
+      "weights": {
+        "chennai-tamil": 0.75,
+        "hyd-it-hinglish": 0.1,
+        "madurai-tamil": 0.1,
+        "andhra-telugu": 0.05
+      }
+    },
+    {
+      "prefix": "641",
+      "area": "Coimbatore and Tiruppur",
+      "weights": {
+        "kongu-tamil": 0.9,
+        "chennai-tamil": 0.1
+      }
+    },
+    {
+      "prefix": "638",
+      "area": "Erode",
+      "weights": {
+        "kongu-tamil": 0.95,
+        "chennai-tamil": 0.05
+      }
+    },
+    {
+      "prefix": "636",
+      "area": "Salem",
+      "weights": {
+        "kongu-tamil": 0.8,
+        "chennai-tamil": 0.2
+      }
+    },
+    {
+      "prefix": "637",
+      "area": "Namakkal",
+      "weights": {
+        "kongu-tamil": 0.85,
+        "chennai-tamil": 0.15
+      }
+    },
+    {
+      "prefix": "642",
+      "area": "Pollachi",
+      "weights": {
+        "kongu-tamil": 0.9,
+        "chennai-tamil": 0.1
+      }
+    },
+    {
+      "prefix": "62",
+      "area": "Madurai and south",
+      "weights": {
+        "madurai-tamil": 0.85,
+        "chennai-tamil": 0.15
+      }
+    },
+    {
+      "prefix": "60",
+      "area": "Chennai region",
+      "weights": {
+        "chennai-tamil": 0.7,
+        "madurai-tamil": 0.15,
+        "kongu-tamil": 0.15
+      }
+    },
+    {
+      "prefix": "61",
+      "area": "Tamil Nadu",
+      "weights": {
+        "chennai-tamil": 0.4,
+        "madurai-tamil": 0.3,
+        "kongu-tamil": 0.3
+      }
+    },
+    {
+      "prefix": "63",
+      "area": "Tamil Nadu",
+      "weights": {
+        "chennai-tamil": 0.4,
+        "madurai-tamil": 0.3,
+        "kongu-tamil": 0.3
+      }
+    },
+    {
+      "prefix": "64",
+      "area": "Tamil Nadu",
+      "weights": {
+        "chennai-tamil": 0.4,
+        "madurai-tamil": 0.3,
+        "kongu-tamil": 0.3
+      }
+    }
+  ],
+  "std_codes": [
+    {
+      "code": "44",
+      "area": "Chennai",
+      "weights": {
+        "chennai-tamil": 0.85,
+        "madurai-tamil": 0.1,
+        "hyd-it-hinglish": 0.05
+      }
+    },
+    {
+      "code": "422",
+      "area": "Coimbatore",
+      "weights": {
+        "kongu-tamil": 1.0
+      }
+    },
+    {
+      "code": "424",
+      "area": "Erode",
+      "weights": {
+        "kongu-tamil": 1.0
+      }
+    },
+    {
+      "code": "421",
+      "area": "Tiruppur",
+      "weights": {
+        "kongu-tamil": 1.0
+      }
+    },
+    {
+      "code": "452",
+      "area": "Madurai",
+      "weights": {
+        "madurai-tamil": 1.0
+      }
+    },
+    {
+      "code": "462",
+      "area": "Tirunelveli",
+      "weights": {
+        "madurai-tamil": 1.0
+      }
+    }
+  ],
+  "telecom_circles": [
+    {
+      "circle": "tamil nadu",
+      "area": "Tamil Nadu circle",
+      "weights": {
+        "chennai-tamil": 0.4,
+        "madurai-tamil": 0.3,
+        "kongu-tamil": 0.3
+      }
+    }
+  ]
+}

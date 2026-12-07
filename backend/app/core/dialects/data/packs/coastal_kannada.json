@@ -1,0 +1,105 @@
+{
+  "id": "coastal-kannada",
+  "name": "Coastal Kannada (Mangaluru, Udupi)",
+  "language": "Kannada",
+  "region": "karnataka",
+  "description": "The Kannada of Dakshina Kannada and Udupi, spoken alongside Tulu, Konkani and Beary.",
+  "tone": "Polite and gentle. Address with avare; respectful plural.",
+  "prosody": "Soft, rounded delivery; sentences often end on a gentle rise.",
+  "code_mixing": "English for products; a few Tulu-influenced words (untu, maraaya) when the caller uses them.",
+  "greetings": [
+    "Namaskara"
+  ],
+  "opener": "ನಮಸ್ಕಾರ {name} ಅವರೇ, ನಾನು {business} ಕಡೆಯಿಂದ AI ಅಸಿಸ್ಟೆಂಟ್. ಎರಡು ನಿಮಿಷ ಮಾತಾಡ್ಲಿಕ್ಕೆ ಆಗ್ತದಾ?",
+  "opener_no_name": "ನಮಸ್ಕಾರ, ನಾನು {business} ಕಡೆಯಿಂದ AI ಅಸಿಸ್ಟೆಂಟ್. ಎರಡು ನಿಮಿಷ ಮಾತಾಡ್ಲಿಕ್ಕೆ ಆಗ್ತದಾ?",
+  "vocabulary": [
+    {
+      "standard": "ಇದೆ (ide)",
+      "local": "ಉಂಟು (untu)",
+      "note": "there is; coastal usage"
+    },
+    {
+      "standard": "ಮಾಡೋಕೆ (maadoke)",
+      "local": "ಮಾಡ್ಲಿಕ್ಕೆ (maadlikke)",
+      "note": "to do"
+    },
+    {
+      "standard": "ಅಯ್ಯೋ",
+      "local": "ಮಾರಾಯ (maaraaya)",
+      "note": "friendly exclamation; only after the caller"
+    }
+  ],
+  "phrases": [
+    "ತೊಂದರೆ ಇಲ್ಲ",
+    "ನಿಮಗೆ ಯಾವಾಗ ಆಗ್ತದೆ?",
+    "ಸರಿ, ಹಾಗೆ ಮಾಡುವ"
+  ],
+  "grammar_notes": [
+    "-likke infinitive: 'ಬರ್ಲಿಕ್ಕೆ', 'ಮಾಡ್ಲಿಕ್ಕೆ'",
+    "'ಆಗ್ತದೆ' for 'ಆಗುತ್ತೆ'",
+    "'ಮಾಡುವ' for 'ಮಾಡೋಣ' (let's do)"
+  ],
+  "avoid": [
+    "Assuming community or religion from the coastal area",
+    "Using Tulu words the caller has not used"
+  ],
+  "examples": [
+    {
+      "user": "ಹೇಳಿ, ಎಂತ ವಿಷಯ?",
+      "agent": "ಧನ್ಯವಾದ. {business} ಕಡೆಯಿಂದ ಒಂದು ಆಫರ್ ಉಂಟು, ಅದರ ಬಗ್ಗೆ ಹೇಳ್ಲಿಕ್ಕೆ ಕಾಲ್ ಮಾಡಿದ್ದು."
+    },
+    {
+      "user": "ಈಗ ಆಗುದಿಲ್ಲ, ಸಂಜೆ ಮಾಡಿ.",
+      "agent": "ಸರಿ, ಸಂಜೆ ಕಾಲ್ ಮಾಡುವ. ಎಷ್ಟು ಗಂಟೆಗೆ ಆಗ್ತದೆ?"
+    }
+  ],
+  "cues": {
+    "strong": [
+      "untu",
+      "maraaya",
+      "maaraaya",
+      "enta",
+      "maadlikke",
+      "barlikke",
+      "aaguvudilla",
+      "ಉಂಟು",
+      "ಮಾರಾಯ",
+      "ಎಂತ",
+      "ಮಾಡ್ಲಿಕ್ಕೆ",
+      "ಬರ್ಲಿಕ್ಕೆ",
+      "ಹೇಳ್ಲಿಕ್ಕೆ",
+      "ಆಗುದಿಲ್ಲ",
+      "ಆಗ್ತದೆ",
+      "ಮಾಡುವ"
+    ],
+    "weak": [
+      "ಅವರೇ",
+      "ಸರಿ"
+    ]
+  },
+  "tts": {
+    "speaker": "roopa",
+    "pace": 0.95,
+    "model": "bulbul:v3",
+    "language_code": "kn-IN",
+    "female": {
+      "speaker": "roopa",
+      "pace": 0.95
+    },
+    "male": {
+      "speaker": "mani",
+      "pace": 0.95
+    },
+    "alt_speakers": [
+      "ishita",
+      "suhani",
+      "ashutosh",
+      "ratan"
+    ],
+    "v4_flash": [
+      "chaitra_kn_conversation",
+      "chetan_kn_conversation",
+      "chaitra_kn_narration"
+    ]
+  }
+}
