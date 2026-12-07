@@ -80,6 +80,9 @@ class TenantWalletModel(Base):
     caller_id: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     # DPDP: days call transcripts are kept. Null means the default (90).
     retention_days: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Keep redacted transcripts of dialect-matched calls to train regional
+    # models later. Off unless the business turns it on.
+    dialect_training_opt_in: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True, default=False)
     plan_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     plan_valid_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, nullable=False)

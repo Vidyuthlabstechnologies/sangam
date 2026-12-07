@@ -63,6 +63,8 @@ class SamvaadCallAttempt(Base):
     # sha256 of the secret in the webhook URL. The payload is unsigned, so the URL is the proof.
     webhook_token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default=SamvaadCallStatus.QUEUED)
+    # Dialect pack the call opened in (null: none chosen).
+    dialect: Mapped[str | None] = mapped_column(String(40), nullable=True)
     duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     interaction_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
     failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
