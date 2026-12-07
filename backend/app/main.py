@@ -32,6 +32,7 @@ from app.api.legal import router as legal_router
 from app.api.voice_agents import router as voice_agents_router
 from app.api.voice_agents import webhook_router as voice_agents_webhook_router
 from app.api.campaigns import router as campaigns_router
+from app.api.dialects import router as dialects_router
 from app.core.health import collect_readiness
 from app.core.middleware import (
     RequestIDMiddleware,
@@ -75,6 +76,10 @@ async def _ensure_added_columns() -> None:
         ("tenant_wallets", "retention_days", "INTEGER"),
         ("call_campaigns", "purpose", "VARCHAR(16) NOT NULL DEFAULT 'service'"),
         ("samvaad_call_attempts", "user_phone", "VARCHAR(20)"),
+        ("samvaad_call_attempts", "dialect", "VARCHAR(40)"),
+        ("campaign_contacts", "dialect", "VARCHAR(40)"),
+        ("call_campaigns", "dialect_mode", "VARCHAR(40) NOT NULL DEFAULT 'auto'"),
+        ("tenant_wallets", "dialect_training_opt_in", "BOOLEAN"),
     )
     try:
         async with engine.begin() as conn:
@@ -210,6 +215,7 @@ app.include_router(legal_router)
 app.include_router(voice_agents_router)
 app.include_router(voice_agents_webhook_router)
 app.include_router(campaigns_router)
+app.include_router(dialects_router)
 
 
 @app.get("/health")

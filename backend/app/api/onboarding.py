@@ -296,6 +296,8 @@ class BusinessProfileIn(BaseModel):
     dlt_entity_id: Optional[str] = Field(default=None, max_length=64)
     caller_id: Optional[str] = Field(default=None, max_length=20)
     retention_days: Optional[int] = Field(default=None, ge=7, le=730)
+    # Keep redacted transcripts of dialect-matched calls for training regional models.
+    dialect_training_opt_in: Optional[bool] = None
 
     @field_validator("gstin")
     @classmethod
@@ -354,6 +356,8 @@ async def update_my_business(
         value = getattr(body, field)
         if field == "business_name":
             value = (value or "").strip() or tenant.business_name
+        if field == "dialect_training_opt_in":
+            value = bool(value)
         setattr(tenant, field, value)
     out = TenantService.serialize(tenant)
     await session.commit()

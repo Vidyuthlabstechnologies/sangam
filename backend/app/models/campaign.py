@@ -97,6 +97,9 @@ class CallCampaign(Base):
     purpose: Mapped[str] = mapped_column(String(16), nullable=False, default="service")
     # Shown as "calling from ..." in the agent's introduction.
     business_name: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    # Dialect matching: "auto" picks each contact's dialect from their area and
+    # past calls, "off" sends none, or a pack id forces one for every contact.
+    dialect_mode: Mapped[str] = mapped_column(String(40), nullable=False, default="auto")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default=CampaignStatus.DRAFT)
     # Why a running campaign is not dialling right now (no credit, outside hours).
     hold_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
@@ -123,6 +126,8 @@ class CampaignContact(Base):
     # Full E.164: needed to dial. Never returned by the API; responses mask it.
     phone: Mapped[str] = mapped_column(String(20), nullable=False)
     language: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Dialect pack the last call opened in (null: none chosen).
+    dialect: Mapped[str | None] = mapped_column(String(40), nullable=True)
     # Extra CSV columns, passed to the agent as variables.
     variables: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     status: Mapped[str] = mapped_column(String(16), index=True, nullable=False, default=ContactStatus.PENDING)

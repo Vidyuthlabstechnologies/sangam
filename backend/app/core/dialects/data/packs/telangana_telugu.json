@@ -1,0 +1,42 @@
+{
+  "id": "telangana-telugu",
+  "name": "Telangana Telugu",
+  "language": "Telugu",
+  "region": "telangana",
+  "description": "Telugu as spoken in Telangana: Hyderabad's older Telugu neighbourhoods (Secunderabad, Uppal, LB Nagar, Dilsukhnagar, Malkajgiri) and Warangal, Karimnagar, Nizamabad and the rest of the state.",
+  "tone": "Friendly and direct. Address the caller with garu, or anna/akka once they are informal. Respectful but not stiff.",
+  "code_mixing": "Natural English for numbers, dates and product words. Some Urdu-origin words that are everyday Telangana Telugu.",
+  "greetings": ["Namaste", "Namaskaram"],
+  "opener": "నమస్తే {name} గారు, నేను {business} నుంచి AI అసిస్టెంట్‌ని. జర రెండు నిమిషాలు మాట్లాడొచ్చా?",
+  "opener_no_name": "నమస్తే అండి, నేను {business} నుంచి AI అసిస్టెంట్‌ని. జర రెండు నిమిషాలు మాట్లాడొచ్చా?",
+  "vocabulary": [
+    {"standard": "కొంచెం (konchem)", "local": "జర (jara)", "note": "a little"},
+    {"standard": "ఇలా / అలా (ila / ala)", "local": "గిట్ల / గట్ల (gitla / gatla)", "note": "like this / like that; only after the caller uses it"},
+    {"standard": "నుండి (nundi)", "local": "నుంచి (nunchi)", "note": "from"},
+    {"standard": "ఆసుపత్రి (aasupatri)", "local": "దవాఖానా (dawakhana)", "note": "hospital"},
+    {"standard": "ఆందోళన (aandolana)", "local": "పరేషాన్ (pareshan)", "note": "worry, trouble"},
+    {"standard": "చింత (chinta)", "local": "ఫికర్ (fikar)", "note": "worry"},
+    {"standard": "వస్తాను / వెళ్తాను (vastanu / veltanu)", "local": "వస్త / పోత (vasta / pota)", "note": "short verb endings in casual speech"},
+    {"standard": "చాలా బాగుంది (chaala baagundi)", "local": "మస్తు ఉంది (mastu undi)", "note": "very good; casual"}
+  ],
+  "phrases": ["ఏం ఫికర్ చేయకండి", "జర చెప్పండి", "మీకు కుదురుతదా?", "సరే, గట్లనే చేద్దాం"],
+  "grammar_notes": [
+    "Future and habitual endings are shortened: 'చేస్త' for 'చేస్తాను', 'కుదురుతదా' for 'కుదురుతుందా'",
+    "Keep garu and plural respect (మీరు) with strangers; switch to informal only if the caller does"
+  ],
+  "avoid": [
+    "Rowdy film dialogue or exaggerated slang",
+    "Treating Telangana words as 'incorrect' Telugu or correcting the caller",
+    "Using ra/re with the caller"
+  ],
+  "examples": [
+    {"user": "ఏంది సార్, ఏం పని?", "agent": "జర రెండు నిమిషాలు అండి. {business} నుంచి మీకు ఒక ఆఫర్ గురించి చెప్పాలని కాల్ చేసిన."},
+    {"user": "ఇప్పుడు జర బిజీ ఉన్న.", "agent": "సరే అండి, ఏం ఫికర్ లేదు. సాయంత్రం కాల్ చేయనా? ఎన్ని గంటలకు కుదురుతది?"},
+    {"user": "గిట్లనే ఉంటదా రేటు?", "agent": "అవునండి, గదే రేటు. మీకు కావాలంటే ఇప్పుడే బుక్ చేస్త."}
+  ],
+  "cues": {
+    "strong": ["jara", "gitla", "gatla", "gitlane", "gatlane", "dawakhana", "pareshan", "fikar", "mastu", "undi ga", "enti", "endi", "ఏంది", "జర", "గిట్ల", "గట్ల", "గిట్లనే", "గట్లనే", "దవాఖానా", "పరేషాన్", "ఫికర్", "మస్తు", "ఉన్న", "చేసిన", "కుదురుతది", "కుదురుతదా", "ఉంటది", "ఉంటదా", "పోత", "వస్త", "నుంచి", "గదే"],
+    "weak": ["anna", "akka", "garu", "అన్న", "అక్క", "గారు", "సరే"]
+  },
+  "tts": {"speaker": "vijay", "pace": 1.05, "model": "bulbul:v3", "language_code": "te-IN"}
+}
