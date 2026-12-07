@@ -5,7 +5,8 @@
   GET  /dialects/{id}                one pack in full
   POST /dialects/resolve             which dialect a call to this person would open in, and why
   POST /dialects/classify            which dialect some speech sounds like
-  POST /dialects/{id}/preview        hear the pack's opener in its recommended Bulbul voice
+  GET  /dialects/voices              every Bulbul voice mapped to the variants, with measurements
+  POST /dialects/{id}/preview        hear the pack's opener in its mapped Bulbul voice
   GET  /dialects/stats               per dialect: calls, pickups, goals met, how often the prior was right
   GET  /dialects/corpus/stats        admin: opt-in training samples per dialect
   GET  /dialects/corpus/export.jsonl admin: those samples as chat-format JSONL for fine-tuning
@@ -28,6 +29,7 @@ from app.api.onboarding import _is_admin, resolve_tenant
 from app.core.campaign_engine import normalize_language, normalize_phone
 from app.core.dialects import get_pack, load_catalog, plan_call, prompt
 from app.core.dialects.classifier import classify_text
+from app.core.dialects.packs import load_voice_map
 from app.core.dialects.tracking import learned_priors
 from app.core.sarvam import TTS_SPEAKERS, SarvamAI
 from app.core.tenants import TenantService
@@ -245,6 +247,13 @@ async def corpus_export(
     )
 
 
+@router.get("/voices")
+async def voice_map(current_actor: Actor = Depends(get_current_actor)) -> dict[str, Any]:
+    """Every Bulbul voice with Sarvam's documented attributes and our measurements,
+    and the ranked voices for each dialect variant with the reasons."""
+    return load_voice_map()
+
+
 @router.get("/{pack_id}")
 async def get_dialect(pack_id: str, current_actor: Actor = Depends(get_current_actor)) -> dict[str, Any]:
     pack = _pack_or_404(pack_id)
@@ -254,24 +263,33 @@ async def get_dialect(pack_id: str, current_actor: Actor = Depends(get_current_a
 @router.post("/{pack_id}/preview")
 async def preview_voice(
     pack_id: str,
+    gender: str | None = Query(None, pattern="^(female|male)$"),
     speaker: str | None = Query(None, max_length=20),
     pace: float | None = Query(None, ge=0.5, le=2.0),
     current_actor: Actor = Depends(get_current_actor),
 ) -> dict[str, Any]:
-    """The pack's opener spoken in its recommended Bulbul voice (or one you pick), to audition voices."""
+    """The pack's opener in its mapped Bulbul voice, to audition before choosing it in Samvaad.
+
+    ``gender`` picks the pack's best female or male voice; ``speaker`` and
+    ``pace`` override them to compare alternates.
+    """
     pack = _pack_or_404(pack_id)
-    voice = speaker or pack.tts.speaker
+    pick = getattr(pack.tts, gender) if gender else None
+    voice = speaker or (pick.speaker if pick else pack.tts.speaker)
     if voice not in TTS_SPEAKERS:
-        raise HTTPException(status_code=422, detail="Unknown speaker")
+        raise HTTPException(status_code=422, detail="Unknown speaker; see GET /dialects/voices")
+    rate = pace or (pick.pace if pick and not speaker else pack.tts.pace if not speaker else 1.0)
     text = prompt.opener(pack, "", "Sangamitra")
     result = await SarvamAI().text_to_speech(
-        text, target_language_code=pack.tts.language_code, speaker=voice, pace=pace or pack.tts.pace
+        text, target_language_code=pack.tts.language_code, speaker=voice, pace=rate
     )
     return {
         "dialect": pack.id,
         "text": text,
         "speaker": voice,
-        "pace": pace or pack.tts.pace,
+        "pace": rate,
+        "alternates": pack.tts.alt_speakers,
+        "v4_flash": pack.tts.v4_flash,
         "audio_base64": result.audio_base64,
         "encoding": "wav",
     }

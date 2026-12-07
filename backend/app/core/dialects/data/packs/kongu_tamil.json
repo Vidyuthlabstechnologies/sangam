@@ -85,14 +85,28 @@
     ]
   },
   "tts": {
-    "speaker": "priya",
-    "pace": 0.95,
+    "speaker": "roopa",
+    "pace": 0.85,
     "model": "bulbul:v3",
     "language_code": "ta-IN",
+    "female": {
+      "speaker": "roopa",
+      "pace": 0.85
+    },
+    "male": {
+      "speaker": "mani",
+      "pace": 0.95
+    },
     "alt_speakers": [
-      "kavitha",
-      "gokul",
-      "anand"
+      "ishita",
+      "suhani",
+      "anand",
+      "rohan"
+    ],
+    "v4_flash": [
+      "vijay_ta_narration",
+      "aravind_ta_suspense",
+      "gokul_ta_narration"
     ]
   }
 }

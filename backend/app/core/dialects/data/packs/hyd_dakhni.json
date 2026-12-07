@@ -117,14 +117,28 @@
     ]
   },
   "tts": {
-    "speaker": "kavya",
-    "pace": 1.0,
+    "speaker": "suhani",
+    "pace": 0.95,
     "model": "bulbul:v3",
     "language_code": "hi-IN",
+    "female": {
+      "speaker": "suhani",
+      "pace": 0.95
+    },
+    "male": {
+      "speaker": "mani",
+      "pace": 1.15
+    },
     "alt_speakers": [
-      "anushka",
-      "rehan",
-      "neha"
+      "priya",
+      "pooja",
+      "manan",
+      "soham"
+    ],
+    "v4_flash": [
+      "aparna_hi_customer",
+      "ritu_hi_customer_warm",
+      "kavya_hi_conversational"
     ]
   }
 }

@@ -82,14 +82,28 @@
     ]
   },
   "tts": {
-    "speaker": "gokul",
+    "speaker": "rohan",
     "pace": 1.0,
     "model": "bulbul:v3",
     "language_code": "ta-IN",
+    "female": {
+      "speaker": "ritu",
+      "pace": 0.95
+    },
+    "male": {
+      "speaker": "rohan",
+      "pace": 1.0
+    },
     "alt_speakers": [
-      "karun",
-      "priya",
-      "tanya"
+      "ishita",
+      "pooja",
+      "shubh",
+      "rahul"
+    ],
+    "v4_flash": [
+      "aravind_ta_suspense",
+      "vijay_ta_narration",
+      "gokul_ta_narration"
     ]
   }
 }

@@ -88,14 +88,28 @@
     ]
   },
   "tts": {
-    "speaker": "karun",
+    "speaker": "ishita",
     "pace": 1.1,
     "model": "bulbul:v3",
     "language_code": "ta-IN",
+    "female": {
+      "speaker": "ishita",
+      "pace": 1.1
+    },
+    "male": {
+      "speaker": "ratan",
+      "pace": 0.95
+    },
     "alt_speakers": [
-      "shreya",
-      "dev",
-      "ishita"
+      "ritu",
+      "pooja",
+      "sunny",
+      "aditya"
+    ],
+    "v4_flash": [
+      "vijay_ta_narration",
+      "aravind_ta_suspense",
+      "gokul_ta_narration"
     ]
   }
 }

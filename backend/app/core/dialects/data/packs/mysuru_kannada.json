@@ -71,14 +71,28 @@
     ]
   },
   "tts": {
-    "speaker": "kavitha",
+    "speaker": "ishita",
     "pace": 0.95,
     "model": "bulbul:v3",
     "language_code": "kn-IN",
+    "female": {
+      "speaker": "ishita",
+      "pace": 0.95
+    },
+    "male": {
+      "speaker": "manan",
+      "pace": 0.95
+    },
     "alt_speakers": [
-      "anand",
-      "roopa",
-      "vidya"
+      "kavya",
+      "kavitha",
+      "mani",
+      "ashutosh"
+    ],
+    "v4_flash": [
+      "chaitra_kn_conversation",
+      "chetan_kn_conversation",
+      "chaitra_kn_narration"
     ]
   }
 }

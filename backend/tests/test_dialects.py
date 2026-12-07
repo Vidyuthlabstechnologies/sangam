@@ -354,7 +354,7 @@ async def test_dialect_api_lists_resolves_classifies_and_previews(client, auth_h
 
     r = await client.post("/dialects/telangana-telugu/preview", headers=auth_headers)
     assert r.status_code == 200, r.text
-    assert r.json()["speaker"] == "vijay"
+    assert r.json()["speaker"] == load_catalog().packs["telangana-telugu"].tts.speaker
     block = (await client.get("/dialects/agent-prompt", headers=auth_headers)).json()["block"]
     assert "{{dialect_style}}" in block and "caller_dialect" in block
 
@@ -477,3 +477,41 @@ async def test_only_known_dialects_can_have_voice_variants(client, auth_headers,
     body["dialect_variants"] = {"kongu-tamil": "a2"}
     r = await client.put("/voice-agents/bindings", json=body, headers=auth_headers)
     assert r.status_code == 200 and r.json()["dialect_variants"] == {"kongu-tamil": "a2"}
+
+
+# ------------------------------------------------------------------ voice map
+
+
+def test_voice_map_is_consistent_with_sarvams_catalogue():
+    from app.core.dialects.packs import load_voice_map
+    from app.core.sarvam import TTS_SPEAKERS
+
+    voices = load_voice_map()
+    v3 = voices["catalogue"]["v3"]
+    assert set(v3) == set(TTS_SPEAKERS)  # every Bulbul v3 voice is catalogued, and only those
+    for pack in load_catalog().packs.values():
+        t = pack.tts
+        assert t.female is not None and v3[t.female.speaker]["gender"] == "female", pack.id
+        assert t.male is not None and v3[t.male.speaker]["gender"] == "male", pack.id
+        assert "varun" not in {t.speaker, t.female.speaker, t.male.speaker}  # Sarvam: dramatic, not neutral
+        assert 0.85 <= t.pace <= 1.2
+        for persona in t.v4_flash:
+            assert persona in voices["catalogue"]["v4_flash"]
+        ranked = voices["variants"][pack.id]
+        assert ranked["female"][0]["why"] and ranked["female"][0]["voice"] == t.female.speaker
+
+
+def test_old_v2_voice_names_are_rejected():
+    from app.core.sarvam import TTS_SPEAKERS
+
+    assert "anushka" not in TTS_SPEAKERS and "shubh" in TTS_SPEAKERS and len(TTS_SPEAKERS) == 37
+
+
+async def test_voice_endpoints(client, auth_headers, tenant):
+    r = await client.get("/dialects/voices", headers=auth_headers)
+    assert r.status_code == 200 and "hyd-dakhni" in r.json()["variants"]
+    male = load_catalog().packs["hyd-dakhni"].tts.male
+    r = await client.post("/dialects/hyd-dakhni/preview?gender=male", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert (r.json()["speaker"], r.json()["pace"]) == (male.speaker, male.pace)
+    assert (await client.post("/dialects/hyd-dakhni/preview?speaker=anushka", headers=auth_headers)).status_code == 422
