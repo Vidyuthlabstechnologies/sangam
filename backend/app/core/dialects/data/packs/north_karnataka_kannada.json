@@ -93,14 +93,28 @@
     ]
   },
   "tts": {
-    "speaker": "ratan",
-    "pace": 0.95,
+    "speaker": "pooja",
+    "pace": 1.0,
     "model": "bulbul:v3",
     "language_code": "kn-IN",
+    "female": {
+      "speaker": "pooja",
+      "pace": 1.0
+    },
+    "male": {
+      "speaker": "ashutosh",
+      "pace": 1.0
+    },
     "alt_speakers": [
-      "sumit",
-      "vidya",
-      "manan"
+      "ishita",
+      "ritu",
+      "ratan",
+      "rehan"
+    ],
+    "v4_flash": [
+      "chaitra_kn_conversation",
+      "chaitra_kn_narration",
+      "chetan_kn_conversation"
     ]
   }
 }

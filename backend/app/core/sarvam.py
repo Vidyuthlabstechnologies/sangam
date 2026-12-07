@@ -22,15 +22,14 @@ STT_LANGUAGES = TTS_LANGUAGES + [
     "as-IN", "ur-IN", "ne-IN", "kok-IN", "ks-IN", "sd-IN",
     "sa-IN", "sat-IN", "mni-IN", "brx-IN", "mai-IN", "doi-IN",
 ]
+# Bulbul v3 voices, exactly as Sarvam documents them (docs.sarvam.ai, Voices).
+# The older v2 names (anushka, abhilash, ...) are rejected by bulbul:v3.
 TTS_SPEAKERS = [
-    "anushka", "abhilash", "manisha", "vidya", "arya", "karun",
-    "hitesh", "aditya", "ritu", "priya", "neha", "rahul",
-    "pooja", "rohan", "simran", "kavya", "amit", "dev",
-    "ishita", "shreya", "ratan", "varun", "manan", "sumit",
-    "roopa", "kabir", "aayan", "shubh", "ashutosh", "advait",
-    "anand", "tanya", "tarun", "sunny", "mani", "gokul",
-    "vijay", "shruti", "suhani", "mohit", "kavitha", "rehan",
-    "soham", "rupali"
+    "shubh", "aditya", "rahul", "rohan", "amit", "dev", "ratan", "varun",
+    "manan", "sumit", "kabir", "aayan", "ashutosh", "advait", "anand", "tarun",
+    "sunny", "mani", "gokul", "vijay", "mohit", "rehan", "soham",
+    "ritu", "priya", "neha", "pooja", "simran", "kavya", "ishita", "shreya",
+    "roopa", "tanya", "shruti", "suhani", "kavitha", "rupali",
 ]
 
 
@@ -142,7 +141,7 @@ class SarvamAI:
         self,
         text: str,
         target_language_code: str = "hi-IN",
-        speaker: str = "anushka",
+        speaker: str = "shubh",
         pace: float = 1.0,
         pitch: float = 0.0,
         loudness: float = 1.0,

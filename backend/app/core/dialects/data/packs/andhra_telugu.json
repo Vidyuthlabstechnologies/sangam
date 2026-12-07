@@ -111,14 +111,28 @@
     ]
   },
   "tts": {
-    "speaker": "kavitha",
-    "pace": 0.95,
+    "speaker": "suhani",
+    "pace": 1.0,
     "model": "bulbul:v3",
     "language_code": "te-IN",
+    "female": {
+      "speaker": "suhani",
+      "pace": 1.0
+    },
+    "male": {
+      "speaker": "ratan",
+      "pace": 0.85
+    },
     "alt_speakers": [
-      "vidya",
-      "anand",
-      "vijay"
+      "priya",
+      "roopa",
+      "mani",
+      "ashutosh"
+    ],
+    "v4_flash": [
+      "kavitha_te_conversation",
+      "pooja_te_conversation",
+      "kavitha_te_narration"
     ]
   }
 }

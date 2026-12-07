@@ -42,24 +42,40 @@ class Cues(BaseModel):
     weak: list[str] = Field(default_factory=list)
 
 
+class VoicePick(BaseModel):
+    speaker: str
+    pace: float = Field(1.0, ge=0.5, le=2.0)
+
+
 class VoiceHint(BaseModel):
-    """Recommended Bulbul voice. Samvaad sets voices per language in its
-    dashboard, so for live agents this is advice; our own TTS uses it directly."""
+    """Bulbul voices for this variant, from scripts/dialect_voice_lab.py (see data/voices.json).
+
+    Samvaad sets voices per language in its dashboard, so for live agents this
+    is the voice to choose there (or for a voice-variant agent); our own TTS
+    uses it directly. ``pace`` brings the voice's natural rate to the
+    variant's rhythm.
+    """
 
     speaker: str
     pace: float = Field(1.0, ge=0.5, le=2.0)
     model: str = "bulbul:v3"
     language_code: str
-    # Other Bulbul voices worth auditioning for this accent, closest first.
+    female: VoicePick | None = None
+    male: VoicePick | None = None
+    # Other v3 voices worth auditioning, closest first.
     alt_speakers: list[str] = Field(default_factory=list)
+    # Bulbul v4 Flash personas for the same variant, closest first.
+    v4_flash: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _known_speakers(self) -> VoiceHint:
         from app.core.sarvam import TTS_LANGUAGES, TTS_SPEAKERS
 
-        unknown = {self.speaker, *self.alt_speakers} - set(TTS_SPEAKERS)
+        names = {self.speaker, *self.alt_speakers}
+        names |= {p.speaker for p in (self.female, self.male) if p is not None}
+        unknown = names - set(TTS_SPEAKERS)
         if unknown:
-            raise ValueError(f"unknown Bulbul speakers {sorted(unknown)}")
+            raise ValueError(f"unknown Bulbul v3 speakers {sorted(unknown)}")
         if self.language_code not in TTS_LANGUAGES:
             raise ValueError(f"unsupported TTS language {self.language_code}")
         return self
@@ -203,3 +219,10 @@ def get_pack(pack_id: str | None) -> DialectPack | None:
     if not pack_id:
         return None
     return load_catalog().packs.get(pack_id)
+
+
+@lru_cache(maxsize=1)
+def load_voice_map() -> dict:
+    """data/voices.json: the voice catalogue and per-variant rankings (scripts/dialect_voice_lab.py)."""
+    path = DATA_DIR / "voices.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}

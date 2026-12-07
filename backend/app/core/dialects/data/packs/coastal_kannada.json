@@ -79,13 +79,27 @@
   },
   "tts": {
     "speaker": "roopa",
-    "pace": 1.0,
+    "pace": 0.95,
     "model": "bulbul:v3",
     "language_code": "kn-IN",
+    "female": {
+      "speaker": "roopa",
+      "pace": 0.95
+    },
+    "male": {
+      "speaker": "mani",
+      "pace": 0.95
+    },
     "alt_speakers": [
-      "kavitha",
-      "amit",
-      "suhani"
+      "ishita",
+      "suhani",
+      "ashutosh",
+      "ratan"
+    ],
+    "v4_flash": [
+      "chaitra_kn_conversation",
+      "chetan_kn_conversation",
+      "chaitra_kn_narration"
     ]
   }
 }

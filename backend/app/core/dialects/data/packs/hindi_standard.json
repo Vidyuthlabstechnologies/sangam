@@ -78,14 +78,28 @@
     ]
   },
   "tts": {
-    "speaker": "aditya",
-    "pace": 1.0,
+    "speaker": "ishita",
+    "pace": 0.95,
     "model": "bulbul:v3",
     "language_code": "hi-IN",
+    "female": {
+      "speaker": "ishita",
+      "pace": 0.95
+    },
+    "male": {
+      "speaker": "manan",
+      "pace": 1.05
+    },
     "alt_speakers": [
-      "anushka",
-      "rahul",
-      "neha"
+      "kavya",
+      "suhani",
+      "tarun",
+      "amit"
+    ],
+    "v4_flash": [
+      "aparna_hi_customer",
+      "amit_hi_conversational",
+      "ritu_hi_customer_warm"
     ]
   }
 }

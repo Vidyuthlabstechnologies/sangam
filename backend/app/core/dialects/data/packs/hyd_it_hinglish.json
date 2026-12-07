@@ -95,14 +95,28 @@
     ]
   },
   "tts": {
-    "speaker": "shreya",
-    "pace": 1.1,
+    "speaker": "ishita",
+    "pace": 1.05,
     "model": "bulbul:v3",
     "language_code": "en-IN",
+    "female": {
+      "speaker": "ishita",
+      "pace": 1.05
+    },
+    "male": {
+      "speaker": "ratan",
+      "pace": 0.95
+    },
     "alt_speakers": [
-      "rohan",
-      "ishita",
-      "dev"
+      "tanya",
+      "shreya",
+      "ashutosh",
+      "aditya"
+    ],
+    "v4_flash": [
+      "zarina_en_conversation",
+      "simran_en_sales",
+      "deven_en_conversation"
     ]
   }
 }
