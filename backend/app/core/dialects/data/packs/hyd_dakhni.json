@@ -5,6 +5,7 @@
   "region": "hyderabad",
   "description": "The Hindi-Urdu spoken across Hyderabad's Old City (Charminar, Falaknuma, Yakutpura, Malakpet, Tolichowki, Mehdipatnam) and by many Hyderabadis citywide.",
   "tone": "Warm and courteous. Address the caller as aap with ji or saab/madam. Friendly, unhurried, never overfamiliar.",
+  "prosody": "Unhurried, sing-song Deccani rhythm; soft retroflexes; questions end on a rise with kya.",
   "code_mixing": "Light English for numbers, dates and product words (booking, offer, delivery). Some Urdu courtesy words.",
   "greetings": [
     "Adaab",
@@ -119,6 +120,11 @@
     "speaker": "kavya",
     "pace": 1.0,
     "model": "bulbul:v3",
-    "language_code": "hi-IN"
+    "language_code": "hi-IN",
+    "alt_speakers": [
+      "anushka",
+      "rehan",
+      "neha"
+    ]
   }
 }

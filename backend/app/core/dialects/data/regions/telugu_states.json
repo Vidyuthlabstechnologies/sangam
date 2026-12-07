@@ -2,49 +2,497 @@
   "id": "telugu-states",
   "description": "Hyderabad neighbourhoods plus Telangana and Andhra Pradesh. Pincodes and locality names are a starting map: review them with someone who knows the city, and extend freely. Weights are the share of people in that area likely to speak each way; the caller's own speech always overrides them.",
   "localities": [
-    {"area": "Old City", "names": ["old city", "charminar", "moghalpura", "falaknuma", "yakutpura", "chandrayangutta", "bahadurpura", "barkas", "shah ali banda", "darulshifa", "purani haveli", "dabeerpura", "kalapathar", "edi bazar", "santoshnagar", "saidabad", "malakpet", "chanchalguda", "talabkatta", "lal darwaza", "hussaini alam", "fateh darwaza"],
-     "pincodes": ["500002", "500005", "500023", "500053", "500064", "500065", "500059", "500036", "500024"],
-     "weights": {"hyd-dakhni": 0.75, "telangana-telugu": 0.2, "hyd-it-hinglish": 0.05}},
-    {"area": "Tolichowki and Mehdipatnam", "names": ["tolichowki", "toli chowki", "mehdipatnam", "golconda", "langar houz", "shaikpet", "attapur", "masab tank", "asif nagar", "asifnagar", "nampally", "rethibowli", "nanal nagar"],
-     "pincodes": ["500008", "500028", "500001", "500006"],
-     "weights": {"hyd-dakhni": 0.6, "telangana-telugu": 0.25, "hyd-it-hinglish": 0.15}},
-    {"area": "IT corridor", "names": ["hitec city", "hitech city", "hi-tech city", "madhapur", "gachibowli", "kondapur", "nanakramguda", "financial district", "kokapet", "narsingi", "raidurg", "manikonda", "khajaguda", "cyberabad", "mindspace", "puppalaguda"],
-     "pincodes": ["500081", "500032", "500084", "500075", "500089", "500046"],
-     "weights": {"hyd-it-hinglish": 0.6, "andhra-telugu": 0.2, "telangana-telugu": 0.15, "hyd-dakhni": 0.05}},
-    {"area": "Kukatpally, KPHB, Ameerpet belt", "names": ["kukatpally", "kphb", "kphb colony", "ameerpet", "sr nagar", "s r nagar", "sanjeeva reddy nagar", "erragadda", "moosapet", "miyapur", "nizampet", "bachupally", "pragathi nagar", "chandanagar", "allwyn colony", "hydernagar"],
-     "pincodes": ["500072", "500085", "500016", "500038", "500018", "500049", "500090", "500050"],
-     "weights": {"andhra-telugu": 0.5, "telangana-telugu": 0.25, "hyd-it-hinglish": 0.2, "hyd-dakhni": 0.05}},
-    {"area": "Banjara and Jubilee Hills", "names": ["banjara hills", "jubilee hills", "film nagar", "panjagutta", "somajiguda", "begumpet", "khairatabad"],
-     "pincodes": ["500034", "500033", "500096", "500082", "500004"],
-     "weights": {"hyd-it-hinglish": 0.45, "telangana-telugu": 0.25, "hyd-dakhni": 0.2, "andhra-telugu": 0.1}},
-    {"area": "East and Secunderabad", "names": ["secunderabad", "uppal", "lb nagar", "l b nagar", "dilsukhnagar", "kothapet", "vanasthalipuram", "malkajgiri", "alwal", "boduppal", "nacharam", "habsiguda", "tarnaka", "marredpally", "bowenpally", "kompally", "sainikpuri", "ecil", "moula ali", "hayathnagar", "nagole"],
-     "pincodes": ["500003", "500039", "500074", "500060", "500035", "500047", "500010", "500092", "500076", "500017", "500026", "500011", "500094", "500062", "500040", "500070", "500068"],
-     "weights": {"telangana-telugu": 0.65, "hyd-dakhni": 0.15, "andhra-telugu": 0.1, "hyd-it-hinglish": 0.1}},
-    {"area": "North Telangana", "names": ["warangal", "hanamkonda", "karimnagar", "nizamabad", "adilabad", "mancherial", "siddipet", "jagtial", "peddapalli", "ramagundam"],
-     "weights": {"telangana-telugu": 0.9, "hyd-dakhni": 0.05, "hyd-it-hinglish": 0.05}},
-    {"area": "South Telangana", "names": ["nalgonda", "suryapet", "khammam", "mahbubnagar", "mahabubnagar", "sangareddy", "medak", "vikarabad", "wanaparthy"],
-     "weights": {"telangana-telugu": 0.85, "andhra-telugu": 0.1, "hyd-dakhni": 0.05}},
-    {"area": "Coastal Andhra", "names": ["vijayawada", "guntur", "visakhapatnam", "vizag", "rajahmundry", "rajamahendravaram", "kakinada", "eluru", "ongole", "nellore", "machilipatnam", "bhimavaram", "tenali", "srikakulam", "vizianagaram"],
-     "weights": {"andhra-telugu": 0.9, "hyd-it-hinglish": 0.1}}
+    {
+      "area": "Old City",
+      "names": [
+        "old city",
+        "charminar",
+        "moghalpura",
+        "falaknuma",
+        "yakutpura",
+        "chandrayangutta",
+        "bahadurpura",
+        "barkas",
+        "shah ali banda",
+        "darulshifa",
+        "purani haveli",
+        "dabeerpura",
+        "kalapathar",
+        "edi bazar",
+        "santoshnagar",
+        "saidabad",
+        "malakpet",
+        "chanchalguda",
+        "talabkatta",
+        "lal darwaza",
+        "hussaini alam",
+        "fateh darwaza"
+      ],
+      "pincodes": [
+        "500002",
+        "500005",
+        "500023",
+        "500053",
+        "500064",
+        "500065",
+        "500059",
+        "500036",
+        "500024"
+      ],
+      "weights": {
+        "hyd-dakhni": 0.75,
+        "telangana-telugu": 0.2,
+        "hyd-it-hinglish": 0.05
+      }
+    },
+    {
+      "area": "Tolichowki and Mehdipatnam",
+      "names": [
+        "tolichowki",
+        "toli chowki",
+        "mehdipatnam",
+        "golconda",
+        "langar houz",
+        "shaikpet",
+        "attapur",
+        "masab tank",
+        "asif nagar",
+        "asifnagar",
+        "nampally",
+        "rethibowli",
+        "nanal nagar"
+      ],
+      "pincodes": [
+        "500008",
+        "500028",
+        "500001",
+        "500006"
+      ],
+      "weights": {
+        "hyd-dakhni": 0.6,
+        "telangana-telugu": 0.25,
+        "hyd-it-hinglish": 0.15
+      }
+    },
+    {
+      "area": "IT corridor",
+      "names": [
+        "hitec city",
+        "hitech city",
+        "hi-tech city",
+        "madhapur",
+        "gachibowli",
+        "kondapur",
+        "nanakramguda",
+        "financial district",
+        "kokapet",
+        "narsingi",
+        "raidurg",
+        "manikonda",
+        "khajaguda",
+        "cyberabad",
+        "mindspace",
+        "puppalaguda"
+      ],
+      "pincodes": [
+        "500081",
+        "500032",
+        "500084",
+        "500075",
+        "500089",
+        "500046"
+      ],
+      "weights": {
+        "hyd-it-hinglish": 0.6,
+        "andhra-telugu": 0.2,
+        "telangana-telugu": 0.15,
+        "hyd-dakhni": 0.05
+      }
+    },
+    {
+      "area": "Kukatpally, KPHB, Ameerpet belt",
+      "names": [
+        "kukatpally",
+        "kphb",
+        "kphb colony",
+        "ameerpet",
+        "sr nagar",
+        "s r nagar",
+        "sanjeeva reddy nagar",
+        "erragadda",
+        "moosapet",
+        "miyapur",
+        "nizampet",
+        "bachupally",
+        "pragathi nagar",
+        "chandanagar",
+        "allwyn colony",
+        "hydernagar"
+      ],
+      "pincodes": [
+        "500072",
+        "500085",
+        "500016",
+        "500038",
+        "500018",
+        "500049",
+        "500090",
+        "500050"
+      ],
+      "weights": {
+        "andhra-telugu": 0.5,
+        "telangana-telugu": 0.25,
+        "hyd-it-hinglish": 0.2,
+        "hyd-dakhni": 0.05
+      }
+    },
+    {
+      "area": "Banjara and Jubilee Hills",
+      "names": [
+        "banjara hills",
+        "jubilee hills",
+        "film nagar",
+        "panjagutta",
+        "somajiguda",
+        "begumpet",
+        "khairatabad"
+      ],
+      "pincodes": [
+        "500034",
+        "500033",
+        "500096",
+        "500082",
+        "500004"
+      ],
+      "weights": {
+        "hyd-it-hinglish": 0.45,
+        "telangana-telugu": 0.25,
+        "hyd-dakhni": 0.2,
+        "andhra-telugu": 0.1
+      }
+    },
+    {
+      "area": "East and Secunderabad",
+      "names": [
+        "secunderabad",
+        "uppal",
+        "lb nagar",
+        "l b nagar",
+        "dilsukhnagar",
+        "kothapet",
+        "vanasthalipuram",
+        "malkajgiri",
+        "alwal",
+        "boduppal",
+        "nacharam",
+        "habsiguda",
+        "tarnaka",
+        "marredpally",
+        "bowenpally",
+        "kompally",
+        "sainikpuri",
+        "ecil",
+        "moula ali",
+        "hayathnagar",
+        "nagole"
+      ],
+      "pincodes": [
+        "500003",
+        "500039",
+        "500074",
+        "500060",
+        "500035",
+        "500047",
+        "500010",
+        "500092",
+        "500076",
+        "500017",
+        "500026",
+        "500011",
+        "500094",
+        "500062",
+        "500040",
+        "500070",
+        "500068"
+      ],
+      "weights": {
+        "telangana-telugu": 0.65,
+        "hyd-dakhni": 0.15,
+        "andhra-telugu": 0.1,
+        "hyd-it-hinglish": 0.1
+      }
+    },
+    {
+      "area": "North Telangana",
+      "names": [
+        "warangal",
+        "hanamkonda",
+        "karimnagar",
+        "nizamabad",
+        "adilabad",
+        "mancherial",
+        "siddipet",
+        "jagtial",
+        "peddapalli",
+        "ramagundam"
+      ],
+      "weights": {
+        "telangana-telugu": 0.9,
+        "hyd-dakhni": 0.05,
+        "hyd-it-hinglish": 0.05
+      }
+    },
+    {
+      "area": "South Telangana",
+      "names": [
+        "nalgonda",
+        "suryapet",
+        "khammam",
+        "mahbubnagar",
+        "mahabubnagar",
+        "sangareddy",
+        "medak",
+        "vikarabad",
+        "wanaparthy"
+      ],
+      "weights": {
+        "telangana-telugu": 0.85,
+        "andhra-telugu": 0.1,
+        "hyd-dakhni": 0.05
+      }
+    },
+    {
+      "area": "Coastal Andhra",
+      "names": [
+        "vijayawada",
+        "guntur",
+        "visakhapatnam",
+        "vizag",
+        "rajahmundry",
+        "rajamahendravaram",
+        "kakinada",
+        "eluru",
+        "ongole",
+        "nellore",
+        "machilipatnam",
+        "bhimavaram",
+        "tenali",
+        "srikakulam",
+        "vizianagaram"
+      ],
+      "weights": {
+        "andhra-telugu": 0.9,
+        "hyd-it-hinglish": 0.1
+      }
+    },
+    {
+      "area": "Rayalaseema",
+      "names": [
+        "kurnool",
+        "kadapa",
+        "cuddapah",
+        "anantapur",
+        "anantapuramu",
+        "tirupati",
+        "chittoor",
+        "nandyal",
+        "proddatur",
+        "hindupur",
+        "madanapalle",
+        "dharmavaram",
+        "adoni",
+        "rayachoti"
+      ],
+      "weights": {
+        "rayalaseema-telugu": 0.85,
+        "andhra-telugu": 0.15
+      }
+    }
   ],
   "pincode_prefixes": [
-    {"prefix": "500", "area": "Hyderabad city", "weights": {"telangana-telugu": 0.45, "andhra-telugu": 0.2, "hyd-dakhni": 0.2, "hyd-it-hinglish": 0.15}},
-    {"prefix": "50", "area": "Telangana", "weights": {"telangana-telugu": 0.85, "hyd-dakhni": 0.1, "andhra-telugu": 0.05}},
-    {"prefix": "51", "area": "Andhra Pradesh (Rayalaseema and south coast)", "weights": {"andhra-telugu": 0.85, "telangana-telugu": 0.15}},
-    {"prefix": "52", "area": "Andhra Pradesh (central coast)", "weights": {"andhra-telugu": 0.95, "hyd-it-hinglish": 0.05}},
-    {"prefix": "53", "area": "Andhra Pradesh (north coast)", "weights": {"andhra-telugu": 0.95, "hyd-it-hinglish": 0.05}}
+    {
+      "prefix": "500",
+      "area": "Hyderabad city",
+      "weights": {
+        "telangana-telugu": 0.45,
+        "andhra-telugu": 0.2,
+        "hyd-dakhni": 0.2,
+        "hyd-it-hinglish": 0.15
+      }
+    },
+    {
+      "prefix": "50",
+      "area": "Telangana",
+      "weights": {
+        "telangana-telugu": 0.85,
+        "hyd-dakhni": 0.1,
+        "andhra-telugu": 0.05
+      }
+    },
+    {
+      "prefix": "52",
+      "area": "Andhra Pradesh (central coast)",
+      "weights": {
+        "andhra-telugu": 0.95,
+        "hyd-it-hinglish": 0.05
+      }
+    },
+    {
+      "prefix": "53",
+      "area": "Andhra Pradesh (north coast)",
+      "weights": {
+        "andhra-telugu": 0.95,
+        "hyd-it-hinglish": 0.05
+      }
+    },
+    {
+      "prefix": "515",
+      "area": "Anantapur district",
+      "weights": {
+        "rayalaseema-telugu": 0.85,
+        "andhra-telugu": 0.1,
+        "bengaluru-kannada": 0.05
+      }
+    },
+    {
+      "prefix": "516",
+      "area": "Kadapa district",
+      "weights": {
+        "rayalaseema-telugu": 0.9,
+        "andhra-telugu": 0.1
+      }
+    },
+    {
+      "prefix": "517",
+      "area": "Chittoor and Tirupati",
+      "weights": {
+        "rayalaseema-telugu": 0.75,
+        "andhra-telugu": 0.15,
+        "chennai-tamil": 0.1
+      }
+    },
+    {
+      "prefix": "518",
+      "area": "Kurnool district",
+      "weights": {
+        "rayalaseema-telugu": 0.85,
+        "andhra-telugu": 0.1,
+        "hyd-dakhni": 0.05
+      }
+    },
+    {
+      "prefix": "51",
+      "area": "Andhra Pradesh (south coast)",
+      "weights": {
+        "andhra-telugu": 0.85,
+        "rayalaseema-telugu": 0.15
+      }
+    }
   ],
   "std_codes": [
-    {"code": "40", "area": "Hyderabad", "weights": {"telangana-telugu": 0.45, "andhra-telugu": 0.2, "hyd-dakhni": 0.2, "hyd-it-hinglish": 0.15}},
-    {"code": "870", "area": "Warangal", "weights": {"telangana-telugu": 0.95, "hyd-dakhni": 0.05}},
-    {"code": "878", "area": "Karimnagar", "weights": {"telangana-telugu": 0.95, "hyd-dakhni": 0.05}},
-    {"code": "8462", "area": "Nizamabad", "weights": {"telangana-telugu": 0.9, "hyd-dakhni": 0.1}},
-    {"code": "866", "area": "Vijayawada", "weights": {"andhra-telugu": 1.0}},
-    {"code": "863", "area": "Guntur", "weights": {"andhra-telugu": 1.0}},
-    {"code": "891", "area": "Visakhapatnam", "weights": {"andhra-telugu": 1.0}},
-    {"code": "883", "area": "Rajahmundry", "weights": {"andhra-telugu": 1.0}}
+    {
+      "code": "40",
+      "area": "Hyderabad",
+      "weights": {
+        "telangana-telugu": 0.45,
+        "andhra-telugu": 0.2,
+        "hyd-dakhni": 0.2,
+        "hyd-it-hinglish": 0.15
+      }
+    },
+    {
+      "code": "870",
+      "area": "Warangal",
+      "weights": {
+        "telangana-telugu": 0.95,
+        "hyd-dakhni": 0.05
+      }
+    },
+    {
+      "code": "878",
+      "area": "Karimnagar",
+      "weights": {
+        "telangana-telugu": 0.95,
+        "hyd-dakhni": 0.05
+      }
+    },
+    {
+      "code": "8462",
+      "area": "Nizamabad",
+      "weights": {
+        "telangana-telugu": 0.9,
+        "hyd-dakhni": 0.1
+      }
+    },
+    {
+      "code": "866",
+      "area": "Vijayawada",
+      "weights": {
+        "andhra-telugu": 1.0
+      }
+    },
+    {
+      "code": "863",
+      "area": "Guntur",
+      "weights": {
+        "andhra-telugu": 1.0
+      }
+    },
+    {
+      "code": "891",
+      "area": "Visakhapatnam",
+      "weights": {
+        "andhra-telugu": 1.0
+      }
+    },
+    {
+      "code": "883",
+      "area": "Rajahmundry",
+      "weights": {
+        "andhra-telugu": 1.0
+      }
+    },
+    {
+      "code": "877",
+      "area": "Tirupati",
+      "weights": {
+        "rayalaseema-telugu": 0.85,
+        "andhra-telugu": 0.15
+      }
+    },
+    {
+      "code": "8562",
+      "area": "Kadapa",
+      "weights": {
+        "rayalaseema-telugu": 1.0
+      }
+    },
+    {
+      "code": "8518",
+      "area": "Kurnool",
+      "weights": {
+        "rayalaseema-telugu": 0.95,
+        "hyd-dakhni": 0.05
+      }
+    },
+    {
+      "code": "8554",
+      "area": "Anantapur",
+      "weights": {
+        "rayalaseema-telugu": 1.0
+      }
+    }
   ],
   "telecom_circles": [
-    {"circle": "ap", "area": "Andhra Pradesh and Telangana circle", "weights": {"telangana-telugu": 0.45, "andhra-telugu": 0.4, "hyd-dakhni": 0.1, "hyd-it-hinglish": 0.05}}
+    {
+      "circle": "ap",
+      "area": "Andhra Pradesh and Telangana circle",
+      "weights": {
+        "telangana-telugu": 0.45,
+        "andhra-telugu": 0.4,
+        "hyd-dakhni": 0.1,
+        "hyd-it-hinglish": 0.05
+      }
+    }
   ]
 }

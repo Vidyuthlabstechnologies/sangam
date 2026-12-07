@@ -137,6 +137,21 @@ class BindingIn(BaseModel):
     label: str = Field("", max_length=100)
     connection_id: str | None = None
     agent_phone_number: str | None = None
+    # {dialect pack id: app_id} of sibling agents whose voice suits that accent.
+    dialect_variants: dict[str, str] | None = None
+
+    @field_validator("dialect_variants")
+    @classmethod
+    def _variants(cls, v: dict[str, str] | None) -> dict[str, str] | None:
+        if not v:
+            return None
+        if len(v) > 50:
+            raise ValueError("too many dialect_variants")
+        for pack_id, app in v.items():
+            if dialects.get_pack(pack_id) is None:
+                raise ValueError(f"unknown dialect {pack_id!r}; see GET /dialects")
+            _validate_id(app, "dialect_variants app_id")
+        return v
 
     @field_validator("app_id")
     @classmethod
@@ -164,6 +179,7 @@ class BindingOut(BaseModel):
     label: str
     agent_phone_number: str | None
     can_call_out: bool
+    dialect_variants: dict[str, str] | None = None
 
 
 def _binding_out(b: SamvaadAgentBinding) -> BindingOut:
@@ -175,6 +191,7 @@ def _binding_out(b: SamvaadAgentBinding) -> BindingOut:
         label=b.label,
         agent_phone_number=b.agent_phone_number,
         can_call_out=bool(b.connection_id and b.agent_phone_number and b.app_version),
+        dialect_variants=b.dialect_variants or None,
     )
 
 
@@ -343,6 +360,7 @@ async def upsert_binding(
     binding.label = body.label
     binding.connection_id = body.connection_id
     binding.agent_phone_number = body.agent_phone_number
+    binding.dialect_variants = body.dialect_variants
     session.add(binding)
     await session.commit()
     await session.refresh(binding)
@@ -530,13 +548,18 @@ async def place_outbound_call(
         business=business_name,
     )
 
+    # A sibling agent whose voice suits this accent places the call, if the admin set one.
+    line = binding
+    if plan is not None and plan.choice.dialect_id:
+        line = (await campaign_engine.voice_variants(session, binding)).get(plan.choice.dialect_id, binding)
+
     token = secrets.token_urlsafe(32)
     attempt = SamvaadCallAttempt(
         dialect=plan.choice.dialect_id if plan else None,
         tenant_id=tid,
         actor_id=current_actor.id,
-        app_id=binding.app_id,
-        app_version=binding.app_version,
+        app_id=line.app_id,
+        app_version=line.app_version,
         user_phone_masked=_mask_phone(body.user_phone_number),
         user_phone=body.user_phone_number,
         webhook_token_hash=_hash_token(token),
@@ -565,10 +588,10 @@ async def place_outbound_call(
     }
     try:
         attempt_id = await SamvaadClient().create_outbound_call(
-            app_id=binding.app_id,
-            app_version=binding.app_version,
-            connection_id=binding.connection_id,
-            agent_phone_number=binding.agent_phone_number,
+            app_id=line.app_id,
+            app_version=line.app_version,
+            connection_id=line.connection_id,
+            agent_phone_number=line.agent_phone_number,
             user_phone_number=body.user_phone_number,
             webhook_url=_webhook_url(request, token),
             webhook_metadata={"call_id": str(attempt.id)},
@@ -592,7 +615,7 @@ async def place_outbound_call(
     attempt.attempt_id = attempt_id
     await session.commit()
     await session.refresh(attempt)
-    logger.info("Samvaad outbound queued tenant=%s app=%s attempt=%s", tid, binding.app_id, attempt_id)
+    logger.info("Samvaad outbound queued tenant=%s app=%s attempt=%s", tid, line.app_id, attempt_id)
     return _call_out(attempt)
 
 

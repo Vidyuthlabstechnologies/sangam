@@ -1,6 +1,16 @@
 # Dialect matching
 
-When a Sangam agent calls someone, it opens in the way people in that area talk, then listens to the person and matches how they actually speak. A call into Hyderabad's Old City opens in Hyderabadi Hindi-Urdu (Dakhni). A call to Kukatpally opens in Andhra-style Telugu. A call to Uppal opens in Telangana Telugu. A call to Gachibowli opens in English with some Hinglish. Whatever the opening guess was, the person's own speech, and any language they ask for, wins.
+When a Sangam agent calls someone, it opens in the way people in that area talk, then listens to the person and matches how they actually speak. It works below the level of language: each language has several variants, each with its own slang, phrasing and accent.
+
+| Language | Variants |
+|---|---|
+| Telugu | Telangana, Andhra (coastal), Rayalaseema |
+| Hindi | Hyderabadi Dakhni, standard Hindi |
+| Kannada | Bengaluru city, Old Mysore, North Karnataka, coastal (Mangaluru, Udupi) |
+| Tamil | Chennai, Kongu (Coimbatore, Erode, Tiruppur), Madurai and south |
+| English | Hyderabad IT-corridor English and Hinglish |
+
+A call into Hyderabad's Old City opens in Dakhni, Kukatpally in Andhra-style Telugu, Kadapa in Rayalaseema Telugu, Hubballi in North Karnataka Kannada, Coimbatore in Kongu Tamil. Whatever the opening guess was, the person's own speech, and any language they ask for, wins: the agent is given every sibling variant of the language with its giveaway words, and switches to the one the caller uses.
 
 Code: `backend/app/core/dialects/`, routes in `backend/app/api/dialects.py`, tests in `backend/tests/test_dialects.py`.
 
@@ -12,7 +22,7 @@ Code: `backend/app/core/dialects/`, routes in `backend/app/api/dialects.py`, tes
 | 2. Pincode and address | Exact Hyderabad pincodes and locality names (Charminar, Tolichowki, KPHB, Gachibowli...) map to a mix of dialects. State-level pincode prefixes (50 Telangana, 51-53 Andhra) are the fallback. | `data/regions/telugu_states.json` |
 | 3. Listen and adapt | The agent's prompt carries the cue words of every candidate dialect and the rule to mirror the caller after the first reply. After the call, the agent's own `caller_dialect` label (or our cue-word classifier on the original-language transcript) records what the person actually spoke. That becomes their opening dialect on the next call. | `prompt.py`, `classifier.py`, `tracking.py` |
 | 4. Dialect packs | Each pack has tone, greetings, word choices, grammar habits, things to avoid, example exchanges, an AI-disclosing opener, and cue words. It is sent to the agent as variables. | `data/packs/*.json` |
-| 5. Voice | Each pack recommends a Bulbul v3 speaker and pace. `POST /dialects/{id}/preview` speaks the opener in that voice so you can audition it. Samvaad sets voices per language in its dashboard (there is no per-call voice override in its API), so for live agents this is a setting you choose once. | pack `tts` field |
+| 5. Accent and voice | Each pack has rhythm notes (sent to the agent as part of its style), a recommended Bulbul v3 speaker and pace, and alternate voices to audition with `POST /dialects/{id}/preview?speaker=`. Samvaad sets one voice per language per agent, with no per-call override. So a different accent within one language needs a sibling agent: copy the agent in the Samvaad dashboard, give it the voice that suits the variant, bind it to the business, and list it on the main binding as `dialect_variants: {"hyd-dakhni": "<sibling app_id>"}`. Calls whose dialect has a sibling go out through it; everything else uses the main agent. | pack `prosody`/`tts`, `SamvaadAgentBinding.dialect_variants` |
 | 6. Fine-tuning pipeline | Businesses that opt in (`PATCH /onboarding/business/me {"dialect_training_opt_in": true}`) contribute redacted conversations, with numbers, emails and names removed, labelled by dialect. `GET /dialects/corpus/export.jsonl` (admin) exports them as chat-format JSONL with the pack's style guide as the system message. Training a model is a later phase; the data collection runs now. | `tracking.py`, `DialectCorpusSample` |
 
 ## Order of precedence for the opening dialect
@@ -54,6 +64,7 @@ Without step 2 the variables are sent but the agent ignores them. The opener and
 
 ## Known limits
 
-- The Hyderabad pincode and locality map is a first pass from general knowledge. Have someone who knows the city review `telugu_states.json`.
+- The pincode and locality maps (`telugu_states.json`, `karnataka.json`, `tamil_nadu.json`) and the word lists are a first pass from general knowledge. Have native speakers from each region review them.
+- Bulbul's voices each have a fixed accent; matching a sub-regional accent closely needs a fine-tuned TTS voice, which is the later phase the corpus prepares for.
 - Samvaad's webhook transcript is often only an English rendering, which carries no dialect. The classifier then has nothing to read, and the agent's `caller_dialect` label is the signal. Calls opened in English are classified from the English text.
 - Mid-call switching on phone calls is done by the agent itself, following its prompt. The server cannot change the prompt during a call. App voice sessions also send a live `{"type":"dialect"}` reading to the app.
