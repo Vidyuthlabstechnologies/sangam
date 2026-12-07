@@ -28,6 +28,7 @@ scripted conversation in the contact's language.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 import bisect
 import csv
 import hashlib
@@ -852,7 +853,23 @@ async def _blocked_numbers(session: AsyncSession, tenant_id: str, phones: list[s
     return set(rows.scalars().all())
 
 
-async def voice_variants(session: AsyncSession, binding: SamvaadAgentBinding) -> dict[str, SamvaadAgentBinding]:
+@dataclass(frozen=True)
+class OutboundLine:
+    """One agent that can place outbound calls: who speaks, and from which number."""
+
+    app_id: str
+    app_version: int
+    connection_id: str
+    agent_phone_number: str
+
+
+def outbound_line(binding: SamvaadAgentBinding | None) -> OutboundLine | None:
+    if binding is None or not (binding.connection_id and binding.agent_phone_number and binding.app_version):
+        return None
+    return OutboundLine(binding.app_id, binding.app_version, binding.connection_id, binding.agent_phone_number)
+
+
+async def voice_variants(session: AsyncSession, binding: SamvaadAgentBinding) -> dict[str, OutboundLine]:
     """{dialect pack id: binding} for the agent's voice variants that can call out.
 
     Samvaad sets voices per language, not per call, so a different accent
@@ -869,10 +886,7 @@ async def voice_variants(session: AsyncSession, binding: SamvaadAgentBinding) ->
             SamvaadAgentBinding.app_id.in_(set(wanted.values())),
         )
     )
-    by_app = {
-        b.app_id: b for b in rows.scalars().all()
-        if b.connection_id and b.agent_phone_number and b.app_version
-    }
+    by_app = {line.app_id: line for line in map(outbound_line, rows.scalars().all()) if line is not None}
     return {pack: by_app[app] for pack, app in wanted.items() if app in by_app}
 
 
@@ -893,7 +907,8 @@ async def _dial_live(
             )
         )
     ).scalar_one_or_none()
-    if binding is None or not (binding.connection_id and binding.agent_phone_number and binding.app_version):
+    main_line = outbound_line(binding)
+    if binding is None or main_line is None:
         campaign.status = CampaignStatus.PAUSED
         campaign.hold_reason = "The agent for this campaign has no outbound number any more."
         await session.commit()
@@ -920,7 +935,7 @@ async def _dial_live(
         )
         # The accent lives in the agent's voice: if this agent has a sibling
         # tuned for the contact's dialect, that sibling makes the call.
-        line = variants.get(plan.choice.dialect_id or "", binding) if plan else binding
+        line = variants.get(plan.choice.dialect_id or "", main_line) if plan else main_line
         token = secrets.token_urlsafe(32)
         attempt = SamvaadCallAttempt(
             tenant_id=campaign.tenant_id,
@@ -955,7 +970,7 @@ async def _dial_live(
         attempt: SamvaadCallAttempt,
         token: str,
         plan: dialects.CallPlan | None,
-        line: SamvaadAgentBinding,
+        line: OutboundLine,
     ) -> str | HTTPException:
         variables = {
             "name": contact.name,
