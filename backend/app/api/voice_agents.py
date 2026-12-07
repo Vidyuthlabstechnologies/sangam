@@ -549,9 +549,12 @@ async def place_outbound_call(
     )
 
     # A sibling agent whose voice suits this accent places the call, if the admin set one.
-    line = binding
+    main_line = campaign_engine.outbound_line(binding)
+    if main_line is None:
+        raise HTTPException(status_code=409, detail="This agent has no outbound phone number")
+    line = main_line
     if plan is not None and plan.choice.dialect_id:
-        line = (await campaign_engine.voice_variants(session, binding)).get(plan.choice.dialect_id, binding)
+        line = (await campaign_engine.voice_variants(session, binding)).get(plan.choice.dialect_id, main_line)
 
     token = secrets.token_urlsafe(32)
     attempt = SamvaadCallAttempt(
