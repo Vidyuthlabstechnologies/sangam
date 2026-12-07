@@ -52,6 +52,8 @@ When the call ends, set the variable caller_dialect to one option id (or "unknow
 
 def style_guide(pack: DialectPack) -> str:
     lines = [f"{pack.name} ({pack.language}). {pack.tone}"]
+    if pack.prosody:
+        lines.append(f"Rhythm: {pack.prosody}")
     if pack.code_mixing:
         lines.append(f"Code-mixing: {pack.code_mixing}")
     if pack.greetings:

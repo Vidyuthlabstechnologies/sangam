@@ -31,6 +31,9 @@ class SamvaadAgentBinding(Base):
     # Telephony leg for outbound calls; both empty = web sessions only.
     connection_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
     agent_phone_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Voice variants: {dialect pack id: app_id of a sibling agent with a voice
+    # tuned for that accent}. Each sibling needs its own binding to this tenant.
+    dialect_variants: Mapped[dict[str, str] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, onupdate=utcnow_naive, nullable=False)
 

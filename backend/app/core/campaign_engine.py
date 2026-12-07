@@ -852,6 +852,30 @@ async def _blocked_numbers(session: AsyncSession, tenant_id: str, phones: list[s
     return set(rows.scalars().all())
 
 
+async def voice_variants(session: AsyncSession, binding: SamvaadAgentBinding) -> dict[str, SamvaadAgentBinding]:
+    """{dialect pack id: binding} for the agent's voice variants that can call out.
+
+    Samvaad sets voices per language, not per call, so a different accent
+    within one language needs its own agent (same prompt, different Bulbul
+    voice). An admin lists those siblings on the main binding; each must be
+    bound to the same business with its own outbound line, or it is ignored.
+    """
+    wanted = {k: v for k, v in (binding.dialect_variants or {}).items() if isinstance(v, str)}
+    if not wanted:
+        return {}
+    rows = await session.execute(
+        select(SamvaadAgentBinding).where(
+            SamvaadAgentBinding.tenant_id == binding.tenant_id,
+            SamvaadAgentBinding.app_id.in_(set(wanted.values())),
+        )
+    )
+    by_app = {
+        b.app_id: b for b in rows.scalars().all()
+        if b.connection_id and b.agent_phone_number and b.app_version
+    }
+    return {pack: by_app[app] for pack, app in wanted.items() if app in by_app}
+
+
 async def _dial_live(
     session: AsyncSession,
     campaign: CallCampaign,
@@ -874,8 +898,7 @@ async def _dial_live(
         campaign.hold_reason = "The agent for this campaign has no outbound number any more."
         await session.commit()
         return
-    app_id, app_version = binding.app_id, binding.app_version
-    connection_id, agent_number = binding.connection_id, binding.agent_phone_number
+    variants = await voice_variants(session, binding)
 
     mode = campaign.dialect_mode or "auto"
     learned = (
@@ -895,12 +918,15 @@ async def _dial_live(
             name=contact.name,
             business=campaign.business_name,
         )
+        # The accent lives in the agent's voice: if this agent has a sibling
+        # tuned for the contact's dialect, that sibling makes the call.
+        line = variants.get(plan.choice.dialect_id or "", binding) if plan else binding
         token = secrets.token_urlsafe(32)
         attempt = SamvaadCallAttempt(
             tenant_id=campaign.tenant_id,
             actor_id=campaign.created_by,
-            app_id=app_id,
-            app_version=app_version,
+            app_id=line.app_id,
+            app_version=line.app_version,
             user_phone_masked=mask_phone(contact.phone),
             webhook_token_hash=hashlib.sha256(token.encode()).hexdigest(),
         )
@@ -917,7 +943,7 @@ async def _dial_live(
                 session, tenant_id=campaign.tenant_id, phone=contact.phone, choice=plan.choice,
                 opening_language=plan.language, call_id=attempt.id, campaign_id=campaign.id,
             )
-        jobs.append((contact, attempt, token, plan))
+        jobs.append((contact, attempt, token, plan, line))
     # Committed before dialling, so a webhook that beats our response finds its row.
     await session.commit()
 
@@ -925,7 +951,11 @@ async def _dial_live(
     gate = asyncio.Semaphore(10)
 
     async def place(
-        contact: CampaignContact, attempt: SamvaadCallAttempt, token: str, plan: dialects.CallPlan | None
+        contact: CampaignContact,
+        attempt: SamvaadCallAttempt,
+        token: str,
+        plan: dialects.CallPlan | None,
+        line: SamvaadAgentBinding,
     ) -> str | HTTPException:
         variables = {
             "name": contact.name,
@@ -948,10 +978,10 @@ async def _dial_live(
         async with gate:
             try:
                 return await client.create_outbound_call(
-                    app_id=app_id,
-                    app_version=app_version,
-                    connection_id=connection_id,
-                    agent_phone_number=agent_number,
+                    app_id=line.app_id,
+                    app_version=line.app_version,
+                    connection_id=line.connection_id,
+                    agent_phone_number=line.agent_phone_number,
                     user_phone_number=contact.phone,
                     webhook_url=webhook_url_for(token),
                     webhook_metadata={"call_id": str(attempt.id), "campaign_id": str(campaign.id)},
@@ -961,8 +991,8 @@ async def _dial_live(
             except HTTPException as exc:
                 return exc
 
-    results = await asyncio.gather(*(place(c, a, t, p) for c, a, t, p in jobs))
-    for (contact, attempt, _, _), result in zip(jobs, results):
+    results = await asyncio.gather(*(place(*job) for job in jobs))
+    for (contact, attempt, _, _, _), result in zip(jobs, results):
         if isinstance(result, str):
             attempt.attempt_id = result
             continue

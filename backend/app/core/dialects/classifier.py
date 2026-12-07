@@ -26,8 +26,12 @@ from app.core.dialects.packs import DialectPack, load_catalog
 _TELUGU = re.compile(r"[ఀ-౿]")
 _DEVANAGARI = re.compile(r"[ऀ-ॿ]")
 _ARABIC = re.compile(r"[؀-ۿ]")
+_KANNADA = re.compile(r"[ಀ-೿]")
+_TAMIL = re.compile(r"[஀-௿]")
 _LATIN = re.compile(r"[A-Za-z]")
-_TOKEN = re.compile(r"[A-Za-z0-9']+|[ఀ-౿]+|[ऀ-ॿ]+|[؀-ۿ]+")
+_TOKEN = re.compile(
+    r"[A-Za-z0-9']+|[ఀ-౿]+|[ಀ-೿]+|[஀-௿]+|[ऀ-ॿ]+|[؀-ۿ]+"
+)
 
 STRONG = 2.0
 WEAK = 0.5
@@ -59,6 +63,8 @@ def _script_language(text: str) -> str | None:
     counts = {
         "Telugu": len(_TELUGU.findall(text)),
         "Hindi": len(_DEVANAGARI.findall(text)) + len(_ARABIC.findall(text)),
+        "Kannada": len(_KANNADA.findall(text)),
+        "Tamil": len(_TAMIL.findall(text)),
         "latin": len(_LATIN.findall(text)),
     }
     best = max(counts, key=lambda k: counts[k])

@@ -77,6 +77,7 @@ async def _ensure_added_columns() -> None:
         ("call_campaigns", "purpose", "VARCHAR(16) NOT NULL DEFAULT 'service'"),
         ("samvaad_call_attempts", "user_phone", "VARCHAR(20)"),
         ("samvaad_call_attempts", "dialect", "VARCHAR(40)"),
+        ("samvaad_agent_bindings", "dialect_variants", "JSON"),
         ("campaign_contacts", "dialect", "VARCHAR(40)"),
         ("call_campaigns", "dialect_mode", "VARCHAR(40) NOT NULL DEFAULT 'auto'"),
         ("tenant_wallets", "dialect_training_opt_in", "BOOLEAN"),

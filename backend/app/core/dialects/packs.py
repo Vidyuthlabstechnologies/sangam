@@ -50,6 +50,19 @@ class VoiceHint(BaseModel):
     pace: float = Field(1.0, ge=0.5, le=2.0)
     model: str = "bulbul:v3"
     language_code: str
+    # Other Bulbul voices worth auditioning for this accent, closest first.
+    alt_speakers: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _known_speakers(self) -> VoiceHint:
+        from app.core.sarvam import TTS_LANGUAGES, TTS_SPEAKERS
+
+        unknown = {self.speaker, *self.alt_speakers} - set(TTS_SPEAKERS)
+        if unknown:
+            raise ValueError(f"unknown Bulbul speakers {sorted(unknown)}")
+        if self.language_code not in TTS_LANGUAGES:
+            raise ValueError(f"unsupported TTS language {self.language_code}")
+        return self
 
 
 class DialectPack(BaseModel):
@@ -59,6 +72,8 @@ class DialectPack(BaseModel):
     region: str
     description: str
     tone: str
+    # Accent and rhythm: how it sounds, for the agent and for choosing a voice.
+    prosody: str = ""
     code_mixing: str = ""
     greetings: list[str] = Field(default_factory=list)
     opener: str
@@ -104,6 +119,7 @@ class DialectPack(BaseModel):
             "region": self.region,
             "description": self.description,
             "voice": self.tts.model_dump(),
+            "prosody": self.prosody,
         }
 
 

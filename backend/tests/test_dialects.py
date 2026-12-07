@@ -371,3 +371,109 @@ async def test_demo_simulation_shows_dialects(client, auth_headers, tenant, db_s
 async def test_opt_in_defaults_off(db_session, tenant):
     t = (await db_session.execute(select(TenantWalletModel).where(TenantWalletModel.tenant_id == tenant))).scalar_one()
     assert not t.dialect_training_opt_in
+
+
+# ------------------------------------------------------------------ variants within a language
+
+
+def test_every_language_has_several_variants():
+    by_lang: dict[str, list[str]] = {}
+    for p in load_catalog().packs.values():
+        by_lang.setdefault(p.language, []).append(p.id)
+    assert len(by_lang["Telugu"]) >= 3
+    assert len(by_lang["Kannada"]) >= 4
+    assert len(by_lang["Tamil"]) >= 3
+    assert len(by_lang["Hindi"]) >= 2
+    for p in load_catalog().packs.values():
+        assert p.prosody, f"{p.id} needs accent and rhythm notes"
+        assert p.tts.alt_speakers, f"{p.id} needs voices to audition"
+
+
+@pytest.mark.parametrize(
+    ("variables", "phone", "expected"),
+    [
+        ({"pincode": "516001"}, None, "rayalaseema-telugu"),  # Kadapa
+        ({"city": "Tirupati"}, None, "rayalaseema-telugu"),
+        ({"pincode": "560034"}, None, "bengaluru-kannada"),
+        ({"city": "Mandya"}, None, "mysuru-kannada"),
+        ({"city": "Hubballi"}, None, "north-karnataka-kannada"),
+        ({"pincode": "575001"}, None, "coastal-kannada"),
+        ({"address": "Anna Nagar, Chennai"}, None, "chennai-tamil"),
+        ({"pincode": "641018"}, None, "kongu-tamil"),
+        ({"city": "Tirunelveli"}, None, "madurai-tamil"),
+        ({}, "+914422345678", "chennai-tamil"),  # Chennai landline
+    ],
+)
+def test_area_prior_picks_the_variant_within_the_language(variables, phone, expected):
+    assert resolve(variables=variables, phone=phone).dialect_id == expected
+
+
+def test_kerala_pincodes_are_not_read_as_tamil():
+    assert resolve(variables={"pincode": "682001"}).pack is None
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("ಹೇಳ್ರಿ, ಏನ್ ವಿಷಯ? ಈಗ ಕೆಲಸ ಮಾಡಾಕತ್ತೀನಿ, ಆಮ್ಯಾಲೆ ಮಾಡ್ರಿ", "north-karnataka-kannada"),
+        ("ಹೇಳಿ, ಸ್ವಲ್ಪ busy ಇದೀನಿ, ಸಂಜೆ call ಮಾಡಿ guru, ಸಕ್ಕತ್ ಆಫರ್ ಆ?", "bengaluru-kannada"),
+        ("ಎಂತ ವಿಷಯ ಮಾರಾಯ? ಈಗ ಆಗುದಿಲ್ಲ, ಸಂಜೆ ಮಾಡ್ಲಿಕ್ಕೆ ಆಗ್ತದೆ", "coastal-kannada"),
+        ("ಹೇಳಿ, ಈಗ ಸ್ವಲ್ಪ ಕೆಲಸದಲ್ಲಿ ಇದ್ದೀನಿ, ಪರವಾಗಿಲ್ಲ ತುಂಬಾ ಚೆನ್ನಾಗಿದೆ", "mysuru-kannada"),
+        ("இன்னா விஷயம்? செம offer ஆ? இப்போ busy, அப்புறம் பண்ணுங்க", "chennai-tamil"),
+        ("ஆமாங்க, சொல்லுங்க, என்னங்க விஷயம்? இப்போ வேலையா இருக்கேனுங்க", "kongu-tamil"),
+        ("சொல்லுங்கண்ணே, என்ன அப்பு விஷயம்? சாயங்காலம் கூப்பிடுங்க, வந்துருவேன்", "madurai-tamil"),
+        ("ఏమప్పా, ఏం విషయం సెప్పు, ఇప్పుడు పనిలో ఉండా", "rayalaseema-telugu"),
+        ("मुझे अभी समय नहीं है, आप शाम को कॉल कीजिए, बताइए क्या ऑफ़र है", "hindi-standard"),
+    ],
+)
+def test_classifier_tells_variants_of_one_language_apart(text, expected):
+    found = classify_text(text)
+    assert found.dialect == expected, found.to_dict()
+
+
+def test_agent_gets_the_sibling_variants_to_switch_to():
+    plan = plan_call(
+        mode="auto", variables={"city": "Hubballi"}, phone=None, contact_language="Kannada",
+        default_language="English", learned=None, owner_opener=None, name="Basavaraj", business="X",
+    )
+    assert plan.agent_variables["dialect_id"] == "north-karnataka-kannada"
+    options = plan.agent_variables["dialect_options"]
+    for sibling in ("bengaluru-kannada", "mysuru-kannada", "coastal-kannada"):
+        assert sibling in options
+    assert "Rhythm:" in plan.agent_variables["dialect_style"]
+
+
+async def test_call_goes_through_the_agent_whose_voice_fits_the_accent(
+    client, auth_headers, tenant, placed, db_session
+):
+    # Main agent plus a sibling with a voice tuned for Dakhni, both bound to this business.
+    db_session.add(SamvaadAgentBinding(
+        tenant_id=tenant, app_id="realty-caller-dakhni", app_version=1, label="Dakhni voice",
+        connection_id="conn-exotel-001", agent_phone_number="+918047168000",
+    ))
+    main = (await db_session.execute(select(SamvaadAgentBinding).where(
+        SamvaadAgentBinding.tenant_id == tenant, SamvaadAgentBinding.app_id == APP_ID
+    ))).scalar_one()
+    main.dialect_variants = {"hyd-dakhni": "realty-caller-dakhni", "kongu-tamil": "not-bound-here"}
+    await db_session.commit()
+
+    await _start_campaign(client, auth_headers, "name,phone,pincode\nAyesha,9876500051,500002\nRavi,9876500052,500039")
+    by_phone = {p["user_phone_number"]: p for p in placed}
+    assert by_phone["+919876500051"]["app_id"] == "realty-caller-dakhni"
+    assert by_phone["+919876500052"]["app_id"] == APP_ID
+
+    r = await client.post("/voice-agents/calls", json={
+        "app_id": APP_ID, "user_phone_number": "9876500053", "pincode": "500002",
+    }, headers=auth_headers)
+    assert r.status_code == 202, r.text
+    assert r.json()["app_id"] == "realty-caller-dakhni"
+
+
+async def test_only_known_dialects_can_have_voice_variants(client, auth_headers, current_actor, db_session):
+    current_actor.roles = [Role.ADMIN]
+    await db_session.commit()
+    body = {"tenant_id": str(current_actor.id), "app_id": "a1", "dialect_variants": {"klingon": "a2"}}
+    assert (await client.put("/voice-agents/bindings", json=body, headers=auth_headers)).status_code == 422
+    body["dialect_variants"] = {"kongu-tamil": "a2"}
+    r = await client.put("/voice-agents/bindings", json=body, headers=auth_headers)
+    assert r.status_code == 200 and r.json()["dialect_variants"] == {"kongu-tamil": "a2"}
