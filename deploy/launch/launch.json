@@ -83,7 +83,7 @@
   ],
 
   "pending": [
-    "Payments for web subscriptions: provider, keys and webhook secret come from the web app thread.",
+    "Payments for web subscriptions: no provider chosen yet (BILLING_PROVIDER unset in production, so checkout answers 503 and plans are switched on by an admin). Keys get added once the owner picks a payment company.",
     "Voice cloning or voice sample storage: anything the voices thread adds."
   ],
 
@@ -92,7 +92,11 @@
     { "env": "SAMVAAD_WORKSPACE_ID", "service": "backend", "param": "-SamvaadWorkspaceId", "required": false },
     { "env": "CALL_ENGINE_URL", "service": "backend", "from": "call-engine SERVICE_URL", "required": false },
     { "env": "PLIVO_FROM_NUMBER", "service": "call-engine", "param": "-PlivoFromNumber", "required": false },
-    { "env": "COMPOSIO_AUTH_CONFIGS", "service": "backend", "required": false }
+    { "env": "COMPOSIO_AUTH_CONFIGS", "service": "backend", "required": false },
+    { "env": "WEB_APP_URL", "service": "backend", "from": "web SERVICE_URL (also sets ALLOW_ORIGINS)", "param": "-WebAppUrl", "required": false },
+    { "env": "BILLING_PROVIDER", "service": "backend", "value": { "staging": "test", "production": "unset until a payment company is chosen" }, "required": false },
+    { "env": "SANGAM_FIREBASE_WEB_API_KEY", "service": "web", "public": true, "format": "^AIza[0-9A-Za-z_-]{35}$", "getIt": "Firebase console > Project settings > Your apps > Web app", "required": true },
+    { "env": "SANGAM_FIREBASE_WEB_APP_ID", "service": "web", "public": true, "format": "^1:\\d+:web:[0-9a-f]+$", "getIt": "same page", "required": true }
   ],
 
   "githubSettings": {
@@ -141,9 +145,10 @@
     {
       "name": "web",
       "enabled": false,
-      "enabledWhen": "the web app thread's PR is merged with a deploy script",
-      "script": "",
-      "services": { "staging": "sangam-web-staging", "production": "sangam-web" },
+      "enabledWhen": "PR 27 merged; its deploy-web.ps1 must also take -NonInteractive and -NoTraffic (deploy to preview channel 'candidate')",
+      "script": "deploy/web/deploy-web.ps1",
+      "hosting": "firebase",
+      "services": { "staging": "firebase-hosting:staging", "production": "firebase-hosting:live" },
       "health": "/",
       "smokeArg": "--web",
       "feeds": { "github": "WEB_APP_URL" }

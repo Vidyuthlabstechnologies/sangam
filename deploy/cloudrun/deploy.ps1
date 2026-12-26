@@ -47,6 +47,10 @@
   The call engine's https address (CALL_ENGINE_URL), for "call me" test calls.
   Given once, it stays on the service.
 
+.PARAMETER WebAppUrl
+  The web app's https address. Sets WEB_APP_URL (billing return links) and
+  ALLOW_ORIGINS (CORS) to it, plus its firebaseapp.com twin for a .web.app host.
+
 .PARAMETER DryRun
   Print every step without creating anything or asking for secrets.
 
@@ -127,7 +131,8 @@ param(
     [switch]$NoTraffic,
     [switch]$NonInteractive,
     [ValidateRange(0, 50)][int]$StagingReserve = 4,
-    [string]$CallEngineUrl = ''
+    [string]$CallEngineUrl = '',
+    [string]$WebAppUrl = ''
 )
 
 Set-StrictMode -Version Latest
@@ -452,6 +457,15 @@ if ($Staging) { $envVars += ',USE_FIXTURES=true' }
 $secretRefs = "DATABASE_URL=${DbSecret}:latest,JWT_SECRET=${JwtSecret}:latest,CAMPAIGN_TICK_SECRET=${TickSecret}:latest"
 foreach ($envName in $providerRefs) { $secretRefs += ",$envName=$($ProviderSecrets[$envName]):latest" }
 foreach ($envName in $generatedRefs) { $secretRefs += ",$envName=$($GeneratedSecrets[$envName]):latest" }
+if ($Staging) { $envVars += ',BILLING_PROVIDER=test' }
+$origins = @()
+if ($WebAppUrl) {
+    if ($WebAppUrl -notmatch '^https://[A-Za-z0-9.-]+/?$') { throw 'WebAppUrl must be an https origin, with no path.' }
+    $webOrigin = $WebAppUrl.TrimEnd('/')
+    $envVars += ",WEB_APP_URL=$webOrigin"
+    $origins += $webOrigin
+    if ($webOrigin -match '^https://([A-Za-z0-9-]+)\.web\.app$') { $origins += "https://$($Matches[1]).firebaseapp.com" }
+}
 if ($CallEngineUrl) {
     if ($CallEngineUrl -notmatch '^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._/-]*)?$') { throw 'CallEngineUrl must be an https address.' }
     $envVars += ",CALL_ENGINE_URL=$($CallEngineUrl.TrimEnd('/'))"
@@ -505,12 +519,16 @@ if ($removeSecrets) { $extra += @('--remove-secrets', ($removeSecrets -join ',')
 #   each open app (realtime socket) takes one slot.
 # --memory 1Gi: a live call buffers audio both ways; 512Mi left little room.
 # --cpu-boost: faster cold starts.
+# ALLOW_ORIGINS holds commas, so the env list switches gcloud's separator to '|'
+# (the ^|^ prefix; see `gcloud topic escaping`). No value here contains '|'.
+$envArg = $envVars
+if ($origins) { $envArg = '^|^' + ($envVars -replace ',', '|') + '|ALLOW_ORIGINS=' + ($origins -join ',') }
 Invoke-Cloud "gcloud run deploy $Service --source backend --add-cloudsql-instances $Connection --min-instances $MinInstances --max-instances $MaxInstances" {
     gcloud run deploy $Service --source (Join-Path $RepoRoot 'backend') --project $ProjectId --region $Region `
         --port 8000 --allow-unauthenticated --min-instances $MinInstances --max-instances $MaxInstances `
         --memory 1Gi --cpu 1 --concurrency 80 --timeout 3600 --cpu-boost `
         --service-account $runtimeEmail --add-cloudsql-instances $Connection `
-        --update-env-vars $envVars --update-secrets $secretRefs @extra
+        --update-env-vars $envArg --update-secrets $secretRefs @extra
 }
 
 Step 'Checking the service and scheduling campaign ticks'

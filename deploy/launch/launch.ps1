@@ -311,6 +311,10 @@ function Invoke-ComponentDeploy($Component, [string]$Stage, [bool]$Candidate, [h
         'backend' {
             if ($SamvaadOrgId) { $argsList += @('-SamvaadOrgId', $SamvaadOrgId) }
             if ($SamvaadWorkspaceId) { $argsList += @('-SamvaadWorkspaceId', $SamvaadWorkspaceId) }
+            if (@($Manifest.components | Where-Object { $_.name -eq 'web' -and $_.enabled }).Count -gt 0) {
+                $webUrl = Get-HostingUrl $Stage
+                if ($webUrl) { $argsList += @('-WebAppUrl', $webUrl) }
+            }
             $engine = @($Manifest.components | Where-Object { $_.name -eq 'call-engine' -and $_.enabled }) | Select-Object -First 1
             if ($engine -and -not $DryRun) {
                 $engineUrl = Get-ServiceUrl $engine.services.$Stage
@@ -363,8 +367,37 @@ function Invoke-Smoke([string]$Stage, [hashtable]$Urls) {
     }
 }
 
+# ---------- Firebase Hosting (the web app) ----------
+# The web app is not on Cloud Run. Its "candidate" is the preview channel `candidate`;
+# moving traffic is a release of that channel's version on the live channel, and a
+# rollback is a release of the version that was live before.
+$HostingApi = "https://firebasehosting.googleapis.com/v1beta1/sites/$($Manifest.firebaseProject)/channels"
+function Invoke-Hosting([string]$Method, [string]$Url) {
+    $token = gcloud auth print-access-token 2>$null
+    $headers = @{ Authorization = "Bearer $token"; 'x-goog-user-project' = $Manifest.firebaseProject }
+    return Invoke-RestMethod -Method $Method -Uri $Url -Headers $headers -ContentType 'application/json'
+}
+function Get-HostingChannel([string]$Channel) {
+    try { return Invoke-Hosting GET "$HostingApi/$Channel" } catch { return $null }
+}
+function Get-HostingVersion([string]$Channel) {
+    $c = Get-HostingChannel $Channel
+    if ($c -and $c.PSObject.Properties['release'] -and $c.release.PSObject.Properties['version']) { return $c.release.version.name }
+    return $null
+}
+function Get-HostingUrl([string]$Stage) {
+    if ($DryRun) { return $null }
+    $c = Get-HostingChannel $(if ($Stage -eq 'staging') { 'staging' } else { 'live' })
+    if ($c -and $c.PSObject.Properties['url'] -and ($Stage -eq 'staging' -or $c.PSObject.Properties['release'])) { return $c.url }
+    return $null
+}
+function Test-IsHosting([string]$Service) {
+    return @($Manifest.components | Where-Object { $_.services.production -eq $Service -and $_.PSObject.Properties['hosting'] }).Count -gt 0
+}
+
 # Revision currently holding 100% of a service's traffic, or $null.
 function Get-ServingRevision([string]$Service) {
+    if (Test-IsHosting $Service) { return Get-HostingVersion 'live' }
     $json = gcloud run services describe $Service --project $ProjectId --region $Region --format=json 2>$null
     if ($LASTEXITCODE -ne 0 -or -not $json) { return $null }
     $svc = $json | ConvertFrom-Json
@@ -375,6 +408,7 @@ function Get-ServingRevision([string]$Service) {
 }
 
 function Get-CandidateRevision([string]$Service) {
+    if (Test-IsHosting $Service) { return Get-HostingVersion 'candidate' }
     $svc = gcloud run services describe $Service --project $ProjectId --region $Region --format=json | ConvertFrom-Json
     $c = @($svc.status.traffic | Where-Object { $_.PSObject.Properties['tag'] -and $_.tag -eq 'candidate' }) | Select-Object -First 1
     if ($c) { return $c.revisionName }
@@ -384,6 +418,10 @@ function Get-CandidateRevision([string]$Service) {
 function Set-Traffic([string]$Service, [string]$Revision) {
     Note "$Service -> $Revision (100%)"
     if ($DryRun) { return }
+    if (Test-IsHosting $Service) {
+        Invoke-Hosting POST "$HostingApi/live/releases?versionName=$([Uri]::EscapeDataString($Revision))" | Out-Null
+        return
+    }
     gcloud run services update-traffic $Service --project $ProjectId --region $Region --to-revisions "$Revision=100" *> $null
     if ($LASTEXITCODE -ne 0) { throw "Could not move traffic on $Service." }
     gcloud run services update-traffic $Service --project $ProjectId --region $Region --remove-tags candidate *> $null
@@ -457,6 +495,8 @@ foreach ($c in Get-DeployOrder) {
     # Parts are told each other's real addresses, not the candidates', because traffic moves together.
     $real = @{}
     foreach ($k in $candidateUrls.Keys) { $real[$k] = if ($DryRun) { $candidateUrls[$k] } else { Get-ServiceUrl ($components | Where-Object name -eq $k).services.production } }
+    # The web app needs the backend's real address before the backend exists here; it is stable.
+    if ($c.name -eq 'web' -and -not $real['backend']) { $real['backend'] = Get-ServiceUrl ($components | Where-Object name -eq 'backend').services.production }
     $candidateUrls[$c.name] = Invoke-ComponentDeploy $c 'production' $true $real
 }
 Step 'Production: test the candidates'
@@ -475,7 +515,7 @@ try {
         $svc = $c.services.production
         $rev = if ($DryRun) { "$svc-00002-new" } else { Get-CandidateRevision $svc }
         Set-Traffic $svc $rev
-        $liveUrls[$c.name] = if ($DryRun) { "https://$svc.a.run.app" } else { Get-ServiceUrl $svc }
+        $liveUrls[$c.name] = if ($DryRun -and $c.PSObject.Properties['hosting']) { "https://$($Manifest.firebaseProject).web.app" } elseif ($DryRun) { "https://$svc.a.run.app" } elseif ($c.PSObject.Properties['hosting']) { Get-HostingUrl 'production' } else { Get-ServiceUrl $svc }
     }
     Step 'Production: test the live addresses'
     if (-not (Invoke-Smoke 'production' $liveUrls)) { throw 'live smoke test failed' }
@@ -501,7 +541,7 @@ if (-not $DryRun) {
 }
 $monitoring = Join-Path $PSScriptRoot 'monitoring.ps1'
 $monArgs = @('-NoProfile', '-File', $monitoring, '-AlertEmail', $AlertEmail, '-MonthlyBudgetInr', $MonthlyBudgetInr)
-$monArgs += @('-Services', (($components | ForEach-Object { $_.services.production }) -join ','))
+$monArgs += @('-Services', (($components | Where-Object { -not $_.PSObject.Properties['hosting'] } | ForEach-Object { $_.services.production }) -join ','))
 if ($DryRun) { $monArgs += '-DryRun' }
 & pwsh @monArgs
 if ($LASTEXITCODE -ne 0) { Warn 'Monitoring setup had a problem (the launch itself is done). Re-run monitoring.ps1.' }
