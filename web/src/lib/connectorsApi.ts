@@ -84,7 +84,7 @@ const s = (slug: string) => encodeURIComponent(slug);
 export const connectorsApi = {
   list: () => http.get<Connector[]>("/connectors"),
   /** Starts OAuth; open redirect_url in a new tab, then call refresh. */
-  connect: (slug: string) => http.post<ConnectStart>(`/connectors/${s(slug)}/connect`),
+  connect: (slug: string) => http.post<ConnectStart>(`/connectors/${s(slug)}/connect?return_to=web`),
   /** Server re-checks the connection with Composio. */
   refresh: (slug: string) => http.post<Connector>(`/connectors/${s(slug)}/refresh`),
   disconnect: (slug: string) => http.delete<void>(`/connectors/${s(slug)}`),

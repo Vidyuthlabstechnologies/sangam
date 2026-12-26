@@ -362,6 +362,15 @@ export function ConnectorsPage() {
     };
   }, []);
 
+  // The sign-in tab lands back here with ?slug=&status= (a hint only): re-check that app.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const slug = params.get("slug");
+    if (!slug) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    void checkRef.current([slug], false);
+  }, []);
+
   async function connect(c: Connector) {
     const tab = reserveTab();
     setBusy(c.slug);
