@@ -103,6 +103,7 @@
     ],
     "variables": [
       { "name": "API_BASE_URL", "from": "backend production SERVICE_URL", "required": true },
+      { "name": "CALL_ENGINE_URL", "from": "call-engine production SERVICE_URL", "required": false, "what": "In-app voice test; empty falls back to API_BASE_URL." },
       { "name": "WEB_APP_URL", "from": "web production SERVICE_URL", "required": false, "what": "Manage-on-the-web links in the app." }
     ],
     "workflows": [

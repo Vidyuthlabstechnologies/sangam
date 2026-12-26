@@ -487,6 +487,10 @@ try {
 
 Step 'Apps and monitoring'
 if (-not $DryRun) {
+    if ($liveUrls['call-engine']) {
+        gh variable set CALL_ENGINE_URL --body $liveUrls['call-engine'] -R $Manifest.repo
+        if ($LASTEXITCODE -ne 0) { Warn "Could not set CALL_ENGINE_URL; set it to $($liveUrls['call-engine']) in GitHub." }
+    }
     if ($liveUrls['web']) {
         gh variable set WEB_APP_URL --body $liveUrls['web'] -R $Manifest.repo
         if ($LASTEXITCODE -ne 0) { Warn "Could not set WEB_APP_URL; set it to $($liveUrls['web']) in GitHub." }

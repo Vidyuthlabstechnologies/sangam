@@ -79,6 +79,7 @@ jobs:
     env:
       API_BASE_URL: ${{ inputs.api_base_url || vars.API_BASE_URL }}
       WEB_APP_URL: ${{ vars.WEB_APP_URL }}
+      CALL_ENGINE_URL: ${{ vars.CALL_ENGINE_URL }}
       GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
       PRIVACY_POLICY_URL: ${{ vars.PRIVACY_POLICY_URL }}
       TERMS_URL: ${{ vars.TERMS_URL }}
