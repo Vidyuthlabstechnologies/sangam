@@ -1,7 +1,10 @@
-"""UNTESTED PROTOTYPE. Pipecat serializer for Asterisk's chan_websocket.
+"""SUPERSEDED SKETCH. Use backend/call_engine/media_ws.py (MediaSocketSerializer).
 
-Not imported anywhere yet. It belongs in backend/call_engine/ once the bridge
-is tested; it sits here so this prototype changes no other file.
+The engine now speaks chan_websocket framing on /sip/ws (see
+deploy/sip-trunk/README.md); media_ws.py is the tested version of this file
+and handles alaw/ulaw/slin/slin16. This copy is kept only for reference.
+
+Original note: Pipecat serializer for Asterisk's chan_websocket.
 
 Pipecat 1.19 ships serializers for Plivo, Twilio, Telnyx, Exotel, Vonage,
 Genesys, Jambonz and Amazon Connect, and a native SIP transport

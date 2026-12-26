@@ -19,6 +19,8 @@ stay as the backup path.
 - `bot.py`: the Pipecat pipeline for one call (phone or the app's voice test), tool calls, reply guard, usage metering.
 - `plivo.py`: starting a call on Plivo, the answer XML, per-call signed callback URLs.
 - `server.py`: FastAPI service (`POST /calls`, Plivo answer/hangup callbacks, media websocket).
+- `media_ws.py`: Pipecat serializer for chan_websocket framing (`/sip/ws`: MEDIA_START, G.711/slin frames, HANGUP, FLUSH_MEDIA).
+- `sip/`: the SIP trunk gateway (`gateway.py`, run on the VM), SIP/SDP/RTP/digest helpers, request signing, and the SBC simulator plus `e2e.py`.
 - `costs.py`: per-call cost in rupees from measured usage. Rates can be overridden with `CALL_RATE_*` env vars.
 - `simulate_call.py`: a full call against real Sarvam services with a scripted caller, no phone line.
 
@@ -113,6 +115,28 @@ optional `{"number": "+91...", "reason": "..."}`). `GET /calls/{id}` shows
 `transfer` (status, who asked, `dial_status`). With a handover number, Plivo's
 call `time_limit` gets 30 extra minutes for the person's part; the agent's
 own limit still ends the AI part.
+
+## Our own operator SIP trunk (carrier "sip")
+
+Besides Plivo, the engine can place and take calls on an enterprise SIP trunk
+(Jio / Airtel / BSNL / Tata). SIP and RTP end on a small VM that runs
+`sip/gateway.py`. Each call reaches the engine as a websocket on `/sip/ws`
+(chan_websocket framing, G.711, `media_ws.py`), and the same pipeline runs it.
+
+- Incoming: the gateway calls signed `POST /sip/inbound`. It tries the
+  Request-URI, then To, Diversion and the other headers, against the backend's
+  lines (one trunk, many tenants' DIDs).
+- Outgoing: `POST /calls` with `"carrier": "sip"` and optionally
+  `"from_number"`, which must be one of `SIP_CALLER_IDS`. The backend's
+  `/internal/calls` reply may also set `carrier` and `caller_id`. All the
+  Plivo guards apply.
+- Env: `SIP_GATEWAY_URL`, `SIP_GATEWAY_SECRET`, `SIP_CALLER_IDS`,
+  `SIP_DEFAULT_CALLER_ID`, `CALL_ENGINE_CARRIER` (default `plivo`), and
+  `CALL_RATE_SIP_PER_MIN` / `CALL_RATE_SIP_PULSE_SECONDS` (placeholders).
+- Tests: `tests/test_sip_trunk.py`. The loopback end-to-end run, with an SBC
+  simulator, is `python -m call_engine.sip.e2e --out /tmp/sip-e2e`.
+- Deploy, the operator parameter sheet, the firewall rules and the cost are in
+  `deploy/sip-trunk/README.md`.
 
 ## Recording
 

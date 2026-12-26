@@ -1,0 +1,31 @@
+[Unit]
+Description=Sangam SIP trunk gateway (operator SIP/RTP <-> call engine websocket)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sipgw
+Group=sipgw
+WorkingDirectory=/opt/sangam/backend
+# gateway.env holds settings; secrets.env is written at boot from Secret Manager
+# (mode 0600, owned by sipgw).
+EnvironmentFile=/opt/sangam/gateway.env
+EnvironmentFile=-/opt/sangam/secrets.env
+# Runs as root (+) before the sandbox: reads the secrets from Secret Manager.
+ExecStartPre=+/opt/sangam/fetch-secrets.sh
+ExecStart=/opt/sangam/venv/bin/python -m call_engine.sip.gateway
+Restart=always
+RestartSec=2
+# All ports are above 1024; this only matters if SIPGW_SIP_PORT is set below it.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=/opt/sangam
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

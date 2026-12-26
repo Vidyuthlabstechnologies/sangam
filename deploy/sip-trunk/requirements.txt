@@ -1,0 +1,2 @@
+# The gateway (backend/call_engine/sip) needs only aiohttp beyond the standard library.
+aiohttp>=3.9,<4
