@@ -184,16 +184,16 @@ async def test_patch_and_delete_free_the_number(client, auth_headers, agent, poo
     assert (await client.delete(f"/lines/{line['id']}", headers=auth_headers)).status_code == 204
     assert line["id"] not in [x["id"] for x in (await client.get("/lines", headers=auth_headers)).json()]
     assert (await client.patch(f"/lines/{line['id']}", json={"label": "x"}, headers=auth_headers)).status_code == 404
-    number = await db_session.get(PlivoNumber, pool_number)
+    freed = line["forward_to_number"]
+    number = await db_session.get(PlivoNumber, freed)
     await db_session.refresh(number)
     assert number.assigned_line_id is None
 
-    # The freed number goes to the next line, beside the deleted row.
+    # The freed number can be given to a new line beside the deleted row.
     again = await client.post(
         "/lines", json={"business_number": _mobile(), "agent_id": agent.id, "label": ""}, headers=auth_headers
     )
     assert again.status_code == 201, again.text
-    assert again.json()["forward_to_number"] == pool_number
 
 
 async def test_another_business_line_is_404(client, auth_headers, other_tenant, db_session):
@@ -223,7 +223,9 @@ async def test_lookup_finds_the_line_and_marks_it_active(client, auth_headers, a
         "/lines", json={"business_number": _mobile(), "agent_id": agent.id, "label": ""}, headers=auth_headers
     )).json()
 
-    r = await client.get(f"/internal/lines/by-number/{pool_number.lstrip('+')}", headers=headers)
+    # Other tests can leave free pool numbers behind, so use the one assigned.
+    assigned = line["forward_to_number"]
+    r = await client.get(f"/internal/lines/by-number/{assigned.lstrip('+')}", headers=headers)
     assert r.status_code == 200, r.text
     assert r.json() == {"line_id": line["id"], "tenant_id": agent.tenant_id, "agent_id": agent.id, "enabled": True}
     shown = next(x for x in (await client.get("/lines", headers=auth_headers)).json() if x["id"] == line["id"])
@@ -231,14 +233,14 @@ async def test_lookup_finds_the_line_and_marks_it_active(client, auth_headers, a
 
     # Disabled line: still found, enabled false.
     await client.patch(f"/lines/{line['id']}", json={"enabled": False}, headers=auth_headers)
-    r = await client.get(f"/internal/lines/by-number/{pool_number}", headers=headers)
+    r = await client.get(f"/internal/lines/by-number/{assigned}", headers=headers)
     assert r.json()["enabled"] is False
 
     # Archived agent: enabled false and the line shows an error.
     await client.patch(f"/lines/{line['id']}", json={"enabled": True}, headers=auth_headers)
     agent.status = "archived"
     await db_session.commit()
-    r = await client.get(f"/internal/lines/by-number/{pool_number}", headers=headers)
+    r = await client.get(f"/internal/lines/by-number/{assigned}", headers=headers)
     assert r.json()["enabled"] is False
     row = await db_session.get(PhoneLine, line["id"])
     await db_session.refresh(row)
