@@ -43,18 +43,69 @@ def ws_url(public_url: str, call_id: str, secret: str) -> str:
     return f"{base}/plivo/ws?{query}"
 
 
-def answer_xml(stream_url: str) -> str:
+def answer_xml(
+    stream_url: str, recording_callback: str | None = None, max_record_seconds: int = 3600
+) -> str:
     """Plivo XML that streams both directions of the call to our engine.
 
     8 kHz mu-law is what the phone network carries; keepCallAlive holds the call
     open for the life of the stream.
+
+    With a recording callback, a <Record recordSession="true"> goes first: it
+    records the whole call in the background (Plivo moves straight on to the
+    Stream) until hangup or maxLength, then posts RecordUrl and
+    RecordingDuration to the callback. redirect="false" keeps Plivo from
+    leaving the call's XML when the recording ends.
+    https://www.plivo.com/docs/voice/xml/record
+    """
+    record = ""
+    if recording_callback:
+        record = (
+            f'  <Record recordSession="true" redirect="false" playBeep="false" '
+            f'maxLength="{int(max_record_seconds)}" fileFormat="mp3" '
+            f'callbackUrl="{escape(recording_callback)}" callbackMethod="POST"/>\n'
+        )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        "<Response>\n"
+        f"{record}"
+        '  <Stream bidirectional="true" keepCallAlive="true" '
+        'contentType="audio/x-mulaw;rate=8000">'
+        f"{escape(stream_url)}</Stream>\n"
+        "</Response>"
+    )
+
+
+def _plivo_number(e164: str) -> str:
+    """Plivo XML and its API take numbers as digits with the country code."""
+    return "".join(ch for ch in e164 if ch.isdigit())
+
+
+def dial_xml(number: str, caller_id: str, action_url: str, ring_seconds: int = 30) -> str:
+    """Connect the caller to a person: the XML a transferred call fetches.
+
+    The caller ID is our own Plivo line, as Indian rules require of cloud
+    lines. Plivo posts DialStatus to action_url when the Dial ends.
+    https://www.plivo.com/docs/voice/xml/dial
     """
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         "<Response>\n"
-        '  <Stream bidirectional="true" keepCallAlive="true" '
-        'contentType="audio/x-mulaw;rate=8000">'
-        f"{escape(stream_url)}</Stream>\n"
+        f'  <Dial callerId="{escape(_plivo_number(caller_id))}" timeout="{int(ring_seconds)}" '
+        f'action="{escape(action_url)}" method="POST">\n'
+        f"    <Number>{escape(_plivo_number(number))}</Number>\n"
+        "  </Dial>\n"
+        "</Response>"
+    )
+
+
+def apology_xml(text: str, locale: str) -> str:
+    """Tell the caller, in Plivo's own voice, that nobody could take the call, then hang up."""
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        "<Response>\n"
+        f'  <Speak voice="WOMAN" language="{escape(locale)}">{escape(text)}</Speak>\n'
+        "  <Hangup/>\n"
         "</Response>"
     )
 
@@ -155,6 +206,51 @@ async def start_call(
     if not uuid:
         raise RuntimeError("Plivo did not return a request_uuid")
     return str(uuid)
+
+
+async def transfer_call(
+    *,
+    auth_id: str,
+    auth_token: str,
+    call_uuid: str,
+    aleg_url: str,
+    client: httpx.AsyncClient | None = None,
+) -> None:
+    """Move a live call to new XML (Transfer Call API), here a Dial to a person.
+
+    The call's current XML, our media Stream, ends; the caller stays on the
+    line and Plivo fetches aleg_url for what to do next.
+    https://www.plivo.com/docs/voice/api/call/transfer-a-call
+    """
+    payload = {"legs": "aleg", "aleg_url": aleg_url, "aleg_method": "POST"}
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=15)
+    try:
+        resp = await client.post(
+            f"{PLIVO_API}/{auth_id}/Call/{call_uuid}/", json=payload, auth=(auth_id, auth_token)
+        )
+        resp.raise_for_status()
+    finally:
+        if own:
+            await client.aclose()
+
+
+def recording_result(form: dict[str, str]) -> tuple[str | None, float | None]:
+    """Recording link and length from Plivo's recording callback.
+
+    <Record callbackUrl> sends RecordUrl / RecordingDuration; the Record API's
+    callback sends record_url / recording_duration. Plivo sends -1 while the
+    length is not known yet.
+    """
+    url = form.get("RecordUrl") or form.get("record_url") or None
+    raw = form.get("RecordingDuration") or form.get("recording_duration")
+    try:
+        seconds = float(raw) if raw not in (None, "") else None
+    except ValueError:
+        seconds = None
+    if seconds is not None and seconds < 0:
+        seconds = None
+    return url, seconds
 
 
 def billed_seconds(form: dict[str, str]) -> float | None:

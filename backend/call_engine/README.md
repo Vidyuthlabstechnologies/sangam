@@ -67,6 +67,32 @@ On a mobile number, forwarding is set from the phone (`**21*<line>#` for all
 calls, `**67*` busy, `**61*` unanswered, `**62*` unreachable; `##002#` cancels).
 Forwarded minutes may be charged by the business's own operator.
 
+## Handing a call to a person
+
+Give the agent a `handover_number` (Indian, `+91XXXXXXXXXX`). The model then
+has a `transfer_to_human` tool and is told to offer a colleague when the caller
+asks for a person or is upset. The engine (not the model) says a short
+"connecting you to a colleague" line, waits for it to play, and asks Plivo's
+Transfer Call API (`POST /v1/Account/{auth_id}/Call/{call_uuid}/`,
+`legs=aleg`) to fetch `/plivo/transfer?call=..&t=..`, which answers
+`<Dial callerId="<our line>"><Number>handover_number</Number></Dial>`. How the
+Dial ended (`DialStatus`) comes back to `/plivo/transfer/done`; if nobody
+answers, Plivo's own voice apologises and hangs up. The app can do the same
+for a live call with `POST /calls/{id}/transfer` (`X-Call-Engine-Secret`,
+optional `{"number": "+91...", "reason": "..."}`). `GET /calls/{id}` shows
+`transfer` (status, who asked, `dial_status`). With a handover number, Plivo's
+call `time_limit` gets 30 extra minutes for the person's part; the agent's
+own limit still ends the AI part.
+
+## Recording
+
+`record_calls: true` adds a recording notice to the opening line (Hindi or
+English; a custom first line gets it too unless it already mentions
+recording) and puts `<Record recordSession="true" redirect="false">` ahead of
+the `<Stream>` in the answer XML. Plivo posts `RecordUrl` and
+`RecordingDuration` to `/plivo/recording?call=..&t=..` at hangup; `GET
+/calls/{id}` shows them under `recording`.
+
 ## Deploy (Cloud Run, Mumbai)
 
 `deploy/cloudrun/deploy-call-engine.ps1` (run it yourself; `-DryRun` first).
@@ -81,6 +107,9 @@ allowance (180,000 vCPU-seconds, shared with the main backend). No GPU.
 - Agents and call records live in memory; they move to the main database next.
 - No per-tenant switch between this engine and Sarvam Voice Agents yet.
 - No live call has been made; that waits for a Plivo account and test number.
+  Untested on a real line: that `<Record recordSession>` and the bidirectional
+  `<Stream>` run together, that the recording keeps going after a transfer, and
+  Plivo's Hindi `<Speak>` voice for the no-answer apology.
 - Incoming calls work by forwarding; the business's own operator line (SIP) is next.
 - With no warm instance, the first incoming call after a quiet spell may ring a
   few seconds longer while the engine starts (not measured yet).
