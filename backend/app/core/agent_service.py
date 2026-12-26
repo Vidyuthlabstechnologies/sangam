@@ -111,12 +111,56 @@ def default_direction(agent: Agent) -> str:
 
 async def runtime_for(session: AsyncSession, agent: Agent, direction: str | None = None) -> dict[str, Any]:
     spec = await spec_for(session, agent)
-    return build_runtime(
+    runtime = build_runtime(
         spec,
         direction or default_direction(agent),
         connector_tools=await _connector_tools(session, agent),
         model=settings.agent_llm_model,
     )
+    runtime["voice"] = await resolved_voice(session, agent)
+    return runtime
+
+
+def _stock_block(speaker: str, model: str, language: str | None, pace: float) -> dict[str, Any]:
+    return {"engine": "bulbul", "voice_id": speaker, "provider_voice_id": None,
+            "tts_model": model, "pace": pace, "language": language}
+
+
+async def resolved_voice(session: AsyncSession, agent: Agent) -> dict[str, Any]:
+    """The voice the engine speaks, so it never needs the voices module.
+
+    {engine: bulbul|sarvam_ivc, voice_id, provider_voice_id, tts_model, pace,
+    language}. A voice revoked after the agent was saved falls back to the
+    language's first stock voice, never to another business's clone.
+    """
+    pace = float((agent.voice_settings or {}).get("pace", 1.0))
+    language = agent.language
+    voice_id = agent.voice_id
+    try:
+        from app.api.voices import resolve_voice  # type: ignore[import-not-found]
+        from app.core.voices.catalog import TTS_MODEL, stock_voices  # type: ignore[import-not-found]
+    except ImportError:  # voices module not merged yet: pass the id through
+        if voice_id and voice_id.startswith("bulbul:"):
+            voice_id = voice_id.split(":", 1)[1]
+        model = "bulbul:v4-flash" if voice_id else "bulbul:v3"
+        return _stock_block(voice_id or "", model, language, pace) | {"voice_id": voice_id}
+    if voice_id and ":" not in voice_id:
+        voice_id = f"bulbul:{voice_id}"  # bare speaker names from before
+    try:
+        got = await resolve_voice(session, agent.tenant_id, voice_id)
+    except LookupError:
+        if voice_id:
+            logger.warning("Voice %s for agent %s is not available; using the default", voice_id, agent.id)
+        # No v4 voice for this language: the engine's v3 default speaks it.
+        defaults = stock_voices(language)
+        if not defaults:
+            return _stock_block("", "bulbul:v3", language, pace) | {"voice_id": None}
+        return _stock_block(defaults[0].speaker, TTS_MODEL, defaults[0].language, pace)
+    if got.get("engine") == "sarvam_ivc":
+        return {"engine": "sarvam_ivc", "voice_id": voice_id, "provider_voice_id": got.get("provider_voice_id"),
+                "tts_model": "sarvam-ivc", "pace": pace, "language": got.get("language") or language}
+    return _stock_block(str(got.get("speaker")), str(got.get("model") or TTS_MODEL),
+                        got.get("language") or language, pace)
 
 
 # ----------------------------------------------------------------------- tools

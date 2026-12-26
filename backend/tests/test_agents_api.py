@@ -327,3 +327,46 @@ async def test_voice_checked_when_voices_module_present(client, auth_headers, bu
     agent = await make_agent(client, auth_headers, voice_id="bulbul:kavya_hi_conversational")
     r = await client.patch(f"/agents/{agent['id']}", json={"voice_id": "clone:someone-elses"}, headers=auth_headers)
     assert r.status_code == 422
+
+
+async def test_runtime_carries_resolved_voice(client, auth_headers, business, engine_headers, monkeypatch):
+    import sys
+    import types
+    from dataclasses import dataclass
+
+    @dataclass
+    class Stock:
+        speaker: str
+        language: str
+
+    async def resolve_voice(session, tenant_id, voice_id):
+        if voice_id == "clone:mine":
+            return {"engine": "sarvam_ivc", "provider_voice_id": "svc-1", "language": "en"}
+        if voice_id == "bulbul:dev_en_conversational":
+            return {"engine": "bulbul", "model": "bulbul:v4-flash", "speaker": "dev_en_conversational", "language": "en"}
+        raise LookupError(voice_id)
+
+    api = types.ModuleType("app.api.voices")
+    api.resolve_voice = resolve_voice  # type: ignore[attr-defined]
+    cat = types.ModuleType("app.core.voices.catalog")
+    cat.TTS_MODEL = "bulbul:v4-flash"  # type: ignore[attr-defined]
+    cat.stock_voices = lambda lang=None: [Stock("zarina_en_conversation", "en")]  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "app.api.voices", api)
+    monkeypatch.setitem(sys.modules, "app.core.voices", types.ModuleType("app.core.voices"))
+    monkeypatch.setitem(sys.modules, "app.core.voices.catalog", cat)
+
+    agent = await make_agent(client, auth_headers, voice_id="clone:mine", voice_settings={"pace": 1.2})
+    v = (await client.get(f"/internal/agents/{agent['id']}/runtime", headers=engine_headers)).json()["voice"]
+    assert v == {"engine": "sarvam_ivc", "voice_id": "clone:mine", "provider_voice_id": "svc-1",
+                 "tts_model": "sarvam-ivc", "pace": 1.2, "language": "en"}
+
+    agent2 = await make_agent(client, auth_headers, voice_id="bulbul:dev_en_conversational")
+    v = (await client.get(f"/internal/agents/{agent2['id']}/runtime", headers=engine_headers)).json()["voice"]
+    assert v["engine"] == "bulbul" and v["voice_id"] == "dev_en_conversational" and v["provider_voice_id"] is None
+
+    # Revoked after saving: falls back to the language's stock voice.
+    async def revoked(session, tenant_id, voice_id):
+        raise LookupError(voice_id)
+    api.resolve_voice = revoked  # type: ignore[attr-defined]
+    v = (await client.get(f"/internal/agents/{agent['id']}/runtime", headers=engine_headers)).json()["voice"]
+    assert v["engine"] == "bulbul" and v["voice_id"] == "zarina_en_conversation"
