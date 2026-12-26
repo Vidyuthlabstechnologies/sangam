@@ -13,8 +13,9 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
+# ffmpeg turns phone recordings (m4a, opus, mp3) into WAV for voice cloning.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq-dev && \
+    libpq-dev ffmpeg && \
     rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /root/.local /root/.local

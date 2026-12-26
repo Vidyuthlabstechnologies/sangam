@@ -79,6 +79,12 @@ class Settings(BaseSettings):
     # clients return deterministic canned responses through identical code
     # paths. Keeps tests hermetic and lets the demo run without live spend.
     use_fixtures: bool = False
+    # Cloned voices (app/api/voices.py). Sarvam Instant Voice Cloning uses the
+    # regular SARVAM_API_KEY; the account needs the voice-cloning capability.
+    # Sarvam's starter tier caps saved voices at 50 per organisation.
+    voice_clone_limit_per_tenant: int = 5
+    # Minutes a consent script stays valid after the app asks for it.
+    voice_consent_ttl_minutes: int = 15
 
     # Self-hosted Zitadel. Leave the issuer empty in tests and in default local
     # dev so the API never calls the network. Do not point this at Zitadel Cloud.
