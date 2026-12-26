@@ -38,7 +38,8 @@ import java.util.concurrent.TimeUnit
  * engine serves it, and its public URL is not settled yet. Until the build carries a
  * CALL_ENGINE_URL, the test goes to the API host (which can proxy it). Change only this.
  */
-fun agentTestBaseUrl(): String = TokenManager.getServerUrl()
+fun agentTestBaseUrl(): String =
+    com.sangam.app.BuildConfig.CALL_ENGINE_URL.ifBlank { TokenManager.getServerUrl() }
 
 data class AgentTestLine(val role: String, val text: String)
 

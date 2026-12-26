@@ -117,4 +117,5 @@
     <string name="calls_yes">Yes</string>
     <string name="calls_no">No</string>
     <string name="calls_agent_label">Agent: %1$s</string>
+    <string name="calls_outcome_in_progress">On the call now</string>
 </resources>
