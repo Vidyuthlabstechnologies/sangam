@@ -6,6 +6,8 @@ database so businesses build it in the app instead of Sarvam's dashboard.
 
 from __future__ import annotations
 
+import re
+
 from pydantic import BaseModel, Field, field_validator
 
 # Languages our Sarvam speech parts cover on calls (BCP-47, Indian region).
@@ -36,6 +38,37 @@ DEFAULT_GREETINGS = {
     "en": "Hello, thank you for calling {business}. I am an AI assistant, how can I help you?",
 }
 
+# Said in the opening line when the call is recorded. A custom first line
+# that does not already mention recording gets this added.
+RECORDING_NOTICES = {
+    "hi": "यह कॉल रिकॉर्ड की जा रही है।",
+    "en": "This call is being recorded.",
+}
+_MENTIONS_RECORDING = re.compile(r"record|रिकॉर्ड", re.IGNORECASE)
+
+# Said by the engine itself, word for word, just before handing the call to a person.
+HANDOVER_LINES = {
+    "hi": "ठीक है, मैं आपको अपने एक साथी से जोड़ रही हूँ, कृपया लाइन पर बने रहें।",
+    "en": "Sure, I am connecting you to a colleague now, please stay on the line.",
+}
+# Said when the handover could not be started.
+HANDOVER_FAILED_LINES = {
+    "hi": "माफ़ कीजिए, अभी किसी साथी से जोड़ नहीं पाई। हमारी टीम से कोई आपको जल्द वापस कॉल करेगा।",
+    "en": "Sorry, I could not connect you to a colleague right now. Someone from our team will call you back soon.",
+}
+
+# Indian number in E.164: +91 then ten digits, mobile or landline (no leading 0).
+INDIAN_E164 = re.compile(r"^\+91[1-9]\d{9}$")
+
+TRANSFER_TOOL = "transfer_to_human"
+
+# Only added to the prompt when the agent has a handover number.
+HANDOVER_RULES = (
+    "A colleague can take over this call. If the caller asks to speak to a person, "
+    "or is upset or angry, offer to connect them to a colleague; if they agree, call the "
+    f"{TRANSFER_TOOL} tool. Do not say a goodbye or connecting line yourself, the system says it."
+)
+
 # Keep turns short: in our December test calls, answers over 35 words were the
 # main reason a call failed, and every letter spoken is paid for.
 STYLE_RULES = (
@@ -60,6 +93,20 @@ class AgentConfig(BaseModel):
     # True when this agent answers calls to a business's line rather than
     # placing them; the server sets it for agents configured on a line.
     inbound: bool = False
+    # A person who takes over the call when the caller asks for one (E.164, Indian).
+    handover_number: str | None = Field(default=None, max_length=20)
+    # Record the call on Plivo; the opening line then says so.
+    record_calls: bool = False
+
+    @field_validator("handover_number")
+    @classmethod
+    def _indian_number(cls, v: str | None) -> str | None:
+        if v is None or not v.strip():
+            return None
+        v = re.sub(r"[\s\-()]", "", v)
+        if not INDIAN_E164.match(v):
+            raise ValueError("handover_number must be an Indian number in E.164, +91XXXXXXXXXX")
+        return v
 
     @field_validator("language")
     @classmethod
@@ -81,17 +128,43 @@ class AgentConfig(BaseModel):
     def tts_voice(self) -> str:
         return self.voice or "shubh"
 
+    def _line(self, lines: dict[str, str]) -> str:
+        return lines.get(self.language, lines["en"])
+
     def opening_line(self) -> str:
         if self.first_line:
-            return self.first_line
-        lines = DEFAULT_GREETINGS if self.inbound else DEFAULT_FIRST_LINES
-        template = lines.get(self.language, lines["en"])
-        return template.format(business=self.business)
+            line = self.first_line
+        else:
+            lines = DEFAULT_GREETINGS if self.inbound else DEFAULT_FIRST_LINES
+            line = self._line(lines).format(business=self.business)
+        if self.record_calls and not _MENTIONS_RECORDING.search(line):
+            line = _with_notice(line, self._line(RECORDING_NOTICES))
+        return line
+
+    def handover_line(self) -> str:
+        return self._line(HANDOVER_LINES)
+
+    def handover_failed_line(self) -> str:
+        return self._line(HANDOVER_FAILED_LINES)
 
     def system_prompt(self) -> str:
         role = "answering phone calls for" if self.inbound else "calling on behalf of"
+        rules = f"{STYLE_RULES} {HANDOVER_RULES}" if self.handover_number else STYLE_RULES
         return (
-            f"{STYLE_RULES}\n\nYou are {role} {self.business}. "
+            f"{rules}\n\nYou are {role} {self.business}. "
             f"Speak in the caller's language ({self.locale}); switch if they switch.\n\n"
             f"{self.instructions}"
         )
+
+
+def _with_notice(line: str, notice: str) -> str:
+    """Put the recording notice before the line's closing question, else at the end."""
+    line = line.strip()
+    if line.endswith("?"):
+        cut = max(line.rfind(mark, 0, len(line) - 1) for mark in (". ", "। ", "! "))
+        if cut > 0:
+            head, tail = line[: cut + 1], line[cut + 2 :]
+            return f"{head} {notice} {tail}"
+    if line and line[-1] not in ".।!?":
+        line += "."
+    return f"{line} {notice}"

@@ -12,6 +12,10 @@ Routes:
     POST /plivo/inbound          a call to one of our lines (Plivo-signed); the
                                  business forwards its existing number here
     POST /plivo/inbound/hangup   end of an incoming call and its bill (Plivo-signed)
+    POST /calls/{call_id}/transfer  hand a live call to a person (same header)
+    POST /plivo/transfer         Plivo fetches the Dial-a-person XML here on transfer
+    POST /plivo/transfer/done    Plivo reports how the Dial to the person ended
+    POST /plivo/recording        Plivo reports the finished recording
 
 Week 1 keeps calls in memory, so run a single instance. Week 3 moves calls and
 agents into the backend database.
@@ -29,14 +33,16 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import datetime
 from datetime import time as dtime
+from typing import Any
 from zoneinfo import ZoneInfo
 
+import httpx
 from fastapi import FastAPI, Header, HTTPException, Request, WebSocket, status
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from call_engine import plivo
-from call_engine.agent import AgentConfig
+from call_engine.agent import INDIAN_E164, AgentConfig
 from call_engine.costs import CallUsage, Rates, price
 
 log = logging.getLogger("call_engine")
@@ -48,6 +54,11 @@ INDIAN_MOBILE = re.compile(r"^\+91[6-9]\d{9}$")
 MAX_RECORDS = 1000
 # A call holds a slot from dialling until it hangs up.
 ACTIVE_STATUSES = {"dialling", "answered", "in_progress"}
+# A call the agent can hand to a person: answered and not yet handed over.
+LIVE_STATUSES = {"answered", "in_progress"}
+# Plivo's time_limit covers the whole call, including the part with the person
+# after a handover; the agent's own limit still ends the AI part politely.
+HANDOVER_CALL_SECONDS = 1800
 
 
 @dataclass
@@ -118,8 +129,19 @@ class CallRecord:
     usage: CallUsage = field(default_factory=CallUsage)
     transcript: list[dict[str, str]] = field(default_factory=list)
     created_at: datetime = field(default_factory=lambda: datetime.now(IST))
+    # Plivo's CallUUID (outbound calls only learn it on answer); transfers need it.
+    call_uuid: str | None = None
+    # Handover to a person: number, who asked, status, Plivo's DialStatus.
+    transfer: dict[str, Any] | None = None
+    recording_url: str | None = None
+    recording_seconds: float | None = None
+    # The live bot's Handover while the media stream runs (not shown).
+    handover: Any = None
 
     def view(self, rates: Rates) -> dict:
+        transfer = dict(self.transfer) if self.transfer else None
+        if transfer and transfer.get("number"):
+            transfer["number"] = transfer["number"][:-4] + "XXXX"
         return {
             "call_id": self.call_id,
             "to": self.to[:-4] + "XXXX",
@@ -130,7 +152,19 @@ class CallRecord:
             "usage": self.usage.__dict__,
             "transcript": self.transcript,
             "cost_inr": price(self.usage, rates).as_dict(),
+            "transfer": transfer,
+            "recording": (
+                {"url": self.recording_url, "seconds": self.recording_seconds}
+                if self.agent.record_calls or self.recording_url
+                else None
+            ),
         }
+
+
+class TransferRequest(BaseModel):
+    # Who takes the call; the agent's handover number when left out.
+    number: str | None = Field(default=None, description="Indian number, +91XXXXXXXXXX")
+    reason: str = Field(default="", max_length=200)
 
 
 class StartCall(BaseModel):
@@ -197,8 +231,7 @@ def create_app(settings: Settings | None = None, rates: Rates | None = None) -> 
                 to_number=body.to,
                 answer_url=plivo.callback_url(settings.public_url, "/plivo/answer", rec.call_id, settings.secret),
                 hangup_url=plivo.callback_url(settings.public_url, "/plivo/hangup", rec.call_id, settings.secret),
-                # A little headroom over the agent's own limit, which ends the call politely.
-                time_limit=body.agent.max_call_seconds + 30,
+                time_limit=call_time_limit(body.agent),
             )
         except Exception as exc:
             rec.status = "failed"
@@ -214,12 +247,25 @@ def create_app(settings: Settings | None = None, rates: Rates | None = None) -> 
             raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown call")
         return rec.view(rates)
 
+    def stream_xml(rec: CallRecord) -> str:
+        """Answer XML for a call: the media stream, and the recording if the agent records."""
+        recording = None
+        if rec.agent.record_calls:
+            recording = plivo.callback_url(settings.public_url, "/plivo/recording", rec.call_id, settings.secret)
+        return plivo.answer_xml(
+            plivo.ws_url(settings.public_url, rec.call_id, settings.secret),
+            recording_callback=recording,
+            max_record_seconds=call_time_limit(rec.agent),
+        )
+
     @app.api_route("/plivo/answer", methods=["GET", "POST"])
-    async def answer(call: str, t: str | None = None) -> Response:
+    async def answer(request: Request, call: str, t: str | None = None) -> Response:
         rec = record_for(call, t)
         rec.status = "answered"
-        xml = plivo.answer_xml(plivo.ws_url(settings.public_url, rec.call_id, settings.secret))
-        return Response(content=xml, media_type="application/xml")
+        if request.method == "POST":
+            form = await request.form()
+            rec.call_uuid = str(form.get("CallUUID") or "") or rec.call_uuid
+        return Response(content=stream_xml(rec), media_type="application/xml")
 
     def active_calls() -> int:
         return sum(1 for r in calls.values() if r.status in ACTIVE_STATUSES)
@@ -278,9 +324,10 @@ def create_app(settings: Settings | None = None, rates: Rates | None = None) -> 
                 status="answered",
                 direction="inbound",
                 plivo_uuid=form.get("CallUUID"),
+                call_uuid=form.get("CallUUID"),
             )
             remember(rec)
-            xml = plivo.answer_xml(plivo.ws_url(settings.public_url, rec.call_id, settings.secret))
+            xml = stream_xml(rec)
         return Response(content=xml, media_type="application/xml")
 
     @app.post("/plivo/inbound/hangup")
@@ -306,22 +353,151 @@ def create_app(settings: Settings | None = None, rates: Rates | None = None) -> 
 
         _kind, data = await parse_telephony_websocket(websocket)
         rec.status = "in_progress"
+        rec.call_uuid = data.get("call_id") or rec.call_uuid or rec.plivo_uuid
+
+        async def transfer(by: str, reason: str) -> bool:
+            # The admin route names its number on the record; the model uses the agent's.
+            number = (rec.transfer or {}).get("number") if by == "admin" else None
+            return await move_to_person(rec, number or rec.agent.handover_number, by, reason)
+
+        def ready(handover: Any) -> None:
+            rec.handover = handover
+
         try:
             await run_call(
                 websocket,
                 stream_id=data["stream_id"],
-                call_uuid=data.get("call_id") or rec.plivo_uuid,
+                call_uuid=rec.call_uuid,
                 agent=rec.agent,
                 usage=rec.usage,
                 sarvam_api_key=settings.sarvam_api_key,
                 plivo_auth_id=settings.plivo_auth_id,
                 plivo_auth_token=settings.plivo_auth_token,
                 transcript=rec.transcript,
+                transfer=transfer,
+                on_handover_ready=ready,
             )
         finally:
-            rec.status = "completed"
+            rec.handover = None
+            if rec.status == "in_progress":
+                moved = rec.transfer and rec.transfer.get("status") in TRANSFER_UNDER_WAY
+                rec.status = "transferred" if moved else "completed"
+
+    # ---- handover to a person ----------------------------------------------
+
+    async def move_to_person(rec: CallRecord, number: str | None, by: str, reason: str) -> bool:
+        """Ask Plivo to move the call to our Dial XML. Records the outcome on the call."""
+        if not number or not rec.call_uuid:
+            rec.transfer = {**(rec.transfer or {}), "status": "failed", "error": "no number or call id"}
+            return False
+        rec.transfer = {
+            "number": number,
+            "requested_by": by,
+            "reason": reason,
+            "status": "requested",
+            "requested_at": datetime.now(IST).isoformat(),
+        }
+        try:
+            await plivo.transfer_call(
+                auth_id=settings.plivo_auth_id,
+                auth_token=settings.plivo_auth_token,
+                call_uuid=rec.call_uuid,
+                aleg_url=plivo.callback_url(settings.public_url, "/plivo/transfer", rec.call_id, settings.secret),
+            )
+        except httpx.HTTPError as exc:
+            log.warning("plivo transfer failed for %s: %s", rec.call_id, exc)
+            rec.transfer["status"] = "failed"
+            rec.transfer["error"] = "the phone line refused the transfer"
+            return False
+        rec.transfer["status"] = "transferring"
+        return True
+
+    @app.post("/calls/{call_id}/transfer", status_code=status.HTTP_202_ACCEPTED)
+    async def transfer_call(
+        call_id: str, body: TransferRequest | None = None, x_call_engine_secret: str | None = Header(None)
+    ) -> dict:
+        """Hand a live call to a person. The agent says it is connecting them first."""
+        require_admin(x_call_engine_secret)
+        rec = calls.get(call_id)
+        if rec is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown call")
+        body = body or TransferRequest()
+        number = body.number.replace(" ", "") if body.number else rec.agent.handover_number
+        if not number:
+            raise HTTPException(status.HTTP_409_CONFLICT, "this agent has no handover number; give one")
+        if not INDIAN_E164.match(number):
+            raise HTTPException(422, "number must be an Indian number, +91XXXXXXXXXX")
+        if rec.status not in LIVE_STATUSES or not rec.call_uuid:
+            raise HTTPException(status.HTTP_409_CONFLICT, "the call is not live")
+        if rec.transfer and rec.transfer.get("status") in TRANSFER_UNDER_WAY | {"requested"}:
+            raise HTTPException(status.HTTP_409_CONFLICT, "the call is already being handed over")
+        if rec.handover is not None:
+            # The bot says its line, then moves the call (see bot.Handover).
+            rec.transfer = {"number": number, "requested_by": "admin", "reason": body.reason, "status": "requested"}
+            rec.handover.start("admin", body.reason)
+            return {"call_id": call_id, "transfer": "requested"}
+        # No bot on the line (stream not started yet): move the call straight away.
+        if not await move_to_person(rec, number, "admin", body.reason):
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, "the phone line refused the transfer")
+        return {"call_id": call_id, "transfer": rec.transfer["status"] if rec.transfer else None}
+
+    @app.post("/plivo/transfer")
+    async def transfer_xml(call: str, t: str | None = None) -> Response:
+        rec = record_for(call, t)
+        number = (rec.transfer or {}).get("number") or rec.agent.handover_number
+        if not number:
+            return Response(content=plivo.hangup_xml("rejected"), media_type="application/xml")
+        rec.transfer = {**(rec.transfer or {}), "number": number, "status": "dialling"}
+        xml = plivo.dial_xml(
+            number,
+            caller_id=settings.plivo_from_number,
+            action_url=plivo.callback_url(settings.public_url, "/plivo/transfer/done", rec.call_id, settings.secret),
+        )
+        return Response(content=xml, media_type="application/xml")
+
+    @app.post("/plivo/transfer/done")
+    async def transfer_done(request: Request, call: str, t: str | None = None) -> Response:
+        rec = record_for(call, t)
+        form = {k: str(v) for k, v in (await request.form()).items()}
+        dial_status = form.get("DialStatus", "")
+        rec.transfer = {
+            **(rec.transfer or {}),
+            "dial_status": dial_status,
+            "status": "connected" if dial_status == "completed" else "not_connected",
+        }
+        if dial_status == "completed":
+            xml = plivo.hangup_xml("completed")
+        else:
+            # Nobody picked up: tell the caller before the line closes.
+            xml = plivo.apology_xml(rec.agent.handover_failed_line(), speak_locale(rec.agent))
+        return Response(content=xml, media_type="application/xml")
+
+    @app.post("/plivo/recording")
+    async def recording(request: Request, call: str, t: str | None = None) -> dict:
+        rec = record_for(call, t)
+        url, seconds = plivo.recording_result({k: str(v) for k, v in (await request.form()).items()})
+        if url:
+            rec.recording_url = url
+        if seconds is not None:
+            rec.recording_seconds = seconds
+        return {"ok": True}
 
     return app
+
+
+# Handover states in which the call has left (or is leaving) the bot.
+TRANSFER_UNDER_WAY = {"transferring", "dialling", "connected"}
+
+
+def call_time_limit(agent: AgentConfig) -> int:
+    """Plivo's limit on the whole call: the agent's own plus headroom (and the person's time)."""
+    extra = HANDOVER_CALL_SECONDS if agent.handover_number else 0
+    return agent.max_call_seconds + 30 + extra
+
+
+def speak_locale(agent: AgentConfig) -> str:
+    """Plivo's own <Speak> voice for the apology: Hindi or Indian English."""
+    return "hi-IN" if agent.language == "hi" else "en-IN"
 
 
 app = create_app()
