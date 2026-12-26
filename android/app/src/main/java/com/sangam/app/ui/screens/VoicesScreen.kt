@@ -59,6 +59,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.sangam.app.network.ApiClient
+import com.sangam.app.network.ConsentScriptDto
+import com.sangam.app.network.ConsentScriptRequest
+import com.sangam.app.network.serverDetail
 import com.sangam.app.network.VoiceDto
 import com.sangam.app.network.isNotDeployedYet
 import com.sangam.app.ui.components.BackButton
@@ -88,7 +91,7 @@ import java.io.File
 /** The languages agents speak, as API codes; shown in their own script. */
 private val VOICE_LANGUAGE_CODES = listOf("hi", "en", "te", "ta", "kn", "ml", "mr", "gu", "bn", "pa", "od")
 
-private const val MIN_CLONE_MS = 30_000L
+private const val MIN_CLONE_MS = 20_000L
 private const val MAX_CLONE_MS = 180_000L
 
 /**
@@ -418,7 +421,25 @@ private fun CloneVoiceFlow(
     }
 
     var name by remember { mutableStateOf(str(R.string.voices_clone_default_name)) }
+    var message by remember { mutableStateOf<String?>(null) }
     var consent by remember { mutableStateOf(false) }
+    var ownVoice by remember { mutableStateOf(true) }
+    var script by remember { mutableStateOf<ConsentScriptDto?>(null) }
+    var scriptLoading by remember { mutableStateOf(false) }
+    var scriptUnavailable by remember { mutableStateOf(false) }
+
+    // The server writes a consent script with two code words for each attempt (it expires
+    // after 15 minutes). In preview, or before that route exists, a local passage stands in.
+    suspend fun fetchScript() {
+        if (preview) return
+        scriptLoading = true
+        try {
+            script = ApiClient.productApi.consentScript(ConsentScriptRequest(language, name.trim().ifBlank { str(R.string.voices_clone_default_name) }))
+        } catch (e: Exception) {
+            if (e.isNotDeployedYet()) scriptUnavailable = true else message = friendlyError(e, str(R.string.voices_action_script))
+        }
+        scriptLoading = false
+    }
     var recording by remember { mutableStateOf(false) }
     var elapsedMs by remember { mutableLongStateOf(0L) }
     var level by remember { mutableFloatStateOf(0f) }
@@ -426,7 +447,6 @@ private fun CloneVoiceFlow(
     var recordedMs by remember { mutableLongStateOf(0L) }
     var playingBack by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
 
     fun stopRecording() {
         val file = recorder.stop()
@@ -466,8 +486,11 @@ private fun CloneVoiceFlow(
         level = 0f
     }
 
-    val passage = clonePassage(language)
-    val passageIsFallback = passage.first != language
+    val serverScript = script
+    val passage = if (serverScript != null) {
+        language to listOfNotNull(serverScript.text, serverScript.continue_text?.takeIf { it.isNotBlank() }).joinToString("\n\n")
+    } else clonePassage(language)
+    val passageIsFallback = serverScript == null && passage.first != language
     val canUpload = consent && name.isNotBlank() && recorded != null && recordedMs >= MIN_CLONE_MS && !recording && !uploading
 
     LazyColumn(
@@ -508,7 +531,28 @@ private fun CloneVoiceFlow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Checkbox(checked = consent, onCheckedChange = null)
-                Text(str(R.string.voices_clone_consent), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text(str(R.string.voices_clone_consent_speaker), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(value = ownVoice, role = Role.Checkbox, onValueChange = { ownVoice = it }),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Checkbox(checked = ownVoice, onCheckedChange = null)
+                Text(str(R.string.voices_clone_own_voice), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            }
+        }
+        if (!preview && serverScript == null && !scriptUnavailable) {
+            item {
+                PrimaryButton(
+                    onClick = { scope.launch { fetchScript() } },
+                    enabled = consent && name.isNotBlank() && !scriptLoading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(if (scriptLoading) str(R.string.voices_script_loading) else str(R.string.voices_get_script)) }
             }
         }
         item {
@@ -518,6 +562,13 @@ private fun CloneVoiceFlow(
                     if (passageIsFallback) {
                         Text(
                             str(R.string.voices_clone_passage_fallback, languageNameForCode(language)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (serverScript != null) {
+                        Text(
+                            serverScript.instructions?.takeIf { it.isNotBlank() } ?: str(R.string.voices_script_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -564,7 +615,7 @@ private fun CloneVoiceFlow(
                                     PackageManager.PERMISSION_GRANTED
                                 if (granted) startRecording() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                             },
-                            enabled = consent && !uploading,
+                            enabled = consent && !uploading && (preview || serverScript != null || scriptUnavailable),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(Icons.Default.Mic, contentDescription = null)
@@ -622,18 +673,29 @@ private fun CloneVoiceFlow(
                     message = null
                     scope.launch {
                         try {
-                            if (preview) {
+                            val challenge = script?.challenge_id
+                            if (preview || challenge == null) {
                                 VoiceLibrary.sampleCloned += localClone(name.trim(), language)
                             } else {
-                                uploadClone(file, name.trim(), language)
+                                uploadClone(file, name.trim(), language, challenge, ownVoice)
                             }
                             onCloned()
                         } catch (e: Exception) {
-                            if (e.isNotDeployedYet()) {
-                                VoiceLibrary.sampleCloned += localClone(name.trim(), language)
-                                onCloned()
-                            } else {
-                                message = friendlyError(e, str(R.string.voices_action_upload))
+                            val http = e as? retrofit2.HttpException
+                            when {
+                                e.isNotDeployedYet() -> {
+                                    VoiceLibrary.sampleCloned += localClone(name.trim(), language)
+                                    onCloned()
+                                }
+                                // Consent not heard or a poor take: the server's words say what to fix, same script.
+                                http?.code() == 422 || http?.code() == 409 ->
+                                    message = http.serverDetail() ?: friendlyError(e, str(R.string.voices_action_upload))
+                                http?.code() == 410 -> {
+                                    script = null
+                                    recorded = null
+                                    message = str(R.string.voices_script_expired)
+                                }
+                                else -> message = friendlyError(e, str(R.string.voices_action_upload))
                             }
                         }
                         uploading = false
@@ -652,13 +714,15 @@ private fun CloneVoiceFlow(
     }
 }
 
-private suspend fun uploadClone(file: File, name: String, language: String): VoiceDto {
+private suspend fun uploadClone(file: File, name: String, language: String, challengeId: String, ownVoice: Boolean): VoiceDto {
     val text = "text/plain".toMediaType()
     val audio = MultipartBody.Part.createFormData("audio", "voice.wav", file.asRequestBody("audio/wav".toMediaType()))
     return ApiClient.productApi.cloneVoice(
         name = name.toRequestBody(text),
         language = language.toRequestBody(text),
+        challengeId = challengeId.toRequestBody(text),
         consent = "true".toRequestBody(text),
+        speakerIsOwner = ownVoice.toString().toRequestBody(text),
         audio = audio,
     )
 }

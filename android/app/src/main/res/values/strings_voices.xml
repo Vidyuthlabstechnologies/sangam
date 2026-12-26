@@ -64,4 +64,11 @@
     <string name="voices_make_voice">Make my voice</string>
     <string name="voices_uploading">Sending your recording…</string>
     <string name="voices_clone_sent">Your recording is in. Your voice is being made and shows up here in a few minutes.</string>
+    <string name="voices_clone_consent_speaker">The person speaking agrees to have their voice copied for this business\'s calls.</string>
+    <string name="voices_clone_own_voice">This is my own voice</string>
+    <string name="voices_get_script">Get my reading script</string>
+    <string name="voices_script_loading">Getting your script</string>
+    <string name="voices_script_hint">Read this aloud in one go, then keep talking. The code words show it is really you agreeing.</string>
+    <string name="voices_script_expired">That script has expired. Get a new one and record again.</string>
+    <string name="voices_action_script">get your reading script</string>
 </resources>

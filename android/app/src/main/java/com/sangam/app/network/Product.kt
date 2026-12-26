@@ -168,7 +168,24 @@ data class VoiceDto(
     val kind: String = "stock",
     /** ready, processing or failed */
     val status: String? = "ready",
+    /** Always null from the server: play voices with POST /voices/preview. */
     val preview_url: String?,
+    val speaker_name: String? = null,
+    val created_at: String? = null,
+)
+
+data class ConsentScriptRequest(val language: String, val speaker_name: String)
+
+/** The speaker reads [text] (consent and two code words), then keeps talking ([continue_text] is fine), in one take. */
+data class ConsentScriptDto(
+    val challenge_id: String,
+    val language: String?,
+    val text: String,
+    val continue_text: String?,
+    val expires_at: String?,
+    val min_seconds: Int?,
+    val max_seconds: Int?,
+    val instructions: String?,
 )
 
 data class VoicePreviewRequest(val voice_id: String, val text: String, val language: String?)
@@ -274,10 +291,14 @@ interface SangamProductApi {
     // Voices
     @GET("/voices") suspend fun voices(@Query("language") language: String? = null): List<VoiceDto>
     @POST("/voices/preview") suspend fun previewVoice(@Body body: VoicePreviewRequest): ResponseBody
+    @POST("/voices/consent-script") suspend fun consentScript(@Body body: ConsentScriptRequest): ConsentScriptDto
+    /** Errors: 422 consent not heard or bad recording (detail is ready to show; same script can be retried), 410 script expired. */
     @Multipart @POST("/voices/clone") suspend fun cloneVoice(
         @Part("name") name: RequestBody,
         @Part("language") language: RequestBody,
+        @Part("challenge_id") challengeId: RequestBody,
         @Part("consent") consent: RequestBody,
+        @Part("speaker_is_owner") speakerIsOwner: RequestBody,
         @Part audio: MultipartBody.Part,
     ): VoiceDto
     @DELETE("/voices/{id}") suspend fun deleteVoice(@Path("id") id: String): Response<Unit>
