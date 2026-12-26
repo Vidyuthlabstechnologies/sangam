@@ -1,0 +1,47 @@
+; UNTESTED PROTOTYPE. Not loaded (the .sample suffix keeps entrypoint.sh from
+; rendering it). For an operator trunk that registers with a username and
+; password (the shape Airtel order sheets usually describe, e.g. a user of the
+; form +91<number>@<operator domain>). Replace the three [operator] sections in
+; pjsip.conf with these and fill the placeholders from the order sheet.
+
+[operator-reg]
+type = registration
+transport = transport-trunk
+outbound_auth = operator-auth
+server_uri = sip:<OPERATOR_DOMAIN_OR_SBC>
+client_uri = sip:<USERNAME>@<OPERATOR_DOMAIN>
+retry_interval = 60
+expiration = 600
+
+[operator-auth]
+type = auth
+auth_type = userpass
+username = <USERNAME>
+password = <PASSWORD>
+
+[operator]
+type = aor
+contact = sip:<OPERATOR_DOMAIN_OR_SBC>
+
+[operator]
+type = endpoint
+transport = transport-trunk
+context = from-operator
+aors = operator
+outbound_auth = operator-auth
+disallow = all
+allow = alaw,ulaw
+direct_media = no
+rtp_symmetric = yes
+force_rport = yes
+rewrite_contact = yes
+dtmf_mode = rfc4733
+; Ask the operator which domain it expects in From; it is often not the
+; registrar's name and often missing from the order sheet.
+from_domain = <FROM_DOMAIN>
+from_user = <USERNAME>
+
+[operator]
+type = identify
+endpoint = operator
+match = <OPERATOR_SBC_IP>
