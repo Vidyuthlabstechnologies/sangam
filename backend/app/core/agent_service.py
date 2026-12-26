@@ -1,0 +1,681 @@
+"""The backend half of the agent brain: runtime, tools, call events, text test, drafts.
+
+The call engine runs the live conversation (agent_brain in its pipeline) and
+asks this module for the agent's runtime, for each tool the model calls, and
+records the call through events. The text test runs the same brain here, with
+the same prompt, tools and reply checks, so what a business tests is what its
+callers get. Contract: docs/contracts/AGENT_API.md.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import re
+import time
+from typing import Any
+
+import httpx
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from agent_brain import (
+    AgentSpec,
+    KnowledgeIndex,
+    build_runtime,
+    guard_reply,
+    safety_net,
+    templates,
+)
+from agent_brain import languages as L
+from agent_brain.tools import (
+    END_CALL,
+    RECORD_OUTCOME,
+    SEARCH_KNOWLEDGE,
+    TRANSFER,
+    for_llm,
+)
+from app.config import settings
+from app.core.campaign_engine import _add_dnc, mask_phone, normalize_phone
+from app.core.sarvam import SARVAM_BASE
+from app.core.tenants import TenantService
+from app.models.agent import Agent, AgentCall, AgentCallStatus, AgentToolCall
+from app.models.sangamitra_release import utcnow_naive
+
+logger = logging.getLogger("sangam.agents")
+
+# The connectors module is built in a parallel PR. Until it lands, agents
+# have only the built-in tools.
+try:  # pragma: no cover - depends on which PR merged first
+    from app.core import connectors as _connectors  # type: ignore[attr-defined]
+except Exception:  # noqa: BLE001
+    _connectors = None  # type: ignore[assignment]
+
+MAX_TOOL_ROUNDS = 4
+
+
+# --------------------------------------------------------------------- runtime
+async def business_name(session: AsyncSession, tenant_id: str, fallback: str) -> str:
+    tenant = await TenantService(session).get(tenant_id)
+    name = getattr(tenant, "business_name", None) if tenant else None
+    return (name or fallback or "our business").strip()
+
+
+async def spec_for(session: AsyncSession, agent: Agent) -> AgentSpec:
+    return AgentSpec(
+        id=agent.id,
+        tenant_id=agent.tenant_id,
+        business_name=await business_name(session, agent.tenant_id, agent.name),
+        name=agent.name,
+        template=agent.template,
+        direction=agent.direction,
+        language=agent.language,
+        extra_languages=list(agent.extra_languages or []),
+        instructions=agent.instructions or "",
+        first_line=agent.first_line,
+        greeting=agent.greeting,
+        voice_id=agent.voice_id,
+        voice_settings=dict(agent.voice_settings or {}),
+        facts=list(agent.facts or []),
+        knowledge=agent.knowledge or "",
+        connectors=list(agent.connectors or []),
+        transfer_number=agent.transfer_number,
+        handover_rules=agent.handover_rules or "",
+        record_calls=bool(agent.record_calls),
+        max_call_seconds=agent.max_call_seconds,
+        version=agent.version,
+    )
+
+
+async def _connector_tools(session: AsyncSession, agent: Agent) -> list[dict[str, Any]]:
+    if _connectors is None or not agent.connectors:
+        return []
+    try:
+        return list(
+            await _connectors.connector_tool_schemas(
+                session, agent.tenant_id, agent.id, agent.language, enabled_slugs=list(agent.connectors)
+            )
+        )
+    except Exception:
+        logger.exception("Connector tools unavailable for agent %s", agent.id)
+        return []
+
+
+def default_direction(agent: Agent) -> str:
+    return "outbound" if agent.direction == "outbound" else "inbound"
+
+
+async def runtime_for(session: AsyncSession, agent: Agent, direction: str | None = None) -> dict[str, Any]:
+    spec = await spec_for(session, agent)
+    return build_runtime(
+        spec,
+        direction or default_direction(agent),
+        connector_tools=await _connector_tools(session, agent),
+        model=settings.agent_llm_model,
+    )
+
+
+# ----------------------------------------------------------------------- tools
+def _args_hash(arguments: dict[str, Any]) -> str:
+    return hashlib.sha256(json.dumps(arguments, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def caller_number(call: AgentCall) -> str | None:
+    """The other party: who rang in, or who the agent rang."""
+    return call.from_number if call.direction == "inbound" else call.to_number
+
+
+async def run_tool(
+    session: AsyncSession, call: AgentCall, agent: Agent, name: str, arguments: dict[str, Any]
+) -> dict[str, Any]:
+    """Run one tool the model asked for. Runs once per (call, name, arguments)."""
+    arguments = arguments if isinstance(arguments, dict) else {}
+    digest = _args_hash(arguments)
+    previous = await session.scalar(
+        select(AgentToolCall).where(
+            AgentToolCall.call_id == call.id, AgentToolCall.name == name, AgentToolCall.args_hash == digest
+        )
+    )
+    if previous is not None:
+        return dict(previous.result)
+
+    started = time.monotonic()
+    try:
+        result = await _dispatch(session, call, agent, name, arguments)
+    except Exception:
+        logger.exception("Tool %s failed on call %s", name, call.id)
+        result = {"status": "failed", "say": L.line(L.CONFIRM_LATER, agent.language), "data": {}, "action": None}
+    result.setdefault("data", {})
+    result.setdefault("action", None)
+    result.setdefault("say", "")
+    session.add(
+        AgentToolCall(
+            call_id=call.id,
+            tenant_id=call.tenant_id,
+            agent_id=agent.id,
+            name=name[:80],
+            arguments=arguments,
+            args_hash=digest,
+            status=str(result.get("status", "done"))[:16],
+            result=result,
+            latency_ms=int((time.monotonic() - started) * 1000),
+        )
+    )
+    await session.commit()
+    return result
+
+
+async def _dispatch(
+    session: AsyncSession, call: AgentCall, agent: Agent, name: str, args: dict[str, Any]
+) -> dict[str, Any]:
+    lang = agent.language
+    if name == TRANSFER:
+        reason = str(args.get("reason", ""))[:200]
+        if agent.transfer_number:
+            call.handover = {"requested": True, "to": agent.transfer_number, "reason": reason}
+            return {
+                "status": "done",
+                "say": L.line(L.TRANSFER_LINES, lang),
+                "action": "transfer",
+                "data": {"number": agent.transfer_number},
+            }
+        call.handover = {"requested": True, "to": None, "reason": reason}
+        call.outcome = {**(call.outcome or {}), "callback_requested": True}
+        return {"status": "done", "say": L.line(L.CALLBACK_LINES, lang), "action": None,
+                "data": {"callback_requested": True}}
+    if name == END_CALL:
+        # Spoken only if the model said nothing in the turn that ended the call.
+        goodbye = L.line(L.OPT_OUT_LINES if (call.outcome or {}).get("opt_out") else L.GOODBYE_LINES, lang)
+        return {"status": "done", "say": goodbye, "action": "end",
+                "data": {"reason": str(args.get("reason", ""))[:200]}}
+    if name == RECORD_OUTCOME:
+        await record_outcome(session, call, args)
+        return {"status": "done", "say": "", "data": {"saved": True}}
+    if name == SEARCH_KNOWLEDGE:
+        index = KnowledgeIndex.build(agent.knowledge or "", list(agent.facts or []))
+        found = index.search(str(args.get("query", "")), k=3)
+        return {"status": "done", "say": "" if found else "No matching information.",
+                "data": {"passages": found}}
+    if _connectors is not None and _connectors.is_connector_tool(name):
+        # The caller's number comes from the call record, never from the model,
+        # so a tool can only message or look up the person on the line.
+        out = await _connectors.run_connector_tool(
+            session, agent.tenant_id, agent.id, call.id, name, args, lang,
+            call_context={"caller_number": caller_number(call), "direction": call.direction},
+        )
+        return dict(out)
+    return {"status": "not_allowed", "say": "", "data": {"error": f"unknown tool {name}"}}
+
+
+_OUTCOME_KEYS = ("summary", "outcome", "opt_out", "callback_requested", "callback_time", "fields")
+
+
+async def record_outcome(session: AsyncSession, call: AgentCall, args: dict[str, Any]) -> None:
+    merged = dict(call.outcome or {})
+    for key in _OUTCOME_KEYS:
+        if key in args and args[key] is not None:
+            value = args[key]
+            if key == "fields" and isinstance(value, dict):
+                value = {**(merged.get("fields") or {}), **value}
+            merged[key] = value
+    call.outcome = merged
+    if merged.get("opt_out"):
+        number = caller_number(call)
+        if number:
+            await _add_dnc(session, call.tenant_id, number, "opted_out")
+
+
+# ---------------------------------------------------------------------- calls
+async def start_call(session: AsyncSession, agent: Agent, body: dict[str, Any]) -> AgentCall:
+    engine_call_id = (body.get("engine_call_id") or None) and str(body["engine_call_id"])[:100]
+    if engine_call_id:
+        existing = await session.scalar(select(AgentCall).where(AgentCall.engine_call_id == engine_call_id))
+        if existing is not None:
+            return existing
+    from_n = normalize_phone(str(body.get("from_number") or "")) or (body.get("from_number") or None)
+    to_n = normalize_phone(str(body.get("to_number") or "")) or (body.get("to_number") or None)
+    call = AgentCall(
+        tenant_id=agent.tenant_id,
+        agent_id=agent.id,
+        agent_version=agent.version,
+        direction=body.get("direction") or default_direction(agent),
+        channel=body.get("channel") or "phone",
+        engine=body.get("engine") or "own",
+        engine_call_id=engine_call_id,
+        campaign_contact_id=body.get("campaign_contact_id"),
+        from_number=from_n,
+        to_number=to_n,
+        from_number_masked=mask_phone(from_n) if from_n else "",
+        to_number_masked=mask_phone(to_n) if to_n else "",
+        language=agent.language,
+        status=AgentCallStatus.QUEUED,
+        transcript=[],
+        outcome={},
+        usage={},
+    )
+    session.add(call)
+    await session.commit()
+    await session.refresh(call)
+    return call
+
+
+def _at(event: dict[str, Any]) -> float | None:
+    try:
+        return round(float(event["at"]), 2) if event.get("at") is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _ended_status(call: AgentCall, cause: str) -> str:
+    cause = (cause or "").lower()
+    if (call.handover or {}).get("connected"):
+        return AgentCallStatus.TRANSFERRED
+    if call.answered_at is None:
+        if "busy" in cause:
+            return AgentCallStatus.BUSY
+        if "no answer" in cause or "no_answer" in cause or "timeout" in cause or "cancel" in cause:
+            return AgentCallStatus.NO_ANSWER
+        return AgentCallStatus.FAILED if cause and "normal" not in cause else AgentCallStatus.NO_ANSWER
+    return AgentCallStatus.COMPLETED
+
+
+async def apply_events(session: AsyncSession, call: AgentCall, agent: Agent, events: list[dict[str, Any]]) -> None:
+    ended = False
+    transcript = list(call.transcript or [])
+    for event in events:
+        kind = event.get("type")
+        if kind == "answered":
+            call.answered_at = call.answered_at or utcnow_naive()
+            if call.status == AgentCallStatus.QUEUED:
+                call.status = AgentCallStatus.IN_PROGRESS
+        elif kind == "turn":
+            role = "caller" if event.get("role") in ("caller", "user") else "agent"
+            text = str(event.get("text") or "").strip()[:2000]
+            if text:
+                transcript.append({"role": role, "text": text, "at_seconds": _at(event)})
+        elif kind == "transfer":
+            handover = dict(call.handover or {})
+            handover.update({"to": event.get("to"), "result": event.get("result")})
+            handover["connected"] = event.get("result") == "connected"
+            call.handover = handover
+        elif kind == "recording":
+            call.recording_url = (str(event.get("url") or "")[:500]) or None
+            try:
+                call.recording_seconds = float(event.get("seconds") or 0) or None
+            except (TypeError, ValueError):
+                pass
+        elif kind == "ended" and call.status not in AgentCallStatus.TERMINAL:
+            ended = True
+            now = utcnow_naive()
+            call.ended_at = now
+            call.hangup_cause = (str(event.get("hangup_cause") or "")[:80]) or None
+            try:
+                call.billed_phone_seconds = int(event.get("billed_phone_seconds") or 0)
+            except (TypeError, ValueError):
+                call.billed_phone_seconds = None
+            if call.answered_at:
+                call.duration_seconds = round((now - call.answered_at).total_seconds(), 1)
+            usage = event.get("usage")
+            if isinstance(usage, dict):
+                call.usage = usage
+            cost = event.get("cost_inr")
+            if isinstance(cost, dict):
+                call.cost_breakdown = cost
+                try:
+                    call.cost_paise = round(float(cost.get("total", 0)) * 100)
+                except (TypeError, ValueError):
+                    call.cost_paise = None
+            call.status = _ended_status(call, call.hangup_cause or "")
+    call.transcript = transcript
+    if ended:
+        outcome = dict(call.outcome or {})
+        outcome["transferred"] = call.status == AgentCallStatus.TRANSFERRED
+        if not outcome.get("summary"):
+            outcome["summary"] = _fallback_summary(call)
+        call.outcome = outcome
+    await session.commit()
+    if ended:
+        await _after_call(session, call, agent)
+
+
+def _fallback_summary(call: AgentCall) -> str:
+    if call.status == AgentCallStatus.NO_ANSWER:
+        return "Did not pick up."
+    if call.status == AgentCallStatus.BUSY:
+        return "Line was busy."
+    if call.status == AgentCallStatus.FAILED:
+        return "Call could not be completed."
+    last = next((t["text"] for t in reversed(call.transcript or []) if t.get("role") == "caller"), None)
+    return f'Spoke with the agent. Last said: "{last}"'[:300] if last else "Spoke with the agent."
+
+
+async def _after_call(session: AsyncSession, call: AgentCall, agent: Agent) -> None:
+    if call.campaign_contact_id:
+        await _settle_campaign_contact(session, call)
+    if _connectors is None:
+        return
+    outcome = {
+        **(call.outcome or {}),
+        "caller_number": caller_number(call),
+        "language": call.language,
+        "direction": call.direction,
+        "duration_seconds": call.duration_seconds,
+    }
+    try:
+        await _connectors.run_after_call_actions(session, call.tenant_id, agent.id, call.id, outcome)
+    except Exception:
+        logger.exception("After-call actions failed for call %s", call.id)
+
+
+async def _settle_campaign_contact(session: AsyncSession, call: AgentCall) -> None:
+    """Hand a campaign call's result to the campaign engine (its hook is in the
+    telephone engine's PR; until that merges there is nothing to settle)."""
+    from app.core import campaign_engine
+
+    hook = getattr(campaign_engine, "on_engine_call_ended", None)
+    if hook is None:
+        return
+    outcome = dict(call.outcome or {})
+    final_vars = {
+        **(outcome.get("fields") or {}),
+        **{k: v for k, v in outcome.items() if k != "fields"},
+        "wants_person": bool((call.handover or {}).get("requested")),
+    }
+    try:
+        await hook(session, call.campaign_contact_id, {
+            "status": call.status,
+            "transcript": call.transcript,
+            "final_vars": final_vars,
+            "billed_seconds": call.billed_phone_seconds,
+        })
+    except Exception:
+        logger.exception("Campaign settle failed for call %s", call.id)
+
+
+# ------------------------------------------------------------------- the model
+async def chat(
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]],
+    model: str,
+    temperature: float = 0.3,
+    max_tokens: int = 300,
+) -> dict[str, Any]:
+    """One chat completion with tools. Returns the assistant message
+    {content, tool_calls}. Fixture mode answers from rules, never the network."""
+    if settings.use_fixtures or not (settings.sarvam_api_key or "").strip():
+        return _fixture_reply(messages, tools)
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": messages,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+    }
+    if tools:
+        payload["tools"] = for_llm(tools)
+    async with httpx.AsyncClient(timeout=30) as client:
+        response = await client.post(
+            f"{SARVAM_BASE}/v1/chat/completions",
+            headers={"api-subscription-key": settings.sarvam_api_key or "", "Content-Type": "application/json"},
+            json=payload,
+        )
+        response.raise_for_status()
+        data = response.json()
+    message = (data.get("choices") or [{}])[0].get("message") or {}
+    return {"content": message.get("content") or "", "tool_calls": message.get("tool_calls") or []}
+
+
+def _fixture_reply(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> dict[str, Any]:
+    """Deterministic stand-in for the model: enough to exercise tools and checks."""
+    last = messages[-1] if messages else {}
+    if last.get("role") == "tool":
+        try:
+            data = json.loads(last.get("content") or "{}")
+        except ValueError:
+            data = {}
+        passages = (data.get("data") or {}).get("passages") or []
+        if passages:
+            return {"content": passages[0].split("\n")[0][:200], "tool_calls": []}
+        return {"content": data.get("say") or "Okay.", "tool_calls": []}
+    text = str(last.get("content") or "")
+    low = text.lower()
+    system = str(messages[0].get("content") or "") if messages else ""
+    names = {t["function"]["name"] for t in tools}
+
+    def call(name: str, args: dict[str, Any]) -> dict[str, Any]:
+        return {"content": "", "tool_calls": [
+            {"id": f"fx-{name}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
+        ]}
+
+    if any(w in low for w in ("person", "human", "manager", "insaan")) and TRANSFER in names:
+        return call(TRANSFER, {"reason": "Caller asked for a person."})
+    if any(w in low for w in ("bye", "thank you, that's all", "that is all")) and END_CALL in names:
+        return call(END_CALL, {"reason": "Caller finished."})
+    # Answer from a fact whose label shares a word with the question.
+    block = system.split("BUSINESS FACTS (say these word for word):", 1)[-1].split("\n\n", 1)[0]
+    words = {w for w in re.findall(r"\w+", low) if len(w) > 2}
+    for row in block.splitlines():
+        if row.startswith("- ") and ":" in row:
+            label, value = row[2:].split(":", 1)
+            if words & {w.lower() for w in re.findall(r"\w+", label)}:
+                return {"content": f"{label.strip()} is {value.strip()}. Anything else I can help with?",
+                        "tool_calls": []}
+    if SEARCH_KNOWLEDGE in names and words:
+        return call(SEARCH_KNOWLEDGE, {"query": text})
+    return {"content": "Thank you. Could you tell me a little more about what you need?", "tool_calls": []}
+
+
+# ------------------------------------------------------------------ text test
+async def test_turn(
+    session: AsyncSession, agent: Agent, call: AgentCall, history: list[dict[str, str]], text: str
+) -> dict[str, Any]:
+    """One caller turn of a text test: the same prompt, tools and checks as a call."""
+    runtime = await runtime_for(session, agent)
+    messages: list[dict[str, Any]] = [
+        {"role": "system", "content": runtime["system_prompt"]},
+        {"role": "assistant", "content": runtime["opening_line"]},
+    ]
+    context = [runtime["opening_line"]]
+    for item in history[-20:]:
+        role = "user" if item.get("role") in ("caller", "user") else "assistant"
+        content = str(item.get("text") or "")[:1000]
+        messages.append({"role": role, "content": content})
+        if role == "user":
+            context.append(content)
+    hint = L.reply_language_hint(text, [agent.language, *(agent.extra_languages or [])])
+    if hint:
+        messages.append({"role": "system", "content": hint})
+    messages.append({"role": "user", "content": text})
+    context.append(text)
+
+    transcript = list(call.transcript or [])
+    transcript.append({"role": "caller", "text": text, "at_seconds": None})
+    tool_log: list[dict[str, Any]] = []
+    action: str | None = None
+    reply = ""
+    for _ in range(MAX_TOOL_ROUNDS):
+        message = await chat(messages, runtime["tools"], runtime["llm"]["model"])
+        tool_calls = message.get("tool_calls") or []
+        if not tool_calls:
+            reply = message.get("content") or ""
+            break
+        if message.get("content"):
+            reply = message["content"]  # said alongside the tool call, e.g. a goodbye
+        messages.append({"role": "assistant", "content": message.get("content") or "", "tool_calls": tool_calls})
+        for tc in tool_calls:
+            fn = tc.get("function") or {}
+            name = str(fn.get("name") or "")
+            try:
+                args = json.loads(fn.get("arguments") or "{}")
+            except ValueError:
+                args = {}
+            result = await run_tool(session, call, agent, name, args)
+            tool_log.append({"name": name, "arguments": args, "result": result})
+            context.append(json.dumps(result, ensure_ascii=False))
+            messages.append({"role": "tool", "tool_call_id": tc.get("id") or name,
+                             "content": json.dumps(result, ensure_ascii=False)})
+            if result.get("action"):
+                action = result["action"]
+                reply = reply or result.get("say") or ""
+        if action:
+            break
+
+    for name, args in safety_net(text, [t["name"] for t in tool_log]):
+        result = await run_tool(session, call, agent, name, args)
+        tool_log.append({"name": name, "arguments": args, "result": result, "safety_net": True})
+        if result.get("action"):
+            action = result["action"]
+            reply = result.get("say") or reply
+        elif name == RECORD_OUTCOME:
+            reply = L.line(L.OPT_OUT_LINES, agent.language)
+
+    checked = guard_reply(
+        reply or L.line(L.CONFIRM_LATER, agent.language),
+        runtime["facts"],
+        context,
+        language=agent.language,
+        max_sentences=runtime["turn"]["max_sentences"],
+        max_words=runtime["turn"]["max_words"],
+    )
+    transcript.append({"role": "agent", "text": checked.text, "at_seconds": None})
+    call.transcript = transcript
+    if action == "end":
+        call.status = AgentCallStatus.COMPLETED
+        call.ended_at = utcnow_naive()
+    elif action == "transfer":
+        call.status = AgentCallStatus.TRANSFERRED
+        call.ended_at = utcnow_naive()
+    await session.commit()
+    return {
+        "reply": checked.text,
+        "tool_calls": tool_log,
+        "action": action,
+        "call_id": call.id,
+        "checks": {"changed": checked.changed, "unverified_numbers": checked.unverified,
+                   "shortened": checked.shortened},
+    }
+
+
+# ---------------------------------------------------------------- the builder
+_FACT_LINE = re.compile(r"^\s*[-•*]?\s*([^:\n]{2,60}?)\s*[:=\-–]\s*(.*\d.*)$")
+
+DRAFT_PROMPT = """You write phone-call agents for Indian small businesses.
+From the business owner's description, return ONLY a JSON object with keys:
+"name" (a short friendly name for the agent, like "Front desk" or "Bookings"), "instructions" (what the agent does on calls, 4-8 plain sentences, second person, no lists unless questions),
+"facts" (list of {{"label","value"}} copied word for word from the description: every price, fee, timing, address, phone number, offer),
+"handover_rules" (one sentence: when to pass the call to a person),
+"opening" (first line in {language}, at most 25 words, must say it is an AI assistant of {business}).
+Direction: {direction}. Job: {job}. Do not invent any price, number or policy that is not in the description."""
+
+
+def extract_facts(description: str) -> list[dict[str, str]]:
+    """'Consultation fee: Rs 500' lines, word for word. The AI draft may add more."""
+    facts = []
+    for row in (description or "").splitlines():
+        m = _FACT_LINE.match(row)
+        if m:
+            facts.append({"label": m.group(1).strip()[:80], "value": m.group(2).strip()[:200]})
+    return facts[:60]
+
+
+async def draft_agent(
+    session: AsyncSession,
+    tenant_id: str,
+    description: str,
+    language: str,
+    direction: str,
+    template_id: str | None,
+    business: str | None,
+) -> dict[str, Any]:
+    """Step 1 of the builder: from a description to an unsaved agent."""
+    lang = L.normalize(language)
+    business = (business or await business_name(session, tenant_id, "")).strip() or "our business"
+    template = templates.get(template_id)
+    if template is None:
+        template_id = "receptionist" if direction == "inbound" else "lead_qualifier"
+        template = templates.get(template_id)
+    assert template is not None
+    facts = extract_facts(description)
+    draft: dict[str, Any] = {
+        "name": f"{template['title']}",
+        "instructions": template["instructions"].replace("{business}", business),
+        "facts": facts,
+        "handover_rules": "Hand over to a person for complaints, refunds, and anything you cannot answer.",
+        "opening": None,
+    }
+    if not settings.use_fixtures and (settings.sarvam_api_key or "").strip():
+        prompt = DRAFT_PROMPT.format(language=L.NAMES[lang], business=business, direction=direction,
+                                     job=template["title"])
+        try:
+            message = await chat(
+                [{"role": "system", "content": prompt}, {"role": "user", "content": description[:6000]}],
+                [], settings.agent_llm_model, temperature=0.2, max_tokens=2000,
+            )
+            parsed = _parse_json(message.get("content") or "")
+            if parsed:
+                draft.update({k: parsed[k] for k in ("name", "instructions", "handover_rules", "opening")
+                              if isinstance(parsed.get(k), str) and parsed[k].strip()})
+                ai_facts = [
+                    {"label": str(f.get("label", ""))[:80], "value": str(f.get("value", ""))[:200]}
+                    for f in parsed.get("facts") or [] if isinstance(f, dict) and f.get("value")
+                ]
+                # Keep only facts whose numbers really are in the description.
+                draft["facts"] = _merge_facts(facts, [f for f in ai_facts if _grounded(f, description)])
+        except Exception:
+            logger.exception("AI draft failed; returning the template draft")
+    opening = draft.pop("opening")
+    now = utcnow_naive().replace(microsecond=0)
+    return {
+        "id": None,
+        "tenant_id": tenant_id,
+        "name": str(draft["name"])[:120],
+        "template": template_id,
+        "direction": direction,
+        "language": lang,
+        "extra_languages": [] if lang == "en" else ["en"],
+        "instructions": str(draft["instructions"])[:8000],
+        "first_line": opening if direction != "inbound" else None,
+        "greeting": opening if direction == "inbound" else None,
+        "voice_id": None,
+        "voice_settings": {},
+        "facts": draft["facts"],
+        # The owner's own words stay as the agent's knowledge, so nothing they
+        # wrote is lost if the AI-written instructions leave it out.
+        "knowledge": description.strip()[:8000],
+        "connectors": [],
+        "transfer_number": None,
+        "handover_rules": str(draft["handover_rules"])[:1000],
+        "record_calls": False,
+        "max_call_seconds": 300,
+        "status": "draft",
+        "version": 0,
+        "created_at": now,
+        "updated_at": now,
+    }
+
+
+def _parse_json(text: str) -> dict[str, Any] | None:
+    match = re.search(r"\{.*\}", text or "", re.DOTALL)
+    if not match:
+        return None
+    try:
+        value = json.loads(match.group())
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _grounded(fact: dict[str, str], description: str) -> bool:
+    from agent_brain.guard import numbers_in
+
+    nums = numbers_in(fact["value"])
+    return not nums or nums <= numbers_in(description)
+
+
+def _merge_facts(first: list[dict[str, str]], more: list[dict[str, str]]) -> list[dict[str, str]]:
+    seen = {f["value"] for f in first}
+    out = list(first)
+    for f in more:
+        if f["value"] not in seen:
+            out.append(f)
+            seen.add(f["value"])
+    return out[:60]
