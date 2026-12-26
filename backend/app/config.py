@@ -72,6 +72,21 @@ class Settings(BaseSettings):
     # /campaigns/tick each minute, so running campaigns keep dialling when no
     # one has the app open. Unset disables the route.
     campaign_tick_secret: Optional[str] = None
+    # App connectors through Composio (app/core/connectors). Project API key
+    # (ak_...) from dashboard.composio.dev; missing key = fixture mode, where
+    # connections and actions are simulated and nothing reaches a real app.
+    composio_api_key: Optional[str] = None
+    composio_base_url: str = "https://backend.composio.dev/api/v3.1"
+    # Optional JSON {"<toolkit slug>": "ac_..."}. Toolkits not listed use (or
+    # create) a Composio-managed auth config on first connect.
+    composio_auth_configs: Optional[str] = None
+    # Optional JSON {"<toolkit slug>": "20251027_00"} pinning toolkit versions
+    # for execution. Unset = latest.
+    composio_toolkit_versions: Optional[str] = None
+    # Longest a tool may hold a live call. A slower tool returns "pending" and
+    # finishes in the background, so the caller is never left in silence.
+    connectors_live_timeout_seconds: float = 4.0
+    connectors_after_call_timeout_seconds: float = 25.0
     # Bearer token for GET /metrics in production; unset hides the route there.
     metrics_token: Optional[str] = None
 

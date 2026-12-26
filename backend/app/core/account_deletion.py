@@ -49,6 +49,10 @@ async def purge_tenant_records(session: AsyncSession, tenant_id: str) -> List[st
         result = await session.execute(stmt)
         if (getattr(result, "rowcount", 0) or 0) > 0:
             deleted.append(label)
+    # App connections: removed at Composio too, so no token outlives the business.
+    from app.core.connectors.service import purge_tenant as purge_connectors
+
+    deleted.extend(await purge_connectors(session, tenant_id))
     return deleted
 
 
