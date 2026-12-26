@@ -34,7 +34,6 @@ from loguru import logger
 from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
 from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
 from pipecat.audio.vad.silero import SileroVADAnalyzer
-from pipecat.audio.vad.vad_analyzer import VADParams
 from pipecat.frames.frames import (
     BotStartedSpeakingFrame,
     BotStoppedSpeakingFrame,
@@ -47,6 +46,7 @@ from pipecat.frames.frames import (
     LLMContextFrame,
     LLMFullResponseEndFrame,
     LLMFullResponseStartFrame,
+    LLMMessagesAppendFrame,
     LLMTextFrame,
     MetricsFrame,
     OutputAudioRawFrame,
@@ -73,7 +73,6 @@ from pipecat.serializers.base_serializer import FrameSerializer
 from pipecat.serializers.plivo import PlivoFrameSerializer
 from pipecat.services.llm_service import FunctionCallParams
 from pipecat.services.sarvam.llm import SarvamLLMService
-from pipecat.services.sarvam.stt import SarvamSTTService
 from pipecat.services.sarvam.tts import SarvamTTSService
 from pipecat.transcriptions.language import Language
 from pipecat.transports.websocket.fastapi import (
@@ -84,6 +83,10 @@ from pipecat.workers.runner import WorkerRunner
 
 from call_engine.agent import TRANSFER_TOOL, AgentConfig
 from call_engine.costs import CallUsage
+from call_engine.fast import fixed_lines, latency
+from call_engine.fast import wiring as fast_wiring
+from call_engine.fast.processors import LeadTrim, Warmup
+from call_engine.fast.tuning import Tuning
 from call_engine.runtime import LLM_MODEL, Runtime, TurnLimits, as_runtime
 
 # The agent's brain (backend/agent_brain): reply guard, safety net, language
@@ -960,6 +963,7 @@ def build_worker(
     on_turn: TurnFn | None = None,
     sample_rate: int = PHONE_SAMPLE_RATE,
     taps: list[TranscriptTap] | None = None,
+    label: str = "call",
 ) -> PipelineWorker:
     """Wire hearing, thinking and speaking between the line's input and output.
 
@@ -969,10 +973,8 @@ def build_worker(
     runtime = as_runtime(agent)
     state = state or CallState.for_runtime(runtime)
     language = pipecat_language(runtime.bcp47)
-    stt = SarvamSTTService(
-        api_key=sarvam_api_key,
-        settings=SarvamSTTService.Settings(model=STT_MODEL, language=language),
-    )
+    tuning = Tuning.from_env()
+    stt = fast_wiring.make_stt(tuning, api_key=sarvam_api_key, model=STT_MODEL, language=language)
     llm_kw: dict[str, Any] = {"model": runtime.llm.model or LLM_MODEL}
     if runtime.llm.temperature is not None:
         llm_kw["temperature"] = runtime.llm.temperature
@@ -999,7 +1001,8 @@ def build_worker(
     user_agg, assistant_agg = LLMContextAggregatorPair(
         context,
         user_params=LLMUserAggregatorParams(
-            vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=0.5)),
+            vad_analyzer=SileroVADAnalyzer(params=fast_wiring.vad_params(tuning)),
+            **fast_wiring.turn_params(tuning, runtime.bcp47),
         ),
     )
 
@@ -1022,6 +1025,7 @@ def build_worker(
     pipeline = Pipeline(
         [
             transport.input(),
+            *([Warmup(llm, runtime.system_prompt)] if tuning.warm_llm else []),
             stt,
             tap,
             user_agg,
@@ -1029,6 +1033,8 @@ def build_worker(
             llm,
             guard,
             tts,
+            fixed_lines.CachedLinePlayer(),
+            *([LeadTrim()] if tuning.trim_lead else []),
             agent_tap,
             meter,
             transport.output(),
@@ -1044,7 +1050,31 @@ def build_worker(
             enable_metrics=True,
             enable_usage_metrics=True,
         ),
+        observers=[latency.observer(label)],
     )
+
+
+def opening_frames(runtime: Runtime, api_key: str, sample_rate: int) -> list[Frame]:
+    """The opening line: from cached audio when this agent's line was heard before.
+
+    Cached audio skips TTS, so the line is put in the context directly, as
+    the assistant aggregator would have done for a spoken one.
+    """
+    tuning = Tuning.from_env()
+    voice = fixed_lines.Voice(
+        model=runtime.tts_model, speaker=runtime.tts_voice or "", language=runtime.bcp47,
+        pace=runtime.voice.pace, sample_rate=sample_rate,
+    )
+    text = runtime.opening_line
+    if tuning.cache_lines and voice.speaker and text.strip():
+        audio = fixed_lines.lookup(voice, text)
+        if audio:
+            return [
+                LLMMessagesAppendFrame(messages=[{"role": "assistant", "content": text}], run_llm=False),
+                fixed_lines.CachedSpeechFrame(text=text, audio=audio, sample_rate=sample_rate),
+            ]
+        fixed_lines.prefetch(api_key, voice, text)
+    return [TTSSpeakFrame(text)]
 
 
 async def _converse(
@@ -1106,7 +1136,7 @@ async def _converse(
     worker = build_worker(
         transport, agent=runtime, usage=usage, sarvam_api_key=sarvam_api_key,
         transcript=transcript, speech=speech, handover=handover, tools=tools,
-        state=state, on_turn=on_turn, sample_rate=sample_rate, taps=taps,
+        state=state, on_turn=on_turn, sample_rate=sample_rate, taps=taps, label=label,
     )
     built.append(worker)
     if handover is not None and on_handover_ready is not None:
@@ -1123,7 +1153,7 @@ async def _converse(
     async def _connected(_transport, _client):
         nonlocal limit_task
         limit_task = asyncio.create_task(hang_up_at_limit())
-        await worker.queue_frames([TTSSpeakFrame(runtime.opening_line)])
+        await worker.queue_frames(opening_frames(runtime, sarvam_api_key, sample_rate))
 
     @transport.event_handler("on_client_disconnected")
     async def _disconnected(_transport, _client):
