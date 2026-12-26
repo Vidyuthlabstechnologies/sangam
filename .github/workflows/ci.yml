@@ -30,6 +30,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install ruff mypy pytest pytest-asyncio pytest-cov httpx
           pip install -r requirements.txt
+          # The call engine and SIP gateway tests run in this job too.
+          pip install -r call_engine/requirements.txt -r ../deploy/sip-trunk/requirements.txt
 
       # Blocking: only rules that find real bugs (undefined names, redefinitions,
       # syntax errors). A missing import once shipped here and was swallowed at runtime.
