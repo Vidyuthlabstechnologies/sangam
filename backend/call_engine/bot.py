@@ -103,7 +103,7 @@ except ImportError as _exc:  # pragma: no cover - the image always ships it
 if TYPE_CHECKING:
     from agent_brain.guard import GuardResult
 
-__all__ = ["LLM_MODEL", "STT_MODEL", "build_worker", "run_app_test", "run_call"]
+__all__ = ["LLM_MODEL", "STT_MODEL", "build_worker", "run_app_test", "run_call", "run_media_call"]
 
 STT_MODEL = "saaras:v4"
 PHONE_SAMPLE_RATE = 8000
@@ -949,6 +949,29 @@ class RawPCMSerializer(FrameSerializer):
 # ---- the pipeline --------------------------------------------------------------------
 
 
+def sarvam_services(runtime: Runtime, sarvam_api_key: str) -> tuple[Any, Any, Any]:
+    """Hearing, thinking and speaking for one call: Saaras, the agent's LLM, Bulbul."""
+    language = pipecat_language(runtime.bcp47)
+    # The fast path's realtime, VAD-gated recogniser unless CALL_FAST_STT=streaming.
+    stt = fast_wiring.make_stt(Tuning.from_env(), api_key=sarvam_api_key, model=STT_MODEL, language=language)
+    llm_kw: dict[str, Any] = {"model": runtime.llm.model or LLM_MODEL}
+    if runtime.llm.temperature is not None:
+        llm_kw["temperature"] = runtime.llm.temperature
+    if runtime.llm.max_tokens is not None:
+        llm_kw["max_tokens"] = runtime.llm.max_tokens
+    llm = SarvamLLMService(api_key=sarvam_api_key, settings=SarvamLLMService.Settings(**llm_kw))
+    tts_kw: dict[str, Any] = {"model": runtime.tts_model, "voice": runtime.tts_voice, "language": language}
+    if runtime.voice.pace is not None:
+        tts_kw["pace"] = runtime.voice.pace
+    tts = SarvamTTSService(api_key=sarvam_api_key, settings=SarvamTTSService.Settings(**tts_kw))
+    return stt, llm, tts
+
+
+# What build_worker gets its services from. Only the local SIP end-to-end run
+# (call_engine/sip/e2e.py) swaps it, for fakes that bill nothing.
+make_services: Callable[[Runtime, str], tuple[Any, Any, Any]] = sarvam_services
+
+
 def build_worker(
     transport: FastAPIWebsocketTransport,
     *,
@@ -972,19 +995,8 @@ def build_worker(
     """
     runtime = as_runtime(agent)
     state = state or CallState.for_runtime(runtime)
-    language = pipecat_language(runtime.bcp47)
     tuning = Tuning.from_env()
-    stt = fast_wiring.make_stt(tuning, api_key=sarvam_api_key, model=STT_MODEL, language=language)
-    llm_kw: dict[str, Any] = {"model": runtime.llm.model or LLM_MODEL}
-    if runtime.llm.temperature is not None:
-        llm_kw["temperature"] = runtime.llm.temperature
-    if runtime.llm.max_tokens is not None:
-        llm_kw["max_tokens"] = runtime.llm.max_tokens
-    llm = SarvamLLMService(api_key=sarvam_api_key, settings=SarvamLLMService.Settings(**llm_kw))
-    tts_kw: dict[str, Any] = {"model": runtime.tts_model, "voice": runtime.tts_voice, "language": language}
-    if runtime.voice.pace is not None:
-        tts_kw["pace"] = runtime.voice.pace
-    tts = SarvamTTSService(api_key=sarvam_api_key, settings=SarvamTTSService.Settings(**tts_kw))
+    stt, llm, tts = make_services(runtime, sarvam_api_key)
 
     # The opening line is spoken straight away (see _converse) and lands in the
     # context as the agent's first turn, so the AI disclosure is said word for
@@ -1242,5 +1254,46 @@ async def run_app_test(
     await _converse(
         transport, runtime=runtime, usage=usage, sarvam_api_key=sarvam_api_key,
         label="app test", sample_rate=APP_TEST_SAMPLE_RATE, transcript=transcript,
+        run_tool=run_tool, on_turn=on_turn,
+    )
+
+
+async def run_media_call(
+    websocket: Any,
+    *,
+    media_format: str,
+    call_id: str,
+    agent: AgentConfig | Runtime,
+    usage: CallUsage,
+    sarvam_api_key: str,
+    transcript: list[dict[str, str]] | None = None,
+    transfer: TransferFn | None = None,
+    on_handover_ready: Callable[[Handover], None] | None = None,
+    on_control: Callable[[dict[str, Any]], None] | None = None,
+    run_tool: ToolRunner | None = None,
+    on_turn: TurnFn | None = None,
+) -> None:
+    """Hold one phone conversation on an accepted raw media websocket (SIP gateway / Asterisk).
+
+    The same pipeline as `run_call`; only the wire differs: raw G.711 (or
+    PCM) binary frames and JSON commands (call_engine/media_ws.py). The
+    pipeline runs at the wire's own rate, 8 kHz for G.711.
+    """
+    from call_engine.media_ws import FORMATS, MediaSocketSerializer
+
+    serializer = MediaSocketSerializer(media_format, on_control=on_control)
+    transport = FastAPIWebsocketTransport(
+        websocket=websocket,
+        params=FastAPIWebsocketParams(
+            audio_in_enabled=True,
+            audio_out_enabled=True,
+            add_wav_header=False,
+            serializer=serializer,
+        ),
+    )
+    await _converse(
+        transport, runtime=as_runtime(agent), usage=usage, sarvam_api_key=sarvam_api_key,
+        label=f"sip call {call_id}", sample_rate=FORMATS[media_format], transcript=transcript,
+        serializer=serializer, transfer=transfer, on_handover_ready=on_handover_ready,
         run_tool=run_tool, on_turn=on_turn,
     )
