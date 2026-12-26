@@ -71,6 +71,20 @@
       "what": "Which agent answers which forwarded business line (JSON). Not a password, but it holds phone numbers."
     },
     {
+      "env": "S3_ACCESS_KEY", "name": "sangam-s3-access-key", "services": ["backend"],
+      "kind": "provider", "format": "^GOOG[A-Z0-9]{20,}$",
+      "required": { "staging": false, "production": false },
+      "what": "HMAC access ID for the private voice-samples bucket (Cloud Storage, S3-compatible). Without it no voice samples are stored.",
+      "getIt": "Create the bucket first (see storage in this file), then Cloud Storage > Settings > Interoperability > Create a key for a service account: pick sangam-backend-run"
+    },
+    {
+      "env": "S3_SECRET_KEY", "name": "sangam-s3-secret-key", "services": ["backend"],
+      "kind": "provider", "format": "^[A-Za-z0-9+/]{40}$",
+      "required": { "staging": false, "production": false },
+      "what": "The HMAC secret shown once next to that access ID.",
+      "getIt": "Same page, shown once when the key is made"
+    },
+    {
       "env": "COMPOSIO_API_KEY", "name": "sangam-composio-api-key", "services": ["backend"],
       "kind": "provider", "format": "^ak_[A-Za-z0-9_-]{8,}$",
       "required": { "staging": false, "production": false },
@@ -82,9 +96,15 @@
     }
   ],
 
+  "storage": {
+    "voiceSamples": { "production": "sangam-voice-samples", "staging": "sangam-staging-voice-samples" },
+    "create": "gcloud storage buckets create gs://sangam-voice-samples --project vidyuthlabs-514315 --location asia-south1 --uniform-bucket-level-access --public-access-prevention",
+    "what": "Private bucket for consented voice samples (PR 28). deploy.ps1 points S3_* at it only when it exists."
+  },
+
   "pending": [
     "Payments for web subscriptions: no provider chosen yet (BILLING_PROVIDER unset in production, so checkout answers 503 and plans are switched on by an admin). Keys get added once the owner picks a payment company.",
-    "Voice cloning or voice sample storage: anything the voices thread adds."
+    "Voice cloning (PR 28) needs no new key: it uses SARVAM_API_KEY with Sarvam's voice cloning beta on that account. Consented voice samples are kept only if the storage bucket below exists."
   ],
 
   "plainSettings": [
@@ -93,6 +113,8 @@
     { "env": "CALL_ENGINE_URL", "service": "backend", "from": "call-engine SERVICE_URL", "required": false },
     { "env": "PLIVO_FROM_NUMBER", "service": "call-engine", "param": "-PlivoFromNumber", "required": false },
     { "env": "COMPOSIO_AUTH_CONFIGS", "service": "backend", "required": false },
+    { "env": "VOICE_CLONE_LIMIT_PER_TENANT", "service": "backend", "default": 5, "required": false },
+    { "env": "VOICE_CONSENT_TTL_MINUTES", "service": "backend", "default": 15, "required": false },
     { "env": "WEB_APP_URL", "service": "backend", "from": "web SERVICE_URL (also sets ALLOW_ORIGINS)", "param": "-WebAppUrl", "required": false },
     { "env": "BILLING_PROVIDER", "service": "backend", "value": { "staging": "test", "production": "unset until a payment company is chosen" }, "required": false },
     { "env": "SANGAM_FIREBASE_WEB_API_KEY", "service": "web", "public": true, "format": "^AIza[0-9A-Za-z_-]{35}$", "getIt": "Firebase console > Project settings > Your apps > Web app", "required": true },
