@@ -1,0 +1,79 @@
+name: Phone agent proof
+
+# Builds the standalone phone agent test app (offline Telugu/Hindi agent) and
+# the ESP32 call box firmware. Kept apart from the main Android workflow.
+on:
+  pull_request:
+    paths:
+      - "phone-agent/**"
+      - ".github/workflows/phone-agent.yml"
+  push:
+    branches: [main, master]
+    paths:
+      - "phone-agent/**"
+      - ".github/workflows/phone-agent.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: phone-agent-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./phone-agent/android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install NDK and CMake
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "cmake;3.22.1" > /dev/null
+
+      - name: Test the shared logic (speech features, protocol, prompts)
+        run: ./gradlew --no-daemon :core:test
+
+      - name: Build the test APK
+        run: |
+          ./gradlew --no-daemon :app:assembleRelease -PVERSION_NAME="0.1.${{ github.run_number }}" -PVERSION_CODE="${{ github.run_number }}"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/SangamPhoneAgent-0.1.${{ github.run_number }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone-agent-apk
+          path: phone-agent/android/dist/*.apk
+          retention-days: 30
+
+  firmware:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.7
+    defaults:
+      run:
+        shell: bash
+        working-directory: ./phone-agent/callbox-firmware
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and merge into one file for the browser flasher
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py set-target esp32
+          idf.py build
+          cd build
+          python -m esptool --chip esp32 merge_bin -o sangam-callbox-merged.bin @flash_args
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: callbox-firmware
+          path: |
+            phone-agent/callbox-firmware/build/sangam-callbox-merged.bin
+            phone-agent/callbox-firmware/build/sangam_callbox.bin
+          retention-days: 30
