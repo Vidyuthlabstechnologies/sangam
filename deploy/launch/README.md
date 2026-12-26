@@ -1,6 +1,6 @@
 # One-step production launch
 
-`launch.ps1` takes Sangam from "keys in hand" to "live in production", testing at every step, with a way back. Run it yourself, in PowerShell 7, signed in with `gcloud auth login` (an owner of `vidyuthlabs-514315`) and `gh auth login`. Python 3 must be on PATH for the smoke test.
+`launch.ps1` takes Sangam from "keys in hand" to "live in production", testing at every step, with a way back. Run it yourself, in PowerShell 7, signed in with `gcloud auth login` (an owner of `vidyuthlabs-514315`) and `gh auth login`. Python 3 must be on PATH for the smoke test. The web app deploy (Firebase Hosting) also needs Node 20 and `gcloud auth application-default login` once.
 
 ```powershell
 git pull
@@ -55,6 +55,17 @@ Each part has an entry under `components` in `launch.json`, and is skipped while
 Each new key goes under `secrets`, with `env`, `name`, `services`, `kind` (`provider` to ask for, `generate` for random, `managed` or `file` when the part's own script makes it), `required` per stage, `format`, `getIt` and, if there is one, a free read-only `check`. `deploy.ps1` picks up every `provider` and `generate` key whose `services` include `backend`, so a new backend key needs no change to the script.
 
 Order: the backend first, then the call engine and the web app, both given `-BackendUrl`. The backend gets `CALL_ENGINE_URL` from the existing call engine service (Cloud Run addresses never change), so on the very first launch it has none until the next run. Only "call me" test calls need it.
+
+## The web app
+
+The web app is on Firebase Hosting (`sangamitra-ai`), not Cloud Run.
+
+- Staging is the preview channel `staging`.
+- The production candidate is the preview channel `candidate`.
+- Moving traffic releases the candidate's version on the live channel, through the Hosting REST API. A rollback releases the version that was live before.
+- The backend gets the web address as `WEB_APP_URL` and `ALLOW_ORIGINS`, plus the `firebaseapp.com` twin. The address is looked up from the channel, so on the very first launch it is set on the next run.
+- Staging sets `BILLING_PROVIDER=test`. Production leaves it unset until a payment company is chosen, so checkout answers 503 and an admin switches plans on.
+- Add the web host to Firebase Authentication > Settings > Authorized domains once.
 
 ## Cost of running it
 
