@@ -1,0 +1,200 @@
+# Agent, call and tool API contract
+
+Owner: the AI brain thread. Other parts (call engine, connectors, web app,
+mobile app, launch) build against this file. Change it only by PR, and say so
+in the PR title, because several services read the same shapes.
+
+Base: the main backend (FastAPI), no `/api/v1` prefix, like `/campaigns`.
+JSON is snake_case. Lists are always sent, as `[]` when empty.
+
+Two audiences:
+
+| Routes | Who calls them | Auth |
+|---|---|---|
+| `/agents...` | web app, Android app | Firebase bearer token; tenant through `resolve_tenant` |
+| `/internal/...` | call engine (`backend/call_engine/`, own Cloud Run service) | `X-Call-Engine-Secret: <CALL_ENGINE_SECRET>`; 503 when the backend has no secret set |
+
+Call history routes (`GET /calls`, `GET /calls/{id}`, recordings) and lines
+(`/lines`) belong to the telephone engine thread. They read the `agent_calls`
+table described below.
+
+## Tables (backend/app/models/agent.py)
+
+Created by `Base.metadata.create_all` at startup like every other table (the
+repo has no Alembic chain). New nullable columns go in `_ensure_added_columns`
+in `app/main.py`.
+
+- `agents`: one row per agent. `id` is a UUID string, `String(36)`.
+- `agent_calls`: one row per call or test conversation, any engine.
+- `agent_tool_calls`: one row per tool the model asked for during a call,
+  unique on `(call_id, name, args_hash)` so a retried tool call runs once.
+
+## Agent
+
+```json
+{
+  "id": "5a0c...-uuid",
+  "tenant_id": "my-clinic",
+  "name": "Front desk",
+  "template": "receptionist",          // receptionist | lead_qualifier | appointment | collections | survey | order_status | custom
+  "direction": "inbound",              // inbound | outbound | both
+  "language": "hi",                    // hi en te ta kn ml mr gu bn pa od
+  "extra_languages": ["en"],           // may switch to these if the caller does
+  "instructions": "What the agent does, in plain words.",
+  "first_line": null,                  // outbound opening; null = default in the language. Must say it is an AI, or the disclosure is added in front.
+  "greeting": null,                    // inbound opening; same rule
+  "voice_id": "kavya_hi_conversational", // from GET /voices (voices thread); null = engine default
+  "voice_settings": {"pace": 1.0},
+  "facts": [{"label": "Consultation fee", "value": "Rs 500"}],  // quoted word for word; the only prices/numbers the agent may say
+  "knowledge": "Longer text: FAQs, policies, menu. Searched during calls.",
+  "connectors": ["googlecalendar"],    // slugs from GET /connectors, enabled for this agent
+  "transfer_number": "+919812345678",  // E.164; where "talk to a person" goes. null = offer a callback instead
+  "handover_rules": "Hand over for complaints and anything about refunds.",
+  "record_calls": false,
+  "max_call_seconds": 300,
+  "status": "draft",                   // draft | live | archived
+  "version": 3,                        // bumps on every saved change
+  "created_at": "2026-12-26T20:40:00",
+  "updated_at": "2026-12-26T20:40:00"
+}
+```
+
+## Public routes (web and mobile)
+
+| Route | Body | Returns |
+|---|---|---|
+| `GET /agents/templates` | | `[Template]`: `{id, title, description, direction, instructions, outcome_fields, suggested_connectors}` |
+| `GET /agents?tenant_id=` | | `[Agent]` (archived left out) |
+| `POST /agents` | Agent fields (`name`, `instructions` required) | `Agent`, 201 |
+| `POST /agents/draft` | `{description, language, direction, template?, business_name?}` | unsaved `Agent` (no `id`): AI-written `instructions`, `first_line`/`greeting`, `facts` pulled from the description |
+| `GET /agents/{id}` | | `Agent` |
+| `PATCH /agents/{id}` | any Agent fields | `Agent` (version + 1) |
+| `DELETE /agents/{id}` | | 204 (archives; call history stays) |
+| `POST /agents/{id}/publish` | | `Agent` with `status: "live"` |
+| `GET /agents/{id}/prompt` | | `{system_prompt, opening_line, tools}`: what the AI is told, for the "see how it thinks" view |
+| `POST /agents/{id}/test/chat` | `{messages: [{role: "caller"\|"agent", text}], text}` | `{reply, tool_calls: [{name, arguments, result}], action: null\|"transfer"\|"end", call_id}` |
+| `POST /agents/{id}/call-me` | `{phone}` | `{call_id}`; 503 until the call engine is configured |
+
+The 3-step builder is: (1) describe the business (`POST /agents/draft`, or the
+existing onboarding ingest routes), (2) pick job template, language and voice
+(`PATCH`), (3) test by text (`/test/chat`), by voice in the app, or with
+`call-me`, then `publish`.
+
+The in-app voice test (`WS /agents/{id}/test`, 16 kHz PCM16 both ways plus JSON
+transcript frames, as in the mobile contract) runs the real call pipeline, so
+it is served by the call engine, which loads the agent through the runtime
+route below like any call.
+
+## Internal routes (call engine)
+
+### `GET /internal/agents/{agent_id}/runtime?direction=inbound|outbound&call_id=`
+
+Everything the engine needs to run the call. The brain itself runs inside the
+engine's pipeline; the backend is asked only for tools.
+
+```json
+{
+  "agent_id": "5a0c...", "tenant_id": "my-clinic", "version": 3,
+  "direction": "inbound",
+  "language": "hi", "locale": "hi-IN", "extra_languages": ["en"],
+  "system_prompt": "...style rules + business facts + instructions + handover rules...",
+  "opening_line": "नमस्ते, ... मैं AI सहायक हूँ ... यह कॉल रिकॉर्ड हो रही है ...",
+  "voice": {"voice_id": "kavya_hi_conversational", "tts_model": "bulbul:v4-flash", "pace": 1.0},
+  "llm": {"model": "sarvam-105b-conversations", "temperature": 0.3, "max_tokens": 300},
+  "tools": [ {"type": "function", "function": {"name": "transfer_to_human", "description": "...", "parameters": {...}},
+              "x_sangam": {"filler": "एक पल, मैं आपको जोड़ रही हूँ।", "timeout_s": 3, "kind": "builtin"}} ],
+  "facts": [{"label": "Consultation fee", "value": "Rs 500"}],
+  "handover_number": "+919812345678",
+  "record_calls": true,
+  "recording_notice": "यह कॉल रिकॉर्ड हो रही है।",
+  "max_call_seconds": 300,
+  "turn": {"max_words": 35, "max_sentences": 2}
+}
+```
+
+`x_sangam` is ours, not OpenAI's: strip it before sending tools to the LLM.
+`filler` is a line to speak while the tool runs; `timeout_s` is the most the
+tool route will take.
+
+Before a reply goes to TTS, run `agent_brain.guard.guard_reply(text, facts,
+context)`: it shortens over-long turns and replaces any price or number that
+is not in the facts, the knowledge found, the caller's words or a tool result
+with a "let me confirm that" line. The function is pure Python and importable
+by the engine (`backend/agent_brain/`, no `app.*` imports).
+
+### `POST /internal/calls`
+
+```json
+{"agent_id": "5a0c...", "tenant_id": "my-clinic", "direction": "inbound",
+ "from_number": "+919900000000", "to_number": "+918012345678",
+ "engine": "own", "engine_call_id": "plivo-call-uuid",
+ "campaign_contact_id": null, "channel": "phone"}
+```
+
+Returns `{"call_id": "...", "runtime": {...same as above...}}`, so a call needs
+one round trip to start. Repeating the same `engine_call_id` returns the same
+call.
+
+### `POST /internal/calls/{call_id}/events`
+
+One event or `{"events": [...]}`. Each event has `type` and `at` (seconds into
+the call, optional):
+
+| type | fields |
+|---|---|
+| `answered` | |
+| `turn` | `role` (`caller`\|`agent`), `text` |
+| `transfer` | `to`, `result` (`connected`\|`failed`\|`no_answer`) |
+| `recording` | `url`, `seconds` |
+| `ended` | `billed_phone_seconds`, `hangup_cause`, `usage` `{stt_seconds, tts_chars, llm_in, llm_out, llm_cached}`, `cost_inr` `{phone, stt, tts, llm, total}` |
+
+On `ended` the backend works out the outcome, saves the call, adds an opt-out
+to the business's do-not-call list, and runs the connectors' after-call
+actions. Returns `{"ok": true, "status": "..."}`.
+
+### `POST /internal/calls/{call_id}/tools/{name}`
+
+Body: `{"arguments": {...}, "tool_call_id": "..."}` (arguments as the LLM gave
+them). Returns:
+
+```json
+{"status": "done", "say": "short line for the LLM to use", "data": {...}, "action": null}
+```
+
+`status`: `done` | `pending` (still running, `say` tells the caller what will
+happen) | `failed` | `not_allowed`. `action`: `null` | `"transfer"` (with
+`data.number`) | `"end"`. The engine does the phone part of `transfer` and
+`end`; everything else is the backend's.
+
+Built-in tools (defined in `backend/agent_brain/tools.py`):
+
+| name | arguments | effect |
+|---|---|---|
+| `transfer_to_human` | `reason` | `action: "transfer"` to `transfer_number`; with none, `say` offers a callback and records `callback_requested` |
+| `end_call` | `reason` | `action: "end"` |
+| `record_outcome` | `summary`, `outcome`, `opt_out`, `callback_requested`, `callback_time`, `fields` (object) | merges into the call's outcome; `opt_out` adds the number to do-not-call |
+| `search_knowledge` | `query` | top passages from the agent's knowledge and facts |
+
+Connector tools (backend/app/core/connectors/, connectors thread) are merged
+into `tools` for the connectors the business enabled with an active
+connection, and run through the same route.
+
+### Outcome (stored on `agent_calls.outcome`)
+
+```json
+{"summary": "Booked a 4 pm visit on Monday.", "outcome": "booked",
+ "opt_out": false, "callback_requested": false, "callback_time": null,
+ "fields": {"name": "Ravi", "requirement": "2BHK"},
+ "transferred": false}
+```
+
+`outcome` is free text from the template's list (e.g. `booked`, `interested`,
+`not_interested`, `paid`, `promised_to_pay`, `wrong_number`, `answered`).
+
+## Settings
+
+| Env var | Secret (prod / staging) | Required | Read by |
+|---|---|---|---|
+| `CALL_ENGINE_SECRET` | `sangam-call-engine-secret` / `sangam-staging-call-engine-secret` | for live calls | backend and call engine (same value) |
+| `CALL_ENGINE_URL` | plain env | for `call-me` | backend |
+| `AGENT_LLM_MODEL` | plain env, default `sarvam-105b-conversations` | no | backend (draft writer, text test) |
