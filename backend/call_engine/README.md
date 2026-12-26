@@ -44,6 +44,29 @@ uvicorn call_engine.server:app --port 8080
 Calls are refused outside 09:00 to 21:00 IST, and with 429 when
 `CALL_ENGINE_MAX_ACTIVE_CALLS` (default 4) are already running.
 
+## Incoming calls from a business's existing number
+
+The business keeps its number and sets call forwarding on it (all calls, or
+only when busy or unanswered) to its Plivo line. The engine answers calls to
+that line with the agent named for it in `CALL_ENGINE_LINES`:
+
+```json
+{ "918012345678": { "business": "ML Dynamic Solutions", "language": "hi",
+                    "instructions": "Answer questions about site visits and book one." } }
+```
+
+In Plivo, an Application with Answer URL `<engine>/plivo/inbound` and Hangup
+URL `<engine>/plivo/inbound/hangup` (both POST) is assigned to the line. Both
+routes accept only requests carrying a valid `X-Plivo-Signature-V3`. A call to
+a line with no agent, or while every call slot is busy, is hung up unanswered
+so the caller pays nothing. The greeting says the caller is speaking to an AI
+assistant. Forwarding is incoming only: calls the agent places still show the
+Plivo number, as Indian rules require of cloud lines.
+
+On a mobile number, forwarding is set from the phone (`**21*<line>#` for all
+calls, `**67*` busy, `**61*` unanswered, `**62*` unreachable; `##002#` cancels).
+Forwarded minutes may be charged by the business's own operator.
+
 ## Deploy (Cloud Run, Mumbai)
 
 `deploy/cloudrun/deploy-call-engine.ps1` (run it yourself; `-DryRun` first).
@@ -58,4 +81,6 @@ allowance (180,000 vCPU-seconds, shared with the main backend). No GPU.
 - Agents and call records live in memory; they move to the main database next.
 - No per-tenant switch between this engine and Sarvam Voice Agents yet.
 - No live call has been made; that waits for a Plivo account and test number.
-- Incoming calls (a business forwarding its existing number) are next.
+- Incoming calls work by forwarding; the business's own operator line (SIP) is next.
+- With no warm instance, the first incoming call after a quiet spell may ring a
+  few seconds longer while the engine starts (not measured yet).

@@ -9,6 +9,9 @@ Routes:
     POST /plivo/answer           Plivo fetches the stream XML here on answer
     WS   /plivo/ws               Plivo streams the call's audio here
     POST /plivo/hangup           Plivo reports the end of the call and its bill
+    POST /plivo/inbound          a call to one of our lines (Plivo-signed); the
+                                 business forwards its existing number here
+    POST /plivo/inbound/hangup   end of an incoming call and its bill (Plivo-signed)
 
 Week 1 keeps calls in memory, so run a single instance. Week 3 moves calls and
 agents into the backend database.
@@ -17,6 +20,7 @@ agents into the backend database.
 from __future__ import annotations
 
 import hmac
+import json
 import logging
 import os
 import re
@@ -58,6 +62,9 @@ class Settings:
     # Calls one instance carries at once. A call used about 0.2 vCPU and
     # 220 MB in the simulation, so 4 leaves headroom on 1 vCPU / 1 GiB.
     max_active_calls: int = 4
+    # Agents that answer our Plivo lines, keyed by the line's number in digits
+    # (918012345678). A business forwards its existing number to its line.
+    lines: dict[str, AgentConfig] = field(default_factory=dict)
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -69,6 +76,7 @@ class Settings:
             public_url=os.getenv("CALL_ENGINE_PUBLIC_URL", ""),
             secret=os.getenv("CALL_ENGINE_SECRET", ""),
             max_active_calls=int(os.getenv("CALL_ENGINE_MAX_ACTIVE_CALLS", "4")),
+            lines=parse_lines(os.getenv("CALL_ENGINE_LINES", "")),
         )
 
     def missing(self) -> list[str]:
@@ -83,12 +91,29 @@ class Settings:
         return [k for k, v in names.items() if not v]
 
 
+def digits(number: str) -> str:
+    return re.sub(r"\D", "", number or "")
+
+
+def parse_lines(raw: str) -> dict[str, AgentConfig]:
+    """CALL_ENGINE_LINES: JSON object, line number -> agent config."""
+    if not raw.strip():
+        return {}
+    data = json.loads(raw)
+    return {
+        digits(number): AgentConfig.model_validate({**cfg, "inbound": True})
+        for number, cfg in data.items()
+    }
+
+
 @dataclass
 class CallRecord:
     call_id: str
+    # The other party: who we called, or who called us.
     to: str
     agent: AgentConfig
     status: str = "dialling"
+    direction: str = "outbound"
     plivo_uuid: str | None = None
     usage: CallUsage = field(default_factory=CallUsage)
     transcript: list[dict[str, str]] = field(default_factory=list)
@@ -98,6 +123,7 @@ class CallRecord:
         return {
             "call_id": self.call_id,
             "to": self.to[:-4] + "XXXX",
+            "direction": self.direction,
             "status": self.status,
             "plivo_uuid": self.plivo_uuid,
             "created_at": self.created_at.isoformat(),
@@ -158,8 +184,7 @@ def create_app(settings: Settings | None = None, rates: Rates | None = None) -> 
         if not within_call_window():
             raise HTTPException(status.HTTP_409_CONFLICT, "calls are allowed only 09:00 to 21:00 IST")
 
-        active = sum(1 for r in calls.values() if r.status in ACTIVE_STATUSES)
-        if active >= settings.max_active_calls:
+        if active_calls() >= settings.max_active_calls:
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "all call slots are busy, try again shortly")
 
         rec = CallRecord(call_id=uuid.uuid4().hex, to=body.to, agent=body.agent)
@@ -196,10 +221,10 @@ def create_app(settings: Settings | None = None, rates: Rates | None = None) -> 
         xml = plivo.answer_xml(plivo.ws_url(settings.public_url, rec.call_id, settings.secret))
         return Response(content=xml, media_type="application/xml")
 
-    @app.post("/plivo/hangup")
-    async def hangup(request: Request, call: str, t: str | None = None) -> dict:
-        rec = record_for(call, t)
-        form = {k: str(v) for k, v in (await request.form()).items()}
+    def active_calls() -> int:
+        return sum(1 for r in calls.values() if r.status in ACTIVE_STATUSES)
+
+    def finish(rec: CallRecord, form: dict[str, str]) -> None:
         billed = plivo.billed_seconds(form)
         if billed is not None:
             rec.usage.billed_phone_seconds = billed
@@ -209,6 +234,62 @@ def create_app(settings: Settings | None = None, rates: Rates | None = None) -> 
             "call_cost call_id=%s seconds=%.0f total_inr=%.2f per_min=%s",
             rec.call_id, rec.usage.call_seconds, cost.total, cost.per_minute,
         )
+
+    @app.post("/plivo/hangup")
+    async def hangup(request: Request, call: str, t: str | None = None) -> dict:
+        rec = record_for(call, t)
+        finish(rec, {k: str(v) for k, v in (await request.form()).items()})
+        return {"ok": True}
+
+    async def signed_form(request: Request, path: str) -> dict[str, str]:
+        """The webhook's form fields, or 403 unless Plivo signed it.
+
+        Plivo signs the URL configured on the line, so the check uses our
+        public URL rather than the one the proxy passed us.
+        """
+        form = {k: str(v) for k, v in (await request.form()).items()}
+        url = settings.public_url.rstrip("/") + path
+        if not plivo.signature_ok(
+            settings.plivo_auth_token,
+            "POST",
+            url,
+            request.headers.get("X-Plivo-Signature-V3-Nonce"),
+            request.headers.get("X-Plivo-Signature-V3"),
+            form,
+        ):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "bad Plivo signature")
+        return form
+
+    @app.post("/plivo/inbound")
+    async def inbound(request: Request) -> Response:
+        form = await signed_form(request, "/plivo/inbound")
+        agent = settings.lines.get(digits(form.get("To", "")))
+        if agent is None:
+            log.warning("incoming call to a line with no agent: %s", form.get("To"))
+            xml = plivo.hangup_xml("rejected")
+        elif active_calls() >= settings.max_active_calls:
+            # Not answering keeps the caller from paying for a dead line.
+            xml = plivo.hangup_xml("busy")
+        else:
+            rec = CallRecord(
+                call_id=uuid.uuid4().hex,
+                to=form.get("From", ""),
+                agent=agent,
+                status="answered",
+                direction="inbound",
+                plivo_uuid=form.get("CallUUID"),
+            )
+            remember(rec)
+            xml = plivo.answer_xml(plivo.ws_url(settings.public_url, rec.call_id, settings.secret))
+        return Response(content=xml, media_type="application/xml")
+
+    @app.post("/plivo/inbound/hangup")
+    async def inbound_hangup(request: Request) -> dict:
+        form = await signed_form(request, "/plivo/inbound/hangup")
+        uuid_ = form.get("CallUUID")
+        rec = next((r for r in calls.values() if uuid_ and r.plivo_uuid == uuid_), None)
+        if rec is not None:
+            finish(rec, form)
         return {"ok": True}
 
     @app.websocket("/plivo/ws")

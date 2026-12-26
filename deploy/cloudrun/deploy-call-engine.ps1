@@ -29,6 +29,13 @@
 .PARAMETER PlivoFromNumber
   Your Plivo India number in E.164 without '+', e.g. 918012345678.
 
+.PARAMETER LinesFile
+  Optional JSON file naming the agent that answers each of your Plivo lines,
+  e.g. { "918012345678": { "business": "...", "language": "hi",
+  "instructions": "..." } }. Stored as secret sangam-call-engine-lines and
+  read as CALL_ENGINE_LINES. A business forwards its existing number to its
+  line; see backend/call_engine/README.md.
+
 .PARAMETER DryRun
   Print every step without creating anything or asking for secrets.
 
@@ -43,6 +50,7 @@ param(
     [string]$RuntimeAccountName = 'sangam-call-engine-run',
     [string]$PlivoFromNumber = '',
     [ValidateRange(1, 20)][int]$MaxActiveCalls = 4,
+    [string]$LinesFile = '',
     [switch]$DryRun
 )
 
@@ -53,6 +61,7 @@ $RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $Source = Join-Path $RepoRoot 'backend/call_engine'
 $EngineSecret = 'sangam-call-engine-secret'
 $SarvamSecret = 'sangam-sarvam-api-key'
+$LinesSecret = 'sangam-call-engine-lines'
 $PlivoSecrets = [ordered]@{
     'PLIVO_AUTH_ID' = 'sangam-plivo-auth-id'
     'PLIVO_AUTH_TOKEN' = 'sangam-plivo-auth-token'
@@ -130,6 +139,17 @@ foreach ($envName in $PlivoSecrets.Keys) {
     if (Test-Secret $name) { $secretRefs += ",$envName=${name}:latest"; $readable += $name }
 }
 
+if ($LinesFile) {
+    $linesJson = Get-Content -Raw -Path $LinesFile
+    $null = $linesJson | ConvertFrom-Json   # fail early on a typo
+    if ($DryRun) { Write-Host "  ${LinesSecret}: would store $LinesFile" }
+    else { Set-SecretValue $LinesSecret $linesJson; Write-Host "  stored $LinesSecret" }
+}
+if (($DryRun -and $LinesFile) -or (-not $DryRun -and (Test-Secret $LinesSecret))) {
+    $secretRefs += ",CALL_ENGINE_LINES=${LinesSecret}:latest"
+    $readable += $LinesSecret
+}
+
 Step 'Service account that can read only these secrets'
 $runtimeEmail = "$RuntimeAccountName@$ProjectId.iam.gserviceaccount.com"
 if (-not $DryRun) {
@@ -168,5 +188,9 @@ if (-not $DryRun) {
     }
     $health = Invoke-RestMethod -Uri "$url/health" -TimeoutSec 90
     Write-Host "  $url/health ready=$($health.ready) missing=$($health.missing -join ', ')"
+    Write-Host '  For incoming calls, in the Plivo console create an Application with'
+    Write-Host "    Answer URL  $url/plivo/inbound  (POST)"
+    Write-Host "    Hangup URL  $url/plivo/inbound/hangup  (POST)"
+    Write-Host '  and assign your number to it.'
 }
 Write-Host 'Done.' -ForegroundColor Green
