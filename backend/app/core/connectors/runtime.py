@@ -257,11 +257,18 @@ async def run_connector_tool(
     arguments: Any,
     language: Optional[str] = None,
     call_context: Optional[Dict[str, Any]] = None,
+    enabled_slugs: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
-    """Run one live action the LLM asked for. Always returns within the live timeout."""
+    """Run one live action the LLM asked for. Always returns within the live timeout.
+
+    enabled_slugs is the agent's own app list (Agent.connectors); an app not in
+    it is refused even if its actions are switched on here.
+    """
     action = catalog.ACTIONS.get(name or "")
     if action is None or action.phase != "live":
         return _result("not_allowed", "That tool is not available. Carry on without it.")
+    if enabled_slugs is not None and action.slug not in {x.lower() for x in enabled_slugs}:
+        return _result("not_allowed", f"{action.title} is not set up for this agent. Carry on without it.")
     allowed = await _available(session, tenant_id, agent_id)
     item = allowed.get(action.key)
     if item is None:
@@ -300,6 +307,7 @@ async def run_after_call_actions(
     agent_id: str,
     call_id: Optional[str],
     outcome: Dict[str, Any],
+    enabled_slugs: Optional[List[str]] = None,
 ) -> List[Dict[str, Any]]:
     """Run every after-call action this agent has enabled, once per call.
 
@@ -314,6 +322,8 @@ async def run_after_call_actions(
     for key, item in allowed.items():
         action = catalog.ACTIONS[key]
         if action.phase != "after_call":
+            continue
+        if enabled_slugs is not None and action.slug not in {x.lower() for x in enabled_slugs}:
             continue
         settings = catalog.with_defaults(action, item["settings"])
         reason = action.skip_if(settings, ctx)

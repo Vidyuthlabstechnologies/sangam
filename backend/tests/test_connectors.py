@@ -162,6 +162,10 @@ async def test_tool_schemas_carry_filler_and_follow_agent_choice(client, db_sess
     agent_tools = await runtime.connector_tool_schemas(db_session, tenant, agent, "te")
     assert {x["function"]["name"] for x in agent_tools} == {"calendar_find_free_slots"}  # inherited default
     assert await runtime.connector_tool_schemas(db_session, tenant, "*", enabled_slugs=["zoho"]) == []
+    refused = await runtime.run_connector_tool(
+        db_session, tenant, "*", "c-sl", "calendar_find_free_slots", {"date": TOMORROW}, enabled_slugs=[]
+    )
+    assert refused["status"] == "not_allowed"
     assert runtime.is_connector_tool("calendar_book_slot")
     assert not runtime.is_connector_tool("sheet_add_lead")  # after-call only
     assert not runtime.is_connector_tool("transfer_to_human")
@@ -329,6 +333,11 @@ async def test_after_call_actions_run_once_and_respect_opt_out(client, db_sessio
     calls.clear()
     await runtime.run_after_call_actions(db_session, tenant, "*", "call-ac", outcome)
     assert calls == []
+
+    only_sheet = await runtime.run_after_call_actions(
+        db_session, tenant, "*", "call-filter", outcome, enabled_slugs=["googlesheets"]
+    )
+    assert [r["action"] for r in only_sheet] == ["sheet_add_lead"]
 
     opted = await runtime.run_after_call_actions(db_session, tenant, "*", "call-opt", {**outcome, "opt_out": True})
     by = {r["action"]: r for r in opted}
