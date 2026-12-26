@@ -33,14 +33,15 @@ def callback_url(public_url: str, path: str, call_id: str, secret: str) -> str:
     return f"{public_url.rstrip('/')}{path}?{query}"
 
 
-def ws_url(public_url: str, call_id: str, secret: str) -> str:
+def ws_url(public_url: str, call_id: str, secret: str, path: str = "/plivo/ws") -> str:
+    """The per-call media websocket URL (Plivo's stream, or /sip/ws for the SIP gateway)."""
     base = public_url.rstrip("/")
     if base.startswith("https://"):
         base = "wss://" + base[len("https://") :]
     elif base.startswith("http://"):
         base = "ws://" + base[len("http://") :]
     query = urlencode({"call": call_id, "t": call_token(secret, call_id)})
-    return f"{base}/plivo/ws?{query}"
+    return f"{base}{path}?{query}"
 
 
 def answer_xml(
