@@ -22,10 +22,10 @@ import logging
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -74,6 +74,12 @@ def _callback_base(request: Request) -> str:
     return base or str(request.base_url).rstrip("/")
 
 
+def _web_app_base() -> str:
+    base = getattr(settings, "web_app_url", None) or settings.app_url or ""
+    base = base.strip().rstrip("/")
+    return base if base.startswith(("https://", "http://localhost", "http://127.0.0.1")) else ""
+
+
 def _composio_failure(exc: ComposioError) -> HTTPException:
     if exc.status == 409:
         return HTTPException(status_code=409, detail=str(exc))
@@ -101,6 +107,14 @@ async def connect_callback(
         status, slug = "unknown", ""
     else:
         status, slug = account.status, account.slug
+    web_base = _web_app_base()
+    if account is not None and account.return_to == "web" and web_base:
+        # Only ever our own configured web app, never a URL from the request.
+        return RedirectResponse(
+            f"{web_base}/connectors?slug={slug}&status={status}",
+            status_code=303,
+            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+        )
     name = catalog.APPS[slug].name if slug in catalog.APPS else "the app"
     text = {
         "active": f"{name} is connected.",
@@ -124,12 +138,14 @@ async def connect(
     slug: str,
     request: Request,
     tenant_id: Optional[str] = Query(None),
+    return_to: Literal["app", "web"] = Query("app"),
     session: AsyncSession = Depends(get_session),
     current_actor: Actor = Depends(get_current_actor),
 ):
+    """return_to=web sends the browser back to the web app's /connectors page instead of the app."""
     tid = await resolve_tenant(session, current_actor, tenant_id)
     try:
-        out = await service.start_connect(session, tid, slug, _callback_base(request))
+        out = await service.start_connect(session, tid, slug, _callback_base(request), return_to)
     except service.ConnectorNotFound:
         raise HTTPException(status_code=404, detail="Unknown app")
     except ComposioError as exc:

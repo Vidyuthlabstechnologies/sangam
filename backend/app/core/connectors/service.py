@@ -101,7 +101,9 @@ def _app(slug: str) -> catalog.App:
     return app
 
 
-async def start_connect(session: AsyncSession, tenant_id: str, slug: str, callback_base: str) -> Dict[str, Any]:
+async def start_connect(
+    session: AsyncSession, tenant_id: str, slug: str, callback_base: str, return_to: str = "app"
+) -> Dict[str, Any]:
     """Begin connecting an app. Returns the hosted page the browser should open."""
     app = _app(slug)
     user_id = await composio_user_id(session, tenant_id)
@@ -122,6 +124,7 @@ async def start_connect(session: AsyncSession, tenant_id: str, slug: str, callba
     account.attempt_hash = _hash(token)
     account.attempt_expires_at = _now() + ATTEMPT_TTL
     account.simulated = not client.live
+    account.return_to = "web" if return_to == "web" else "app"
     await session.flush()
     # An earlier attempt that never finished is dead weight in Composio.
     if previous and previous != account.composio_account_id:

@@ -377,3 +377,15 @@ def test_free_slots_ignore_busy_blocks():
     }
     slots = catalog.free_slots_from(data, {"date": TOMORROW}, {"slot_minutes": 30})
     assert [s.strftime("%H:%M") for s in slots] == ["12:15"]
+
+
+@pytest.mark.asyncio
+async def test_web_users_return_to_the_web_app(client, monkeypatch):
+    monkeypatch.setattr(settings, "app_url", "https://app.example.in/")
+    headers, _ = await _owner(client)
+    r = await client.post("/connectors/googlesheets/connect?return_to=web", headers=headers)
+    attempt = re.search(r"attempt=([^&]+)", r.json()["redirect_url"]).group(1)
+    cb = await client.get(f"/connectors/callback?attempt={attempt}")
+    assert cb.status_code == 303
+    assert cb.headers["location"] == "https://app.example.in/connectors?slug=googlesheets&status=active"
+    assert (await client.post("/connectors/googlesheets/connect?return_to=https://evil.example", headers=headers)).status_code == 422
