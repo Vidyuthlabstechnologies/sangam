@@ -10,9 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-import sys
 import time
-import types
 from types import SimpleNamespace
 from typing import Any
 
@@ -822,9 +820,12 @@ async def test_handover_from_a_tool_dials_the_backends_number(monkeypatch):
     assert spoken == [] and asked == [("agent", "upset", "+918012345678")]
 
 
-@pytest.mark.asyncio
-async def test_reply_guard_checks_each_sentence_and_keeps_turns_short(monkeypatch):
-    pytest.importorskip("pipecat")
+def _chunks(text: str, size: int = 7) -> list[str]:
+    """An LLM reply as it streams: a few characters at a time."""
+    return [text[i: i + size] for i in range(0, len(text), size)]
+
+
+async def _guarded(proc, text: str, *extra) -> str:
     from pipecat.frames.frames import (
         LLMFullResponseEndFrame,
         LLMFullResponseStartFrame,
@@ -832,69 +833,302 @@ async def test_reply_guard_checks_each_sentence_and_keeps_turns_short(monkeypatc
     )
     from pipecat.tests.utils import run_test
 
-    from call_engine.bot import CallState, ReplyGuard
+    frames = [LLMFullResponseStartFrame(), *extra, *[LLMTextFrame(c) for c in _chunks(text)], LLMFullResponseEndFrame()]
+    down, _ = await run_test(proc, frames_to_send=frames)
+    return "".join(f.text for f in down if isinstance(f, LLMTextFrame))
+
+
+@pytest.mark.asyncio
+async def test_reply_guard_checks_each_sentence_and_keeps_turns_short():
+    pytest.importorskip("pipecat")
+    from agent_brain import languages as L
+    from agent_brain.guard import guard_reply
+    from call_engine.bot import CallState, ReplyGuard, load_guard
     from call_engine.runtime import TurnLimits
 
-    seen: list = []
-
-    def guard(text, facts, context):
-        seen.append((text, facts, context))
-        return "मैं पुष्टि करके बताती हूँ।" if "999" in text else text
-
     state = CallState(facts=[{"label": "Fee", "value": "Rs 500"}], caller_lines=["fees?"])
-    proc = ReplyGuard(state, guard, TurnLimits(max_sentences=2))
-    frames = [
-        LLMFullResponseStartFrame(),
-        LLMTextFrame("Fee is Rs "), LLMTextFrame("500. Parking costs Rs 999. "),
-        LLMTextFrame("A third sentence is dropped."),
-        LLMFullResponseEndFrame(),
-    ]
-    down, _ = await run_test(proc, frames_to_send=frames)
-    texts = [f.text for f in down if isinstance(f, LLMTextFrame)]
-    assert texts == ["Fee is Rs 500. ", "मैं पुष्टि करके बताती हूँ। "]
-    assert [s[0] for s in seen] == ["Fee is Rs 500.", "Parking costs Rs 999."]
-    assert seen[0][1] == state.facts and seen[0][2]["caller_text"] == "fees?"
-    assert seen[1][2]["spoken_this_turn"] == "Fee is Rs 500."
+    proc = ReplyGuard(state, load_guard(), TurnLimits(max_sentences=2))
+    reply = "Fee is Rs 500. Parking costs Rs 999. A third sentence is dropped."
+    out = await _guarded(proc, reply)
+    # 999 is in no fact or caller turn: that sentence goes, the confirm line
+    # comes last and keeps a slot, so the third sentence is dropped too.
+    assert out == f"Fee is Rs 500. {L.line(L.CONFIRM_LATER, 'hi')} "
+    assert out.strip() == guard_reply(reply, state.facts, state.guard_context(), "hi", 2, 10_000).text
+    assert state.spoke_this_turn is True
 
 
 @pytest.mark.asyncio
 async def test_reply_guard_without_agent_brain_passes_text_through():
     pytest.importorskip("pipecat")
-    from pipecat.frames.frames import (
-        LLMFullResponseEndFrame,
-        LLMFullResponseStartFrame,
-        LLMTextFrame,
-    )
-    from pipecat.tests.utils import run_test
-
     from call_engine.bot import CallState, ReplyGuard
 
     proc = ReplyGuard(CallState(), None, None)
-    frames = [LLMFullResponseStartFrame(), LLMTextFrame("Rs 2.5 lakh. "), LLMTextFrame("Haan"), LLMFullResponseEndFrame()]
-    down, _ = await run_test(proc, frames_to_send=frames)
-    assert "".join(f.text for f in down if isinstance(f, LLMTextFrame)) == "Rs 2.5 lakh. Haan"
+    assert (await _guarded(proc, "Rs 2.5 lakh. Haan")).strip() == "Rs 2.5 lakh. Haan"
 
 
 def test_guard_is_loaded_from_agent_brain_when_installed(monkeypatch):
     pytest.importorskip("pipecat")
+    import agent_brain.guard
     from call_engine import bot
 
-    monkeypatch.setattr(bot, "_guard_checked", False)
-    monkeypatch.setattr(bot, "_guard_fn", None)
-    pkg = types.ModuleType("agent_brain")
-    mod = types.ModuleType("agent_brain.guard")
-
-    def guard_reply(text, facts, context):
-        return text
-
-    mod.guard_reply = guard_reply  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "agent_brain", pkg)
-    monkeypatch.setitem(sys.modules, "agent_brain.guard", mod)
-    assert bot.load_guard() is guard_reply
-
-    monkeypatch.setattr(bot, "_guard_checked", False)
-    monkeypatch.setitem(sys.modules, "agent_brain.guard", None)  # not importable
+    assert bot.load_guard() is agent_brain.guard.guard_reply
+    monkeypatch.setattr(bot, "brain_guard", None)  # agent_brain not importable
     assert bot.load_guard() is None
+
+
+# A sentence-by-sentence guard must say what guard_reply says of the whole reply.
+EQUIVALENT_REPLIES = [
+    # A tiny "Sure!" joins the next sentence; the closing question is kept past the limit.
+    ("Sure! The fee is Rs 500. We open at 9 am. Anything else?", 2, 35),
+    # Past the word budget: whole sentences only, the first one always.
+    (("The consultation fee is Rs 500 and it covers one visit with the doctor and a follow up "
+      "within seven days. Parking is free for patients. You can also pay online."), 2, 35),
+    # An invented price is dropped and the confirm line said instead.
+    ("Cleaning costs Rs 1,500. We are open on Sunday.", 2, 35),
+    # Markdown and emojis are not spoken.
+    ("**Fee** is ₹500 😊. Want me to book?", 2, 35),
+    # Hindi with the danda; a price the caller said is fine.
+    ("जी हाँ। आपने ₹700 कहा, वह सही है। क्या मैं बुक कर दूँ?", 2, 35),
+    ("Yes. It is Rs 500. Thank you.", 3, 35),
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("reply", "max_sentences", "max_words"), EQUIVALENT_REPLIES)
+async def test_reply_guard_streaming_matches_guard_reply_on_the_whole_turn(reply, max_sentences, max_words):
+    pytest.importorskip("pipecat")
+    from agent_brain.guard import guard_reply
+    from call_engine.bot import CallState, ReplyGuard, load_guard
+    from call_engine.runtime import TurnLimits
+
+    state = CallState(facts=[{"label": "Consultation fee", "value": "Rs 500"}], language="en",
+                      opening_line="Hello, I am the AI assistant.", caller_lines=["is ₹700 right?"])
+    limits = TurnLimits(max_sentences=max_sentences, max_words=max_words)
+    out = await _guarded(ReplyGuard(state, load_guard(), limits), reply)
+    whole = guard_reply(reply, state.facts, state.guard_context(), language="en",
+                        max_sentences=max_sentences, max_words=max_words)
+    assert out.strip() == whole.text
+
+
+@pytest.mark.asyncio
+async def test_reply_guard_allows_numbers_from_tool_results_and_knowledge():
+    pytest.importorskip("pipecat")
+    from agent_brain import languages as L
+    from call_engine.bot import CallState, ReplyGuard, load_guard
+    from call_engine.runtime import TurnLimits
+
+    state = CallState(language="en", opening_line="Hello from My Clinic.")
+    state.tool_results.append({"name": "search_knowledge", "status": "done", "say": "",
+                               "data": {"passages": ["Teeth cleaning: Rs 1200, takes 40 minutes."]}})
+    state.tool_results.append({"name": "book_slot", "status": "done", "say": "Booked at 16:30.", "data": {}})
+    limits = TurnLimits(max_sentences=3, max_words=60)
+    out = await _guarded(ReplyGuard(state, load_guard(), limits), "Cleaning is Rs 1200. You are booked at 16:30.")
+    assert out == "Cleaning is Rs 1200. You are booked at 16:30. "
+    out = await _guarded(ReplyGuard(state, load_guard(), limits), "Whitening is Rs 4500.")
+    assert out == L.line(L.CONFIRM_LATER, "en") + " "
+
+
+@pytest.mark.asyncio
+async def test_reply_guard_records_the_tools_called_and_runs_the_net_once_per_turn():
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import FunctionCallFromLLM, FunctionCallsStartedFrame
+
+    from call_engine.bot import CallState, ReplyGuard, SafetyNet, load_guard
+
+    state = CallState(language="en")
+    state.start_turn("Can I talk to a person please")
+    ran: list = []
+
+    async def after():
+        ran.append(list(state.tools_this_turn))
+
+    proc = ReplyGuard(state, load_guard(), None, on_response_end=after)
+    started = FunctionCallsStartedFrame(function_calls=[FunctionCallFromLLM(
+        function_name="transfer_to_human", tool_call_id="t1", arguments={}, context=None)])
+    await _guarded(proc, "", started)
+    await asyncio.gather(*proc._tasks)
+    assert ran == [["transfer_to_human"]]
+    # The model called it, so the net has nothing to add.
+    assert SafetyNet(runtime=Runtime.model_validate(RUNTIME), state=state).calls() == []
+    # The tool's follow-up response is the same turn: the net does not run again.
+    await _guarded(proc, "Connecting you.")
+    assert len(ran) == 1
+
+
+def test_call_state_carries_the_runtimes_languages_and_opening_line():
+    from call_engine.bot import CallState
+
+    state = CallState.for_runtime(Runtime.model_validate(RUNTIME))
+    assert state.languages == ["hi", "en"]
+    assert state.opening_line == RUNTIME["opening_line"] and state.facts == RUNTIME["facts"]
+    assert state.opening_line in state.guard_context()
+
+
+@pytest.mark.asyncio
+async def test_turn_start_puts_the_language_hint_before_the_callers_turn():
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import LLMContextFrame
+    from pipecat.processors.aggregators.llm_context import LLMContext
+    from pipecat.tests.utils import run_test
+
+    from call_engine.bot import CallState, TurnStart
+
+    state = CallState(language="hi", extra_languages=["en", "te"])
+    proc = TurnStart(state)
+    ctx = LLMContext([{"role": "system", "content": "prompt"}, {"role": "assistant", "content": "नमस्ते"}])
+    ctx.add_message({"role": "user", "content": "నాకు అపాయింట్‌మెంట్ కావాలి"})
+    await run_test(proc, frames_to_send=[LLMContextFrame(context=ctx)])
+    roles = [(m["role"], m["content"]) for m in ctx.get_messages()]  # type: ignore[index]
+    assert roles[-2] == ("system", "The caller spoke Telugu. Reply in Telugu.")
+    assert roles[-1][0] == "user"
+    assert state.turn_caller_text == "నాకు అపాయింట్‌మెంట్ కావాలి" and state.net_pending
+
+    ctx.add_message({"role": "assistant", "content": "సరే"})
+    ctx.add_message({"role": "user", "content": "fees kitni hai"})
+    await run_test(proc, frames_to_send=[LLMContextFrame(context=ctx)])
+    hints = [m["content"] for m in ctx.get_messages() if m["role"] == "system"][1:]  # type: ignore[index]
+    # Only this turn's hint stays in the context, right before the caller's words.
+    assert hints == ["The caller spoke Hindi mixed with English. Reply the same way."]
+    assert ctx.get_messages()[-2]["role"] == "system"  # type: ignore[index]
+    assert state.turn_caller_text == "fees kitni hai"
+
+
+def _bridge(rt: Runtime, *, results: dict[str, dict], spoke: bool = False, handover=None):
+    from call_engine.bot import CallState, SpeechWatch, ToolBridge
+
+    calls: list = []
+    spoken: list = []
+    ended: list = []
+
+    async def run_tool(name, arguments, tool_call_id, timeout_s):
+        calls.append((name, arguments))
+        return results[name]
+
+    async def speak(text):
+        spoken.append(text)
+
+    async def end_call(after):
+        ended.append(after)
+
+    state = CallState.for_runtime(rt)
+    state.spoke_this_turn = spoke
+    bridge = ToolBridge(runtime=rt, run_tool=run_tool, speech=SpeechWatch(), state=state,
+                        speak=speak, end_call=end_call, handover=handover)
+    return bridge, state, calls, spoken, ended
+
+
+WITH_BUILTINS = {**RUNTIME, "tools": [
+    *RUNTIME["tools"],
+    {"type": "function", "function": {"name": "end_call", "parameters": {"type": "object", "properties": {}}},
+     "x_sangam": {"filler": "", "timeout_s": 2}},
+    {"type": "function", "function": {"name": "record_outcome", "parameters": {"type": "object", "properties": {}}},
+     "x_sangam": {"filler": "", "timeout_s": 2}},
+]}
+
+
+@pytest.mark.asyncio
+async def test_safety_net_hands_over_through_the_backend_when_the_model_did_not():
+    pytest.importorskip("pipecat")
+    from call_engine.bot import SafetyNet
+
+    rt = Runtime.model_validate(WITH_BUILTINS)
+    started: list = []
+    handover = SimpleNamespace(started=False, start=lambda by, reason, **kw: started.append((by, reason, kw)))
+    bridge, state, calls, spoken, _ = _bridge(rt, spoke=True, handover=handover, results={
+        "transfer_to_human": {"status": "done", "say": "x", "data": {"number": "+918012345678"}, "action": "transfer"},
+    })
+    state.start_turn("mujhe manager se baat karni hai")
+    state.spoke_this_turn = True  # the model answered instead
+    await SafetyNet(runtime=rt, state=state, tools=bridge, handover=handover).after_response()  # type: ignore[arg-type]
+    assert calls == [("transfer_to_human", {"reason": "Caller asked for a person."})]
+    assert spoken == ["एक पल, मैं आपको जोड़ रही हूँ।"]  # the tool's filler, then the handover
+    ((by, _reason, kw),) = started
+    assert by == "agent" and kw["number"] == "+918012345678" and kw["announce"] is False
+    assert "transfer_to_human" in state.tools_this_turn
+
+
+@pytest.mark.asyncio
+async def test_safety_net_records_an_opt_out_and_confirms_it():
+    pytest.importorskip("pipecat")
+    from agent_brain import languages as L
+    from call_engine.bot import SafetyNet
+
+    rt = Runtime.model_validate(WITH_BUILTINS)
+    bridge, state, calls, spoken, ended = _bridge(rt, results={
+        "record_outcome": {"status": "done", "say": "", "data": {"saved": True}},
+    })
+    state.start_turn("please don't call me again")
+    state.spoke_this_turn = True
+    await SafetyNet(runtime=rt, state=state, tools=bridge).after_response()
+    assert calls[0][0] == "record_outcome" and calls[0][1]["opt_out"] is True
+    assert spoken == [L.line(L.OPT_OUT_LINES, "hi")] and ended == []
+
+
+@pytest.mark.asyncio
+async def test_safety_net_skips_tools_the_agent_does_not_have_and_does_nothing_when_the_model_acted():
+    pytest.importorskip("pipecat")
+    from call_engine.bot import SafetyNet
+
+    rt = Runtime.model_validate(RUNTIME)  # no record_outcome tool
+    bridge, state, calls, spoken, _ = _bridge(rt, results={})
+    state.start_turn("stop calling me")
+    await SafetyNet(runtime=rt, state=state, tools=bridge).after_response()
+    assert calls == [] and spoken == []
+
+    state.start_turn("talk to a person")
+    state.tools_this_turn.append("transfer_to_human")
+    assert SafetyNet(runtime=rt, state=state, tools=bridge).calls() == []
+
+
+@pytest.mark.asyncio
+async def test_safety_net_on_an_inline_agent_only_hands_over_locally():
+    pytest.importorskip("pipecat")
+    from call_engine.bot import CallState, SafetyNet
+
+    rt = Runtime.from_agent(AgentConfig(**_agent(handover_number="+918012345678")))
+    started: list = []
+    handover = SimpleNamespace(started=False, start=lambda by, reason, **kw: started.append((by, reason)))
+    state = CallState.for_runtime(rt)
+    net = SafetyNet(runtime=rt, state=state, handover=handover)  # type: ignore[arg-type]
+    state.start_turn("I want to speak to someone")
+    await net.after_response()
+    assert started == [("agent", "Caller asked for a person.")]
+    state.start_turn("don't call me again")
+    await net.after_response()  # record_outcome has no local path: skipped, nothing raised
+    assert len(started) == 1
+
+
+@pytest.mark.asyncio
+async def test_end_action_speaks_the_goodbye_when_the_model_said_nothing():
+    pytest.importorskip("pipecat")
+    rt = Runtime.model_validate(WITH_BUILTINS)
+    goodbye = {"end_call": {"status": "done", "say": "Thank you, goodbye.", "data": {}, "action": "end"}}
+    bridge, _state, _calls, spoken, ended = _bridge(rt, results=goodbye)
+    results: list = []
+    await bridge.handle(_params("end_call", {"reason": "done"}, [], results))
+    await asyncio.gather(*bridge._tasks)
+    assert spoken == ["Thank you, goodbye."] and ended == [0]  # waits for the goodbye to play
+    assert results[0][1].run_llm is False
+
+    bridge, _state, _calls, spoken, ended = _bridge(rt, results=goodbye, spoke=True)
+    await bridge.handle(_params("end_call", {"reason": "done"}, [], []))
+    await asyncio.gather(*bridge._tasks)
+    assert spoken == [] and ended == [None]  # the model already said goodbye
+
+
+@pytest.mark.asyncio
+async def test_transfer_without_a_filler_speaks_the_results_line_when_the_model_was_silent():
+    pytest.importorskip("pipecat")
+    tools = [{**RUNTIME["tools"][0], "x_sangam": {"filler": "", "timeout_s": 3}}]
+    rt = Runtime.model_validate({**RUNTIME, "tools": tools})
+    started: list = []
+    handover = SimpleNamespace(started=False, start=lambda by, reason, **kw: started.append(kw))
+    bridge, *_rest = _bridge(rt, handover=handover, results={"transfer_to_human": {
+        "status": "done", "say": "Connecting you now.", "data": {"number": "+918012345678"}, "action": "transfer"}})
+    spoken = _rest[2]
+    await bridge.handle(_params("transfer_to_human", {"reason": "asked"}, [], []))
+    assert spoken == ["Connecting you now."]
+    assert started[0]["announce"] is False and started[0]["after"] == 0
 
 
 @pytest.mark.asyncio
