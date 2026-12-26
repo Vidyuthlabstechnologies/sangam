@@ -177,3 +177,39 @@ async def test_gated_stt_sends_only_speech_plus_lead_in(monkeypatch):
     for _ in range(100):  # 2 s of the agent talking
         await stt.process_audio_frame(chunk(), down)
     assert abs(stt.sent_seconds - (lead_in + 1.0)) < 0.03
+
+
+def test_fixed_line_key_names_the_clone():
+    fl = pytest.importorskip("call_engine.fast.fixed_lines")
+    stock = fl.Voice("bulbul:v3", "kavya", "hi-IN", None, 8000)
+    clone_a = fl.Voice("bulbul:v3", "kavya", "hi-IN", None, 8000, clone_id="svc-a")
+    clone_b = fl.Voice("bulbul:v3", "kavya", "hi-IN", None, 8000, clone_id="svc-b")
+    keys = {v.key("Namaste") for v in (stock, clone_a, clone_b)}
+    assert len(keys) == 3
+
+
+def test_fixed_line_from_clone_endpoint(monkeypatch):
+    import asyncio
+
+    import httpx
+
+    fl = pytest.importorskip("call_engine.fast.fixed_lines")
+    seen: dict = {}
+    pcm = (b"\x00\x00" * 400) + (b"\x10\x27" * 800)  # silence then voice
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["body"] = request.content
+        seen["ctype"] = request.headers["content-type"]
+        return httpx.Response(200, content=pcm)
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(fl.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    voice = fl.Voice("bulbul:v3", "", "hi-IN", 1.1, 8000, clone_id="svc-xyz")
+    audio = asyncio.run(fl.fetch("k", voice, "Namaste ji"))
+    assert seen["url"] == fl.CLONE_URL
+    assert seen["ctype"].startswith("multipart/form-data")
+    for part in (b"svc-xyz", b"Namaste ji", b"linear16", b"hi-IN", b"1.1"):
+        assert part in seen["body"]
+    assert audio and audio[:2] != b"\x00\x00"  # leading silence trimmed
+    assert fl.lookup(voice, "Namaste ji") == audio

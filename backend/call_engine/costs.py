@@ -11,6 +11,7 @@ Rates are list prices in rupees, before GST, checked on 2026-12-26:
   set CALL_RATE_SIP_PER_MIN / CALL_RATE_SIP_PULSE_SECONDS from it.
 - Sarvam speech to text (Saaras): Rs 0.49 a minute, billed per second.
 - Sarvam Bulbul v4 Flash: Rs 2.00 per 1,000 characters (v3: Rs 3.00).
+- Sarvam Instant Voice Cloning ("sarvam-ivc"): Rs 2.00 per 1,000 characters.
 - sarvam-105b-conversations: Rs 10 / 0.25 / 25 per million input / cached / output
   tokens (introductory price "through the end of 2026").
 
@@ -35,7 +36,7 @@ class Rates:
     sip_pulse_seconds: int = 60
     stt_per_minute: float = 0.49
     tts_per_1k_chars: dict[str, float] = field(
-        default_factory=lambda: {"bulbul:v4-flash": 2.00, "bulbul:v3": 3.00}
+        default_factory=lambda: {"bulbul:v4-flash": 2.00, "bulbul:v3": 3.00, "sarvam-ivc": 2.00}
     )
     llm_input_per_m: float = 10.0
     llm_cached_input_per_m: float = 0.25
@@ -57,6 +58,7 @@ class Rates:
             tts_per_1k_chars={
                 "bulbul:v4-flash": num("CALL_RATE_TTS_V4_FLASH_PER_1K", 2.00),
                 "bulbul:v3": num("CALL_RATE_TTS_V3_PER_1K", 3.00),
+                "sarvam-ivc": num("CALL_RATE_TTS_IVC_PER_1K", 2.00),
             },
             llm_input_per_m=num("CALL_RATE_LLM_INPUT_PER_M", base.llm_input_per_m),
             llm_cached_input_per_m=num("CALL_RATE_LLM_CACHED_PER_M", base.llm_cached_input_per_m),
