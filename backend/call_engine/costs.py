@@ -6,6 +6,9 @@ measured rather than estimated.
 
 Rates are list prices in rupees, before GST, checked on 2026-12-26:
 - Plivo India: Rs 0.38 a minute, billed in 30-second pulses.
+- A direct operator SIP trunk (carrier "sip"): no tariff yet. Rs 0.40 a minute
+  in 60-second pulses is a placeholder until the operator's rate card is in;
+  set CALL_RATE_SIP_PER_MIN / CALL_RATE_SIP_PULSE_SECONDS from it.
 - Sarvam speech to text (Saaras): Rs 0.49 a minute, billed per second.
 - Sarvam Bulbul v4 Flash: Rs 2.00 per 1,000 characters (v3: Rs 3.00).
 - sarvam-105b-conversations: Rs 10 / 0.25 / 25 per million input / cached / output
@@ -28,6 +31,8 @@ class Rates:
 
     phone_per_minute: float = 0.38
     phone_pulse_seconds: int = 30
+    sip_per_minute: float = 0.40
+    sip_pulse_seconds: int = 60
     stt_per_minute: float = 0.49
     tts_per_1k_chars: dict[str, float] = field(
         default_factory=lambda: {"bulbul:v4-flash": 2.00, "bulbul:v3": 3.00}
@@ -46,6 +51,8 @@ class Rates:
         return cls(
             phone_per_minute=num("CALL_RATE_PHONE_PER_MIN", base.phone_per_minute),
             phone_pulse_seconds=int(num("CALL_RATE_PHONE_PULSE_SECONDS", base.phone_pulse_seconds)),
+            sip_per_minute=num("CALL_RATE_SIP_PER_MIN", base.sip_per_minute),
+            sip_pulse_seconds=int(num("CALL_RATE_SIP_PULSE_SECONDS", base.sip_pulse_seconds)),
             stt_per_minute=num("CALL_RATE_STT_PER_MIN", base.stt_per_minute),
             tts_per_1k_chars={
                 "bulbul:v4-flash": num("CALL_RATE_TTS_V4_FLASH_PER_1K", 2.00),
@@ -71,6 +78,8 @@ class CallUsage:
     # Seconds Plivo billed, from the hangup callback. Overrides call_seconds
     # for the phone line when known.
     billed_phone_seconds: float | None = None
+    # Which line carried the call: "plivo" or "sip" (our own operator trunk).
+    carrier: str = "plivo"
 
     def add_llm(self, prompt: int, completion: int, cached: int | None) -> None:
         self.llm_prompt_tokens += max(prompt, 0)
@@ -102,10 +111,16 @@ def phone_billed_seconds(seconds: float, pulse: int) -> int:
 def price(usage: CallUsage, rates: Rates | None = None) -> CallCost:
     """Price one call. Amounts are rupees, rounded to the paisa."""
     rates = rates or Rates()
+    sip = usage.carrier == "sip"
+    per_minute_rate = rates.sip_per_minute if sip else rates.phone_per_minute
+    pulse = rates.sip_pulse_seconds if sip else rates.phone_pulse_seconds
     phone_secs = usage.billed_phone_seconds
     if phone_secs is None:
-        phone_secs = phone_billed_seconds(usage.call_seconds, rates.phone_pulse_seconds)
-    phone = phone_secs / 60 * rates.phone_per_minute
+        phone_secs = phone_billed_seconds(usage.call_seconds, pulse)
+    elif sip:
+        # The gateway reports answered seconds; the operator bills whole pulses.
+        phone_secs = phone_billed_seconds(phone_secs, pulse)
+    phone = phone_secs / 60 * per_minute_rate
     stt = usage.stt_seconds / 60 * rates.stt_per_minute
     tts_rate = rates.tts_per_1k_chars.get(usage.tts_model, max(rates.tts_per_1k_chars.values()))
     tts = usage.tts_chars / 1000 * tts_rate

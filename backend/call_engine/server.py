@@ -17,6 +17,16 @@ Routes:
     POST /plivo/transfer/done    Plivo reports how the Dial to the person ended
     POST /plivo/recording        Plivo reports the finished recording
     WS   /agents/{agent_id}/test the app's voice test (16 kHz PCM16 + JSON transcript)
+    POST /sip/inbound            the SIP gateway asks who answers a call on a trunk DID (signed)
+    POST /sip/events             the SIP gateway reports ringing / answered / ended (signed)
+    WS   /sip/ws                 the SIP gateway streams one call's G.711 here (per-call token)
+
+Two carriers: Plivo, and our own operator SIP trunk (Jio / Airtel / BSNL /
+Tata enterprise SIP) ended on the SIP gateway VM (call_engine/sip/,
+deploy/sip-trunk/). `POST /calls` takes `carrier: "plivo" | "sip"`
+(default CALL_ENGINE_CARRIER, or the backend's choice for the agent); the
+same TRAI window, Indian-number check, slot cap, AI disclosure, recording
+notice and handover apply to both.
 
 Agents live in the main backend (BACKEND_URL): a call started with `agent_id`,
 an incoming call to a line the backend knows, and the app's voice test are
@@ -51,8 +61,10 @@ from pydantic import BaseModel, Field, model_validator
 from call_engine import plivo
 from call_engine.agent import INDIAN_E164, AgentConfig
 from call_engine.backend_client import BackendClient, BackendError, EventQueue
-from call_engine.costs import CallUsage, Rates, price
+from call_engine.costs import CallUsage, Rates, phone_billed_seconds, price
 from call_engine.runtime import Runtime
+from call_engine.sip import signing as sip_signing
+from call_engine.sip.message import normalise_indian
 
 log = logging.getLogger("call_engine")
 
@@ -71,6 +83,11 @@ HANDOVER_CALL_SECONDS = 1800
 # The `ended` event waits for both the end of the media stream and Plivo's
 # hangup callback (which carries the bill); if one never comes, it goes anyway.
 ENDED_WAIT_SECONDS = 20.0
+CARRIERS = ("plivo", "sip")
+# How long a SIP handover may take: the person's phone rings for 30 s.
+SIP_TRANSFER_WAIT_SECONDS = 45.0
+# Called-number candidates tried per incoming SIP call (Request-URI, To, ...).
+MAX_DID_CANDIDATES = 5
 
 
 @dataclass
@@ -90,6 +107,16 @@ class Settings:
     # Agents that answer our Plivo lines, keyed by the line's number in digits
     # (918012345678). A business forwards its existing number to its line.
     lines: dict[str, AgentConfig] = field(default_factory=dict)
+    # "plivo" or "sip": which line POST /calls dials on when neither the request
+    # nor the backend names one.
+    default_carrier: str = "plivo"
+    # The SIP gateway VM's control API (POST /dial) and the secret both sides sign with.
+    sip_gateway_url: str = ""
+    sip_gateway_secret: str = ""
+    # The trunk numbers (DIDs, E.164) the operator lets us present as caller ID.
+    # Empty: any caller ID the backend names is used (the operator still checks).
+    sip_caller_ids: list[str] = field(default_factory=list)
+    sip_default_caller_id: str = ""
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -103,6 +130,11 @@ class Settings:
             backend_url=os.getenv("BACKEND_URL", ""),
             max_active_calls=int(os.getenv("CALL_ENGINE_MAX_ACTIVE_CALLS", "4")),
             lines=parse_lines(os.getenv("CALL_ENGINE_LINES", "")),
+            default_carrier=(os.getenv("CALL_ENGINE_CARRIER", "plivo") or "plivo").lower(),
+            sip_gateway_url=os.getenv("SIP_GATEWAY_URL", "").rstrip("/"),
+            sip_gateway_secret=os.getenv("SIP_GATEWAY_SECRET", ""),
+            sip_caller_ids=[_e164(x) for x in os.getenv("SIP_CALLER_IDS", "").split(",") if x.strip()],
+            sip_default_caller_id=_e164(os.getenv("SIP_DEFAULT_CALLER_ID", "")),
         )
 
     def missing(self) -> list[str]:
@@ -115,6 +147,28 @@ class Settings:
             "CALL_ENGINE_SECRET": self.secret,
         }
         return [k for k, v in names.items() if not v]
+
+    def missing_for(self, carrier: str) -> list[str]:
+        """What a call on this carrier still needs."""
+        if carrier != "sip":
+            return self.missing()
+        names = {
+            "SARVAM_API_KEY": self.sarvam_api_key,
+            "CALL_ENGINE_PUBLIC_URL": self.public_url,
+            "CALL_ENGINE_SECRET": self.secret,
+            "SIP_GATEWAY_URL": self.sip_gateway_url,
+            "SIP_GATEWAY_SECRET": self.sip_gateway_secret,
+        }
+        return [k for k, v in names.items() if not v]
+
+    def sip_caller_id(self, wanted: str | None) -> str | None:
+        """The caller ID to present on the trunk, or None when `wanted` is not one of ours."""
+        if wanted:
+            number = _e164(wanted)
+            if self.sip_caller_ids and number not in self.sip_caller_ids:
+                return None
+            return number
+        return self.sip_default_caller_id or (self.sip_caller_ids[0] if self.sip_caller_ids else None)
 
 
 def digits(number: str) -> str:
@@ -166,6 +220,12 @@ class CallRecord:
     stream_started: bool = False
     hangup_cause: str | None = None
     ended_sent: bool = False
+    # "plivo" or "sip". On SIP, call_uuid is the gateway's call id.
+    carrier: str = "plivo"
+    caller_id: str | None = None
+    # SIP: the gateway's media websocket while the call runs, and the handover waiting on it.
+    media_socket: Any = None
+    sip_transfer: asyncio.Future | None = None
 
     def __post_init__(self) -> None:
         if self.runtime is None:
@@ -189,6 +249,7 @@ class CallRecord:
             "to": self.to[:-4] + "XXXX",
             "direction": self.direction,
             "channel": self.channel,
+            "carrier": self.carrier,
             "agent_id": self.runtime.agent_id,
             "status": self.status,
             "plivo_uuid": self.plivo_uuid,
@@ -219,11 +280,20 @@ class StartCall(BaseModel):
     agent_id: str | None = Field(default=None, max_length=64)
     tenant_id: str | None = Field(default=None, max_length=120)
     campaign_contact_id: str | None = Field(default=None, max_length=64)
+    # Which line dials: Plivo, or our own operator SIP trunk. Left out: the
+    # backend's choice for the agent, else CALL_ENGINE_CARRIER.
+    carrier: str | None = Field(default=None, description='"plivo" or "sip"')
+    # SIP only: which of our trunk numbers to show (must be one the operator allotted).
+    from_number: str | None = Field(default=None, max_length=20)
 
     @model_validator(mode="after")
     def _one_agent(self) -> StartCall:
         if (self.agent is None) == (not self.agent_id):
             raise ValueError("give either agent or agent_id")
+        if self.carrier is not None:
+            self.carrier = self.carrier.lower()
+            if self.carrier not in CARRIERS:
+                raise ValueError('carrier must be "plivo" or "sip"')
         return self
 
 
@@ -245,6 +315,8 @@ def create_app(
     app.state.settings = settings
     app.state.calls = calls
     app.state.backend = backend
+    # Tests point the gateway calls at an httpx.MockTransport; None is the real network.
+    app.state.sip_transport = None
     timers: set[asyncio.Task] = set()
 
     def remember(rec: CallRecord) -> None:
@@ -299,6 +371,7 @@ def create_app(
                 "phone": cost.phone, "stt": cost.stt, "tts": cost.tts,
                 "llm": cost.llm, "total": cost.total,
             },
+            carrier=rec.carrier,
         )
 
     def end_later(rec: CallRecord) -> None:
@@ -340,7 +413,12 @@ def create_app(
     @app.get("/health")
     async def health() -> dict:
         missing = settings.missing()
-        return {"ok": True, "ready": not missing, "missing": missing, "backend": backend.configured}
+        sip_missing = settings.missing_for("sip")
+        return {
+            "ok": True, "ready": not missing, "missing": missing, "backend": backend.configured,
+            "sip": {"ready": not sip_missing, "missing": sip_missing},
+            "default_carrier": settings.default_carrier,
+        }
 
     def backend_refused(exc: BackendError) -> HTTPException:
         # The backend's own refusal (unknown agent, not allowed) passes through.
@@ -352,13 +430,19 @@ def create_app(
     @app.post("/calls", status_code=status.HTTP_202_ACCEPTED)
     async def start(body: StartCall, x_call_engine_secret: str | None = Header(None)) -> dict:
         require_admin(x_call_engine_secret)
-        missing = settings.missing()
+        carrier = body.carrier or settings.default_carrier
+        missing = settings.missing_for(carrier)
         if missing:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, f"not configured: {', '.join(missing)}")
         if not INDIAN_MOBILE.match(body.to):
             raise HTTPException(422, "to must be an Indian mobile, +91XXXXXXXXXX")
         if not within_call_window():
             raise HTTPException(status.HTTP_409_CONFLICT, "calls are allowed only 09:00 to 21:00 IST")
+        caller_id: str | None = None
+        if carrier == "sip":
+            caller_id = settings.sip_caller_id(body.from_number)
+            if caller_id is None:
+                raise HTTPException(422, "from_number is not one of our trunk numbers (SIP_CALLER_IDS)")
 
         if active_calls() >= settings.max_active_calls:
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "all call slots are busy, try again shortly")
@@ -374,16 +458,18 @@ def create_app(
             engine_id = uuid.uuid4().hex
             rec = CallRecord(call_id=engine_id, to=body.to, runtime=_placeholder_runtime())
             remember(rec)
+            from_number = caller_id if carrier == "sip" else _e164(settings.plivo_from_number)
             try:
                 registered = await backend.register_call(
                     agent_id=str(body.agent_id),
                     tenant_id=body.tenant_id,
                     direction="outbound",
-                    from_number=_e164(settings.plivo_from_number),
+                    from_number=from_number,
                     to_number=body.to,
                     engine_call_id=engine_id,
                     campaign_contact_id=body.campaign_contact_id,
                     channel="phone",
+                    extra={"carrier": carrier} if carrier != "plivo" else None,
                 )
                 adopt(rec, registered)
             except BackendError as exc:
@@ -393,6 +479,36 @@ def create_app(
             except ValueError as exc:
                 rec.status = "failed"
                 raise HTTPException(status.HTTP_502_BAD_GATEWAY, "backend runtime is not valid") from exc
+            # The backend may name the line for this agent: its carrier and,
+            # on the trunk, the business's own DID as caller ID.
+            backend_carrier = str(registered.get("carrier") or "").lower()
+            if body.carrier is None and backend_carrier in CARRIERS and backend_carrier != carrier:
+                carrier = backend_carrier
+                missing = settings.missing_for(carrier)
+                if missing:
+                    rec.status, rec.hangup_cause = "failed", "carrier_not_configured"
+                    send_ended(rec)
+                    raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, f"not configured: {', '.join(missing)}")
+            if carrier == "sip":
+                caller_id = settings.sip_caller_id(registered.get("caller_id") or body.from_number)
+                if caller_id is None:
+                    rec.status, rec.hangup_cause = "failed", "caller_id_not_allowed"
+                    send_ended(rec)
+                    raise HTTPException(422, "the line's caller ID is not one of our trunk numbers")
+        rec.carrier = carrier
+        rec.usage.carrier = carrier
+        rec.caller_id = caller_id
+        if carrier == "sip":
+            assert caller_id is not None
+            try:
+                rec.call_uuid = await sip_dial(rec, body.to, caller_id)
+            except Exception as exc:
+                rec.status = "failed"
+                log.warning("SIP gateway refused call %s: %s", rec.call_id, exc)
+                rec.hangup_cause = "dial_failed"
+                send_ended(rec)
+                raise HTTPException(status.HTTP_502_BAD_GATEWAY, "the SIP trunk refused the call") from exc
+            return {"call_id": rec.call_id, "status": rec.status, "carrier": carrier}
         try:
             rec.plivo_uuid = await plivo.start_call(
                 auth_id=settings.plivo_auth_id,
@@ -409,7 +525,7 @@ def create_app(
             rec.hangup_cause = "dial_failed"
             send_ended(rec)
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, "the phone line refused the call") from exc
-        return {"call_id": rec.call_id, "status": rec.status}
+        return {"call_id": rec.call_id, "status": rec.status, "carrier": carrier}
 
     @app.get("/calls/{call_id}")
     async def get_call(call_id: str, x_call_engine_secret: str | None = Header(None)) -> dict:
@@ -752,6 +868,8 @@ def create_app(
             raise HTTPException(status.HTTP_409_CONFLICT, "the call is not live")
         if rec.transfer and rec.transfer.get("status") in TRANSFER_UNDER_WAY | {"requested"}:
             raise HTTPException(status.HTTP_409_CONFLICT, "the call is already being handed over")
+        if rec.carrier == "sip" and rec.handover is None:
+            raise HTTPException(status.HTTP_409_CONFLICT, "the agent is not on the line yet")
         if rec.handover is not None:
             # The bot says its line, then moves the call (see bot.Handover).
             rec.transfer = {"number": number, "requested_by": "admin", "reason": body.reason, "status": "requested"}
@@ -806,6 +924,250 @@ def create_app(
         if url:
             rec.event("recording", url=url, seconds=seconds)
         return {"ok": True}
+
+    # ---- our own operator SIP trunk (the SIP gateway VM) --------------------------------
+
+    async def gateway_body(request: Request) -> dict[str, Any]:
+        """The gateway's JSON, or 401 unless it carries our HMAC."""
+        raw = await request.body()
+        if not sip_signing.verify(settings.sip_gateway_secret, request.headers.get(sip_signing.HEADER), raw):
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "bad gateway signature")
+        try:
+            data = json.loads(raw)
+        except ValueError as exc:
+            raise HTTPException(400, "not JSON") from exc
+        if not isinstance(data, dict):
+            raise HTTPException(400, "not an object")
+        return data
+
+    async def sip_dial(rec: CallRecord, to: str, caller_id: str) -> str:
+        """Ask the gateway to INVITE the trunk. Returns the gateway's call id."""
+        payload = {
+            "call_id": rec.call_id,
+            "to": to,
+            "caller_id": caller_id,
+            "ws_url": plivo.ws_url(settings.public_url, rec.call_id, settings.secret, path="/sip/ws"),
+            "ring_timeout": 30,
+            "max_seconds": call_time_limit(rec.runtime),
+        }
+        raw = json.dumps(payload).encode()
+        async with httpx.AsyncClient(timeout=10, transport=app.state.sip_transport) as client:
+            resp = await client.post(
+                settings.sip_gateway_url + "/dial", content=raw,
+                headers={"Content-Type": "application/json",
+                         sip_signing.HEADER: sip_signing.sign(settings.sip_gateway_secret, raw)},
+            )
+        resp.raise_for_status()
+        return str(resp.json().get("gateway_call_id") or "")
+
+    async def resolve_trunk_line(numbers: list[str]) -> tuple[str, AgentConfig | None, dict[str, Any] | None]:
+        """The first called number that is one of our lines: (number, inline agent, backend line)."""
+        for number in numbers:
+            agent = settings.lines.get(number)
+            if agent is not None:
+                return number, agent, None
+        if backend.configured:
+            for number in numbers:
+                line = await backend.lookup_line(number)
+                if line is not None:
+                    return number, None, line
+        return "", None, None
+
+    @app.post("/sip/inbound")
+    async def sip_inbound(request: Request) -> dict:
+        """A call arrived on the trunk: which line and agent answer it, if any.
+
+        The gateway sends every number the call may have been dialled to,
+        most specific first (Request-URI, To, P-Called-Party-ID), then the
+        business's own number from Diversion / History-Info. The first one
+        that is a line wins. A refusal leaves the call unanswered (no charge).
+        """
+        data = await gateway_body(request)
+        called = [str(c.get("number") or "") for c in data.get("called") or [] if isinstance(c, dict)]
+        forwarded = [str(c.get("number") or "") for c in data.get("forwarded_from") or [] if isinstance(c, dict)]
+        numbers = [n for n in dict.fromkeys(normalise_indian(x) for x in called + forwarded) if n][:MAX_DID_CANDIDATES]
+        did, agent, line = await resolve_trunk_line(numbers)
+        caller = _e164(str(data.get("from") or ""))
+        if line is not None and not line.get("enabled", True):
+            line = None
+        if agent is None and line is None:
+            log.warning("SIP call to %s: no line answers it", numbers)
+            return {"accept": False, "reason": "unknown_number", "sip_status": 404}
+        if active_calls() >= settings.max_active_calls:
+            return {"accept": False, "reason": "busy", "sip_status": 486}
+        gw_id = str(data.get("gateway_call_id") or "")
+        common: dict[str, Any] = {
+            "to": caller, "status": "answered", "direction": "inbound",
+            "call_uuid": gw_id or None, "carrier": "sip", "caller_id": _e164(did),
+        }
+        if agent is not None:
+            rec = CallRecord(call_id=uuid.uuid4().hex, agent=agent, **common)
+            rec.usage.carrier = "sip"
+            remember(rec)
+        else:
+            assert line is not None
+            rec = CallRecord(call_id=uuid.uuid4().hex, runtime=_placeholder_runtime("inbound"), **common)
+            rec.usage.carrier = "sip"
+            remember(rec)
+            try:
+                registered = await backend.register_call(
+                    agent_id=str(line["agent_id"]),
+                    tenant_id=line.get("tenant_id"),
+                    direction="inbound",
+                    from_number=caller,
+                    to_number=_e164(did),
+                    engine_call_id=gw_id or rec.call_id,
+                    channel="phone",
+                    extra={
+                        "line_id": line.get("line_id"), "carrier": "sip",
+                        "forwarded_from": _e164(forwarded[0]) if forwarded else None,
+                    },
+                )
+                adopt(rec, registered)
+            except (BackendError, ValueError) as exc:
+                log.warning("backend refused SIP call on %s: %s", did, exc)
+                rec.status = "failed"
+                return {"accept": False, "reason": "backend_refused", "sip_status": 480}
+        log.info("SIP call %s on %s -> agent %s (call %s)", gw_id, did, rec.runtime.agent_id, rec.call_id)
+        return {
+            "accept": True,
+            "call_id": rec.call_id,
+            "ws_url": plivo.ws_url(settings.public_url, rec.call_id, settings.secret, path="/sip/ws"),
+            "agent_id": rec.runtime.agent_id,
+            "line": did,
+        }
+
+    @app.post("/sip/events")
+    async def sip_events(request: Request) -> dict:
+        """The gateway's word on a call: ringing, answered, ended (with the answered seconds)."""
+        data = await gateway_body(request)
+        rec = calls.get(str(data.get("call_id") or ""))
+        if rec is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown call")
+        kind = data.get("type")
+        if kind == "ringing":
+            log.info("SIP call %s ringing", rec.call_id)
+        elif kind == "answered":
+            rec.call_uuid = str(data.get("gateway_call_id") or "") or rec.call_uuid
+            if rec.status == "dialling":
+                rec.status = "answered"
+            if rec.direction == "outbound":
+                rec.event("answered", gateway_call_id=rec.call_uuid, carrier="sip", codec=data.get("codec"))
+            else:
+                rec.event("answered", gateway_call_id=rec.call_uuid, carrier="sip", codec=data.get("codec"))
+        elif kind == "ended":
+            seconds = float(data.get("duration_seconds") or 0)
+            transfer_seconds = float(data.get("transfer_seconds") or 0)
+            pulse = rates.sip_pulse_seconds
+            # Operators bill whole pulses on each leg; the person leg of a handover is its own call.
+            billed = phone_billed_seconds(seconds, pulse) + phone_billed_seconds(transfer_seconds, pulse)
+            rec.usage.billed_phone_seconds = billed if data.get("answered") else 0
+            rec.hangup_cause = str(data.get("cause") or "") or rec.hangup_cause
+            if rec.status not in ("transferred",):
+                rec.status = "completed" if data.get("answered") else "not_answered"
+            if not rec.stream_started and data.get("answered"):
+                # Answered but the media socket never opened: nothing else will end it.
+                rec.stream_done = True
+            log.info(
+                "SIP call %s ended: %s, answered %.1fs, billed %ss",
+                rec.call_id, rec.hangup_cause, seconds, rec.usage.billed_phone_seconds,
+            )
+            hung_up(rec)
+        return {"ok": True}
+
+    @app.websocket("/sip/ws")
+    async def sip_media(websocket: WebSocket, call: str, t: str | None = None) -> None:
+        """One call's media from the SIP gateway (or an Asterisk chan_websocket)."""
+        if not plivo.token_ok(settings.secret, call, t) or call not in calls:
+            await websocket.close(code=1008)
+            return
+        rec = calls[call]
+        await websocket.accept(subprotocol="media" if "media" in websocket.scope.get("subprotocols", []) else None)
+        try:
+            first = json.loads(await asyncio.wait_for(websocket.receive_text(), 10))
+        except Exception:  # noqa: BLE001 - no MEDIA_START, no call
+            await websocket.close(code=1002)
+            return
+        fmt = str(first.get("format") or "") if isinstance(first, dict) else ""
+        from call_engine.media_ws import FORMATS
+
+        if first.get("event") != "MEDIA_START" or fmt not in FORMATS:
+            await websocket.close(code=1003)
+            return
+        rec.status = "in_progress"
+        rec.stream_started = True
+        rec.media_socket = websocket
+        rec.call_uuid = str(first.get("channel_id") or "") or rec.call_uuid
+
+        from call_engine.bot import run_media_call
+
+        def control(msg: dict[str, Any]) -> None:
+            if msg.get("event") == "TRANSFER_RESULT" and rec.sip_transfer is not None and not rec.sip_transfer.done():
+                rec.sip_transfer.set_result(msg)
+
+        async def transfer(by: str, reason: str, number: str | None = None) -> bool:
+            if by == "admin":
+                number = (rec.transfer or {}).get("number") or number
+            return await sip_transfer(rec, number or rec.runtime.handover_number, by, reason)
+
+        def ready(handover: Any) -> None:
+            rec.handover = handover
+
+        try:
+            await run_media_call(
+                websocket,
+                media_format=fmt,
+                call_id=rec.call_id,
+                agent=rec.runtime,
+                usage=rec.usage,
+                sarvam_api_key=settings.sarvam_api_key,
+                transcript=rec.transcript,
+                transfer=transfer,
+                on_handover_ready=ready,
+                on_control=control,
+                run_tool=tool_runner(rec),
+                on_turn=turn_reporter(rec),
+            )
+        finally:
+            rec.handover = None
+            rec.media_socket = None
+            if rec.status == "in_progress":
+                moved = rec.transfer and rec.transfer.get("status") in TRANSFER_UNDER_WAY
+                rec.status = "transferred" if moved else "completed"
+            stream_ended(rec)
+
+    async def sip_transfer(rec: CallRecord, number: str | None, by: str, reason: str) -> bool:
+        """Ask the gateway to ring the person and bridge them in; wait for how it went.
+
+        True once the person answered (the gateway then closes our socket);
+        False otherwise, and the agent stays on the line and says so.
+        """
+        if not number or rec.media_socket is None:
+            rec.transfer = {**(rec.transfer or {}), "status": "failed", "error": "no number or no live call"}
+            rec.event("transfer", to=number, result="failed")
+            return False
+        rec.transfer = {
+            "number": number, "requested_by": by, "reason": reason,
+            "status": "dialling", "requested_at": datetime.now(IST).isoformat(),
+        }
+        rec.sip_transfer = asyncio.get_running_loop().create_future()
+        try:
+            await rec.media_socket.send_text(json.dumps({
+                "command": "TRANSFER", "number": number, "caller_id": rec.caller_id or "",
+            }))
+            result = await asyncio.wait_for(rec.sip_transfer, SIP_TRANSFER_WAIT_SECONDS)
+        except Exception as exc:  # noqa: BLE001 - socket gone or no answer in time
+            log.warning("SIP transfer for %s failed: %s", rec.call_id, exc.__class__.__name__)
+            result = {"status": "failed"}
+        finally:
+            rec.sip_transfer = None
+        outcome = str(result.get("status") or "failed")
+        rec.transfer = {
+            **rec.transfer, "status": "connected" if outcome == "connected" else "not_connected",
+            "dial_status": outcome, "sip_status": result.get("sip_status"),
+        }
+        rec.event("transfer", to=number, result=outcome, dial_status=outcome)
+        return outcome == "connected"
 
     return app
 

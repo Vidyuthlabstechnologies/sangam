@@ -15,7 +15,7 @@ operator CPE / SBC at the business  (private address, on the order sheet)
    |  SIP + RTP, G.711, on the business LAN
 Asterisk box at the business  (this folder: docker-compose up)
    |  one wss:// connection per call, OUT to the internet (port 443)
-Call engine on Cloud Run, Mumbai  (/asterisk/ws, not built yet)
+Call engine on Cloud Run, Mumbai  (/sip/ws, built for deploy/sip-trunk)
    |
 Saaras -> sarvam LLM -> Bulbul  (same pipeline as the Plivo path)
 ```
@@ -42,9 +42,9 @@ also the business's own EPABX, so Sangam does not host one. Hosting one for
 businesses commercially may need DoT's Enterprise Communication Service
 authorisation (rules notified 23 June 2026).
 
-If an operator ever delivers the trunk over the internet, the same compose file
-runs on a GCE VM (`EXTERNAL_ADDRESS` = the VM's static IP; open UDP 5060 and
-10000-10200 to the operator SBC only). Check the authorisation question first.
+If an operator delivers the trunk over the internet, use `deploy/sip-trunk`
+instead: a Python SIP gateway on a GCE VM, tested end to end against a local
+SBC simulator. Check the authorisation question first.
 
 ## Setup (once a trunk exists)
 
@@ -57,11 +57,15 @@ runs on a GCE VM (`EXTERNAL_ADDRESS` = the VM's static IP; open UDP 5060 and
    in `asterisk/pjsip.conf` for `asterisk/pjsip_register.conf.sample`.
 4. `docker compose up -d --build`, then `docker compose exec asterisk asterisk -rx "pjsip show endpoints"`.
    The `operator` endpoint should be reachable (qualify) or registered.
-5. Engine side (not done): copy `engine_side/asterisk_ws_serializer.py` into
-   `backend/call_engine/`, add `/asterisk/ws` (accept subprotocol `media`, check
-   the box id and secret, map `line` to the tenant's agent) and
-   `/asterisk/jobs`. Run outgoing jobs through the same TRAI checks as the
-   Plivo path.
+5. Engine side: the engine now has a chan_websocket-framed media route,
+   `/sip/ws`, built for the cloud SIP trunk (`deploy/sip-trunk`,
+   `backend/call_engine/media_ws.py` for the serializer, `slin16`, `alaw`,
+   `ulaw` and `slin` all accepted). It is reached after a signed
+   `POST /sip/inbound`, which returns the per-call `ws_url`. For this box,
+   the remaining work is a small AGI/ARI hook (or `agent/dialer_agent.py`)
+   that makes that signed call and dials `WebSocket/` to the returned URL.
+   That hook is not written. `engine_side/asterisk_ws_serializer.py` is kept
+   only as the original sketch.
 6. Test the incoming path first: call the DID from a mobile. Then test outgoing
    to a staff number. Do outgoing to customers only after step 2 below is done.
 
