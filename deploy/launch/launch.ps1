@@ -327,6 +327,7 @@ function Invoke-ComponentDeploy($Component, [string]$Stage, [bool]$Candidate, [h
         }
         'web' {
             if ($Urls['backend']) { $argsList += @('-BackendUrl', $Urls['backend']) }
+            Set-WebConfigEnv
         }
     }
     Note "pwsh $($Component.script) -Stage $Stage$(if ($Candidate) { ' -NoTraffic' })"
@@ -391,6 +392,20 @@ function Get-HostingUrl([string]$Stage) {
     if ($c -and $c.PSObject.Properties['url'] -and ($Stage -eq 'staging' -or $c.PSObject.Properties['release'])) { return $c.url }
     return $null
 }
+# The web build reads its public Firebase config from env. Look it up once from the
+# Firebase Management API unless it is already set. These are public values, not secrets.
+function Set-WebConfigEnv {
+    if ($DryRun -or ($env:SANGAM_FIREBASE_WEB_API_KEY -and $env:SANGAM_FIREBASE_WEB_APP_ID)) { return }
+    $base = "https://firebase.googleapis.com/v1beta1/projects/$($Manifest.firebaseProject)/webApps"
+    $apps = Invoke-Hosting GET $base
+    $app = @(if ($apps -and $apps.PSObject.Properties['apps']) { $apps.apps } else { @() }) | Select-Object -First 1
+    if (-not $app) { throw "No web app in Firebase project $($Manifest.firebaseProject). Add one under Project settings > Your apps > Web, then run again." }
+    $config = Invoke-Hosting GET "$base/$($app.appId)/config"
+    $env:SANGAM_FIREBASE_WEB_APP_ID = $app.appId
+    $env:SANGAM_FIREBASE_WEB_API_KEY = $config.apiKey
+    Note "web config: Firebase web app $($app.appId)"
+}
+
 function Test-IsHosting([string]$Service) {
     return @($Manifest.components | Where-Object { $_.services.production -eq $Service -and $_.PSObject.Properties['hosting'] }).Count -gt 0
 }
