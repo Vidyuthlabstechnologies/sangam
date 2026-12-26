@@ -237,6 +237,7 @@ private fun HistoryCallRow(c: CallDto, onClick: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 CallOutcomeLabel(c.outcome)
+                c.result?.takeIf { it.isNotBlank() }?.let { StatusLabel(humanize(it).replaceFirstChar { ch -> ch.uppercase() }) }
                 val meta = listOfNotNull(
                     c.agent_name?.takeIf { it.isNotBlank() },
                     ServerTime.label(c.started_at).takeIf { it.isNotBlank() },
@@ -291,6 +292,7 @@ internal fun CallOutcomeLabel(outcome: String?) {
         "failed" -> str(R.string.calls_outcome_failed)
         "transferred" -> str(R.string.calls_outcome_transferred)
         "voicemail" -> str(R.string.calls_outcome_voicemail)
+        "in_progress" -> str(R.string.calls_outcome_in_progress)
         else -> humanize(outcome)
     }
     val (container, content) = when (outcome) {

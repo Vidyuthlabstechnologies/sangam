@@ -128,6 +128,8 @@ data class CallDto(
     val summary: String?,
     val has_recording: Boolean = false,
     val language: String?,
+    /** Business result such as booked or interested, or null. */
+    val result: String? = null,
 )
 
 data class CallPageDto(val items: List<CallDto>?, val next_cursor: String?)
@@ -147,6 +149,8 @@ data class CallDetailDto(
     val summary: String?,
     val has_recording: Boolean = false,
     val language: String?,
+    val result: String? = null,
+    /** role is caller or agent */
     val transcript: List<CallTurnDto>?,
     val extracted: Map<String, Any?>?,
     val actions: List<String>?,
