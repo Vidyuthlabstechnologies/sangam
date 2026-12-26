@@ -13,8 +13,10 @@ stay as the backup path.
 
 ## Files
 
-- `agent.py`: what an agent is (business, language, instructions, voice, opening line with AI disclosure).
-- `bot.py`: the Pipecat pipeline for one call, plus usage metering.
+- `agent.py`: an inline agent (business, language, instructions, voice, opening line with AI disclosure).
+- `runtime.py`: what a call runs from, the backend's agent runtime (`docs/contracts/AGENT_API.md`); an inline agent is turned into one.
+- `backend_client.py`: the backend's internal routes (register a call, post events, run tools, look up a line).
+- `bot.py`: the Pipecat pipeline for one call (phone or the app's voice test), tool calls, reply guard, usage metering.
 - `plivo.py`: starting a call on Plivo, the answer XML, per-call signed callback URLs.
 - `server.py`: FastAPI service (`POST /calls`, Plivo answer/hangup callbacks, media websocket).
 - `costs.py`: per-call cost in rupees from measured usage. Rates can be overridden with `CALL_RATE_*` env vars.
@@ -43,6 +45,34 @@ uvicorn call_engine.server:app --port 8080
 
 Calls are refused outside 09:00 to 21:00 IST, and with 429 when
 `CALL_ENGINE_MAX_ACTIVE_CALLS` (default 4) are already running.
+
+## Agents from the backend
+
+With `BACKEND_URL` (the main backend, e.g. `https://api.example.in`) and the
+same `CALL_ENGINE_SECRET` on both services, agents come from the backend:
+
+| Route | Body | What happens |
+|---|---|---|
+| `POST /calls` | `{to, agent_id, tenant_id?, campaign_contact_id?}` | `POST /internal/calls` (outbound, engine `own`), then Plivo dials with the runtime's limits. Returns the backend's `call_id`. A backend refusal (404, 403) is passed through and nothing is dialled. |
+| `POST /calls` | `{to, agent}` | inline agent, as before, no backend |
+| `POST /plivo/inbound` | Plivo | `CALL_ENGINE_LINES` first; else `GET /internal/lines/by-number/{digits}`, then `POST /internal/calls` (inbound). Unknown or disabled line: hung up unanswered |
+| `WS /agents/{agent_id}/test?token=` | 16 kHz mono PCM16 both ways, JSON `{"type":"transcript","role":"user"\|"agent","text"}` and `{"type":"end"}` | the app's voice test: registered with `channel: "app_test"`, the user's Firebase token passed as `Authorization: Bearer` for the backend to check. No Plivo, phone cost 0, takes a call slot |
+
+The pipeline runs from the runtime: system prompt, opening line (spoken word
+for word), voice and pace, LLM settings, turn limits and tools. For each
+tool call the engine speaks the tool's `x_sangam.filler` at once, then asks
+`POST /internal/calls/{id}/tools/{name}` (timeout `timeout_s` + 1 s; on
+failure a short "sorry, our team will get back to you" line). `action:
+"transfer"` hands the call over (below) to `data.number`; `action: "end"`
+lets the last words play and hangs up. When `agent_brain` is installed, every
+sentence of a reply passes `agent_brain.guard.guard_reply(text, facts,
+context)` before TTS.
+
+Registered calls post events to `POST /internal/calls/{id}/events`:
+`answered`, `turn` (caller and agent, as they happen), `transfer`,
+`recording`, and once `ended` (billed seconds, hangup cause, usage, cost),
+sent when both the media stream has closed and Plivo's hangup callback has
+come, or 20 s after the first of them.
 
 ## Incoming calls from a business's existing number
 
@@ -96,6 +126,24 @@ the `<Stream>` in the answer XML. Plivo posts `RecordUrl` and
 ## Deploy (Cloud Run, Mumbai)
 
 `deploy/cloudrun/deploy-call-engine.ps1` (run it yourself; `-DryRun` first).
+The image is built from `backend/` as context (`call_engine/Dockerfile` via
+`call_engine/cloudbuild.yaml`), so it holds `call_engine/` and its sibling
+`agent_brain/`; the script stops if `backend/agent_brain/__init__.py` is
+missing. Locally: `docker build -f call_engine/Dockerfile .` from `backend/`.
+
+- `-Stage staging` deploys `sangam-call-engine-staging` with its own
+  `sangam-staging-*` secrets (a fresh engine secret) and `USE_FIXTURES=true`;
+  production keeps `sangam-call-engine` and the `sangam-*` names.
+- `-NoTraffic` puts a new revision on an existing service behind the tag
+  `candidate` with no traffic (a first deploy takes traffic as usual).
+- `-NonInteractive` never prompts and stops on a missing required secret;
+  Plivo secrets stay optional.
+- `BACKEND_URL` comes from `-BackendUrl` or the stage's backend service
+  (`sangam-backend` / `sangam-backend-staging`). `CALL_ENGINE_SECRET` is the
+  same secret the backend reads.
+- The last line printed is `SERVICE_URL=<url>` (the candidate's URL with
+  `-NoTraffic`).
+
 Request-based billing, no minimum instance, 1 vCPU / 1 GiB, one instance.
 Measured on a simulated call: about 0.2 vCPU and 220 MB per call, so one
 instance carries about 4 calls. Cost: about Rs 0.15 per call minute when a call
@@ -104,7 +152,7 @@ allowance (180,000 vCPU-seconds, shared with the main backend). No GPU.
 
 ## Not done yet
 
-- Agents and call records live in memory; they move to the main database next.
+- Live call state is in memory (one instance); the record of each call is the backend's.
 - No per-tenant switch between this engine and Sarvam Voice Agents yet.
 - No live call has been made; that waits for a Plivo account and test number.
   Untested on a real line: that `<Record recordSession>` and the bidirectional
