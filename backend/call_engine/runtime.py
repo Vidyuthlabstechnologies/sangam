@@ -12,7 +12,7 @@ import logging
 import re
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from call_engine.agent import (
     HANDOVER_FAILED_LINES,
@@ -39,12 +39,48 @@ def tool_fallback_line(language: str | None) -> str:
     return TOOL_FALLBACK_LINES.get((language or "").lower(), TOOL_FALLBACK_LINES["en"])
 
 
+ENGINE_BULBUL = "bulbul"
+ENGINE_CLONE = "sarvam_ivc"
+CLONE_TTS_MODEL = "sarvam-ivc"
+
+
 class VoiceSpec(BaseModel):
+    """The agent's voice: a Bulbul stock voice, or a cloned voice (Sarvam IVC).
+
+    Older runtimes send only voice_id / tts_model / pace; they mean Bulbul. A
+    clone also names `provider_voice_id`, Sarvam's saved-voice id (svc-...);
+    `voice_id` is then Sangam's own id for the voice and is not sent to Sarvam.
+    """
+
     model_config = ConfigDict(extra="ignore")
 
+    engine: str = ENGINE_BULBUL
     voice_id: str | None = None
+    provider_voice_id: str | None = None
     tts_model: str | None = None
     pace: float | None = Field(default=None, ge=0.3, le=3.0)
+
+    @model_validator(mode="after")
+    def _check_engine(self) -> VoiceSpec:
+        engine = (self.engine or ENGINE_BULBUL).strip().lower()
+        if engine == ENGINE_BULBUL and self.tts_model == CLONE_TTS_MODEL:
+            engine = ENGINE_CLONE
+        if engine not in (ENGINE_BULBUL, ENGINE_CLONE):
+            log.warning("unknown voice engine %r; using Bulbul", self.engine)
+            engine = ENGINE_BULBUL
+        if engine == ENGINE_CLONE and not (self.provider_voice_id or "").strip():
+            # A clone with no Sarvam id cannot be spoken. Its voice_id is ours,
+            # not a Bulbul speaker, so the call falls back to the default voice.
+            log.warning("cloned voice has no provider_voice_id; using the default Bulbul voice")
+            engine, self.voice_id, self.tts_model = ENGINE_BULBUL, None, None
+        if engine == ENGINE_BULBUL and self.tts_model == CLONE_TTS_MODEL:
+            self.tts_model = None
+        self.engine = engine
+        return self
+
+    @property
+    def is_clone(self) -> bool:
+        return self.engine == ENGINE_CLONE
 
 
 class LLMSpec(BaseModel):
@@ -124,6 +160,8 @@ class Runtime(BaseModel):
 
     @property
     def tts_model(self) -> str:
+        if self.voice.is_clone:
+            return CLONE_TTS_MODEL
         if self.voice.tts_model:
             return self.voice.tts_model
         return "bulbul:v4-flash" if self.voice.voice_id else "bulbul:v3"
