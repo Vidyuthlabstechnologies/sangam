@@ -22,6 +22,7 @@ from app.models.sangamitra_release import (
 )
 from app.models.samvaad import SamvaadAgentBinding, SamvaadCallAttempt
 from app.models.campaign import CallCampaign, CampaignContact, DoNotCallEntry
+from app.models.agent import Agent, AgentCall, AgentToolCall
 
 __all__ = [
     "Workflow", "WorkflowPhase", "WorkflowState", "WaitingEvent",
@@ -44,4 +45,5 @@ __all__ = [
     "SamvaadAgentBinding",
     "CallCampaign", "CampaignContact", "DoNotCallEntry",
     "SamvaadCallAttempt",
+    "Agent", "AgentCall", "AgentToolCall",
 ]

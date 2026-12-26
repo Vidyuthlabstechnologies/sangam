@@ -72,14 +72,17 @@ class Settings(BaseSettings):
     # /campaigns/tick each minute, so running campaigns keep dialling when no
     # one has the app open. Unset disables the route.
     campaign_tick_secret: Optional[str] = None
-    # Our own call engine (backend/call_engine), used for businesses whose
-    # call_provider is "own". Both unset = the engine is unavailable and those
-    # businesses dial through Samvaad. The secret goes out as
-    # X-Call-Engine-Secret on POST /calls and comes back on the engine's
-    # POST /campaigns/engine-events.
+    # Our own call engine (backend/call_engine). Same secret both ways: the
+    # backend sends it as X-Call-Engine-Secret on the engine's POST /calls, and
+    # the engine sends it to /internal routes and POST /campaigns/engine-events.
+    # Unset = internal routes disabled and businesses on call_provider "own"
+    # fall back to Samvaad. CALL_ENGINE_URL is also where call-me dials.
     call_engine_url: Optional[str] = None
     call_engine_secret: Optional[str] = None
     call_engine_timeout_seconds: float = 10.0
+    # Model the agent builder and the text test use; the engine reads the
+    # model from the agent runtime.
+    agent_llm_model: str = "sarvam-105b-conversations"
     # Bearer token for GET /metrics in production; unset hides the route there.
     metrics_token: Optional[str] = None
 
