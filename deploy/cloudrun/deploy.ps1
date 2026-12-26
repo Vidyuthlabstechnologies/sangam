@@ -175,6 +175,7 @@ $ProviderSecrets = [ordered]@{
 # the one list of credentials. kind=provider is asked for; kind=generate is random.
 $GeneratedSecrets = [ordered]@{}
 $RequiredProviders = @()
+$manifest = $null
 $ManifestPath = Join-Path $RepoRoot 'deploy/launch/launch.json'
 if (Test-Path -LiteralPath $ManifestPath) {
     $manifest = Get-Content -Raw -LiteralPath $ManifestPath | ConvertFrom-Json
@@ -465,6 +466,16 @@ if ($WebAppUrl) {
     $envVars += ",WEB_APP_URL=$webOrigin"
     $origins += $webOrigin
     if ($webOrigin -match '^https://([A-Za-z0-9-]+)\.web\.app$') { $origins += "https://$($Matches[1]).firebaseapp.com" }
+}
+# Consented voice samples (voice cloning) go to a private Cloud Storage bucket through its
+# S3-compatible API, but only when the bucket exists (see deploy/launch/launch.json storage).
+if ($manifest -and $manifest.PSObject.Properties['storage'] -and -not $DryRun) {
+    $bucket = $manifest.storage.voiceSamples.$Stage
+    gcloud storage buckets describe "gs://$bucket" --project $ProjectId *> $null
+    if ($LASTEXITCODE -eq 0) {
+        $envVars += ",S3_ENDPOINT_URL=https://storage.googleapis.com,S3_BUCKET=$bucket,S3_REGION=$Region"
+        Write-Host "  voice samples: gs://$bucket"
+    }
 }
 if ($CallEngineUrl) {
     if ($CallEngineUrl -notmatch '^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._/-]*)?$') { throw 'CallEngineUrl must be an https address.' }
