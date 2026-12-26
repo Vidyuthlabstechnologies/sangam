@@ -10,6 +10,7 @@
 
   staging    -> a Firebase Hosting preview channel named "staging" (30-day expiry, re-deploy renews it)
   production -> the live site, https://sangamitra-ai.web.app
+  production -NoTraffic -> preview channel "candidate"; the launcher promotes it
 
   The Firebase web config is public (it ships in the page), so it comes from
   environment variables, not Secret Manager: SANGAM_FIREBASE_WEB_API_KEY and
@@ -27,6 +28,11 @@ param(
   [Parameter(Mandatory = $true)][ValidateSet("staging", "production")][string]$Stage,
   [Parameter(Mandatory = $true)][string]$BackendUrl,
   [string]$Project = "sangamitra-ai",
+  # Accepted for the launcher; this script never prompts.
+  [switch]$NonInteractive,
+  # With -Stage production: deploy to the preview channel "candidate" instead
+  # of live. The launcher tests it and releases that version on live itself.
+  [switch]$NoTraffic,
   [switch]$DryRun
 )
 $ErrorActionPreference = "Stop"
@@ -54,15 +60,16 @@ try {
 
 Push-Location $root
 try {
+  $channel = if ($Stage -eq "staging") { "staging" } elseif ($NoTraffic) { "candidate" } else { $null }
   if ($DryRun) {
-    Write-Host "DryRun: would deploy web/dist to $Project ($Stage)"
-    $url = if ($Stage -eq "production") { "https://$Project.web.app" } else { "https://$Project--staging.web.app" }
-  } elseif ($Stage -eq "production") {
+    Write-Host "DryRun: would deploy web/dist to $Project ($Stage$(if ($channel) { ", channel $channel" }))"
+    $url = if ($channel) { "https://$Project--$channel.web.app" } else { "https://$Project.web.app" }
+  } elseif (-not $channel) {
     npx --yes firebase-tools@latest deploy --only hosting --project $Project --non-interactive
     if ($LASTEXITCODE -ne 0) { throw "firebase deploy failed" }
     $url = "https://$Project.web.app"
   } else {
-    $out = npx --yes firebase-tools@latest hosting:channel:deploy staging --expires 30d --project $Project --non-interactive --json
+    $out = npx --yes firebase-tools@latest hosting:channel:deploy $channel --expires 30d --project $Project --non-interactive --json
     if ($LASTEXITCODE -ne 0) { throw "firebase channel deploy failed" }
     $json = ($out | Out-String) | ConvertFrom-Json
     $url = ($json.result.PSObject.Properties | Select-Object -First 1).Value.url
