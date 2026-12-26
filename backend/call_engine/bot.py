@@ -10,6 +10,11 @@ runtime, or an inline AgentConfig turned into one. Tools the backend defines
 are run through `POST /internal/calls/{id}/tools/{name}`; the engine speaks the
 tool's filler line first and does the phone part of `transfer` and `end`.
 
+agent_brain (backend/agent_brain) does the checks of the contract's "Before a
+reply goes to TTS": a reply-language hint before each caller turn reaches the
+LLM (TurnStart), guard_reply on every sentence (ReplyGuard), and safety_net
+after the first response to each caller turn (SafetyNet).
+
 Pipecat is imported here only, so the rest of the service (and the backend's
 test suite) does not need it installed.
 """
@@ -20,9 +25,10 @@ import asyncio
 import json
 import re
 import time
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
@@ -35,8 +41,10 @@ from pipecat.frames.frames import (
     EndFrame,
     Frame,
     FunctionCallResultProperties,
+    FunctionCallsStartedFrame,
     InputAudioRawFrame,
     InterruptionFrame,
+    LLMContextFrame,
     LLMFullResponseEndFrame,
     LLMFullResponseStartFrame,
     LLMTextFrame,
@@ -78,6 +86,20 @@ from call_engine.agent import TRANSFER_TOOL, AgentConfig
 from call_engine.costs import CallUsage
 from call_engine.runtime import LLM_MODEL, Runtime, TurnLimits, as_runtime
 
+# The agent's brain (backend/agent_brain): reply guard, safety net, language
+# hints. A sibling package on sys.path (backend/ locally, /srv in the image).
+# If it is missing the call still runs, unguarded, and says so in the log.
+try:
+    from agent_brain import guard as brain_guard
+    from agent_brain import languages as brain_languages
+except ImportError as _exc:  # pragma: no cover - the image always ships it
+    logger.warning(f"agent_brain not importable ({_exc}); replies go unguarded")
+    brain_guard = None  # type: ignore[assignment]
+    brain_languages = None  # type: ignore[assignment]
+
+if TYPE_CHECKING:
+    from agent_brain.guard import GuardResult
+
 __all__ = ["LLM_MODEL", "STT_MODEL", "build_worker", "run_app_test", "run_call"]
 
 STT_MODEL = "saaras:v4"
@@ -118,8 +140,11 @@ TransferFn = Callable[..., Awaitable[bool]]
 ToolRunner = Callable[[str, dict[str, Any], str, float], Awaitable[dict[str, Any]]]
 # Told about each finished turn: (role "caller"|"agent", text).
 TurnFn = Callable[[str, str], Awaitable[None]]
-# agent_brain.guard.guard_reply(text, facts, context) -> text.
-GuardFn = Callable[[str, list[dict[str, Any]], dict[str, Any]], str]
+# agent_brain.guard.guard_reply(text, facts, context, language=, max_sentences=,
+# max_words=) -> GuardResult.
+GuardFn = Callable[..., "GuardResult"]
+# Run after each LLM response ends (the safety net); no arguments.
+ResponseEndFn = Callable[[], Awaitable[None]]
 
 
 def pipecat_language(locale: str) -> Language:
@@ -158,54 +183,163 @@ def add_line(transcript: list[dict[str, str]], role: str, text: str) -> None:
 
 # ---- reply guard ---------------------------------------------------------------
 
-_guard_checked = False
-_guard_fn: GuardFn | None = None
-
 
 def load_guard() -> GuardFn | None:
-    """agent_brain.guard.guard_reply when the package is installed; checked once."""
-    global _guard_checked, _guard_fn
-    if not _guard_checked:
-        _guard_checked = True
-        try:
-            from agent_brain.guard import guard_reply  # type: ignore[import-not-found]
+    """agent_brain.guard.guard_reply, or None when agent_brain is not importable."""
+    return brain_guard.guard_reply if brain_guard is not None else None
 
-            _guard_fn = guard_reply
-        except Exception as exc:  # noqa: BLE001 - optional package
-            logger.info(f"agent_brain reply guard not available ({exc.__class__.__name__}); replies go unguarded")
-            _guard_fn = None
-    return _guard_fn
+
+def _message_text(message: Any) -> str:
+    """The text of a context message whose content is a string or a list of parts."""
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return " ".join(
+            str(part.get("text") or "") for part in content if isinstance(part, dict) and part.get("type") == "text"
+        ).strip()
+    return ""
 
 
 @dataclass
 class CallState:
-    """What the guard checks a reply against: the facts, the caller's words, tool results."""
+    """What one call has said and done so far, for the guard and the safety net.
+
+    The guard may let a number through only if it is in the facts or in
+    `guard_context()`: the opening line, the caller's words, every tool
+    result and the knowledge passages search_knowledge returned.
+    The `turn_*` fields cover one caller turn, from the moment it goes to
+    the LLM until the next one does (tool follow-ups belong to the same turn).
+    """
 
     facts: list[dict[str, Any]] = field(default_factory=list)
     language: str = "hi"
+    extra_languages: list[str] = field(default_factory=list)
+    opening_line: str = ""
     caller_lines: list[str] = field(default_factory=list)
     tool_results: list[dict[str, Any]] = field(default_factory=list)
+    turn_caller_text: str = ""
+    tools_this_turn: list[str] = field(default_factory=list)
+    spoke_this_turn: bool = False
+    # True from a new caller turn until the safety net has looked at it.
+    net_pending: bool = False
 
-    def context(self) -> dict[str, Any]:
-        return {
-            "language": self.language,
-            "caller_text": " ".join(self.caller_lines[-6:]),
-            "caller_lines": list(self.caller_lines[-6:]),
-            "tool_results": list(self.tool_results[-6:]),
-        }
+    @classmethod
+    def for_runtime(cls, runtime: Runtime) -> CallState:
+        return cls(
+            facts=list(runtime.facts), language=runtime.language,
+            extra_languages=list(runtime.extra_languages), opening_line=runtime.opening_line,
+        )
+
+    @property
+    def languages(self) -> list[str]:
+        return [self.language, *[x for x in self.extra_languages if x != self.language]]
+
+    def start_turn(self, caller_text: str) -> None:
+        self.turn_caller_text = caller_text
+        self.tools_this_turn = []
+        self.spoke_this_turn = False
+        self.net_pending = True
+
+    def guard_context(self) -> list[str]:
+        pieces = [self.opening_line, *self.caller_lines]
+        if self.turn_caller_text:
+            pieces.append(self.turn_caller_text)
+        for result in self.tool_results:
+            say = str(result.get("say") or "")
+            if say:
+                pieces.append(say)
+            data = result.get("data")
+            if isinstance(data, dict):
+                passages = data.get("passages")
+                if isinstance(passages, list):
+                    pieces.extend(str(p.get("text", p) if isinstance(p, dict) else p) for p in passages)
+                pieces.append(json.dumps(data, ensure_ascii=False, default=str))
+        return [p for p in pieces if p]
+
+
+class TurnStart(FrameProcessor):
+    """Between the user aggregator and the LLM: a caller turn is about to be answered.
+
+    Puts agent_brain's reply-language hint as a system message just before the
+    caller's message (the model otherwise keeps answering in the opening
+    line's language), dropping the hint of the turn before, and opens the
+    turn in CallState for the guard and the safety net.
+    """
+
+    def __init__(self, state: CallState, **kwargs: Any):
+        super().__init__(**kwargs)
+        self.state = state
+        self._hints: list[dict[str, Any]] = []
+        self._last_user: Any = None
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        if direction == FrameDirection.DOWNSTREAM and isinstance(frame, LLMContextFrame):
+            try:
+                self._prepare(frame.context)
+            except Exception as exc:  # noqa: BLE001 - a hint is never worth a dead turn
+                logger.warning(f"turn start failed ({exc.__class__.__name__}); turn goes on unhinted")
+        await self.push_frame(frame, direction)
+
+    def _prepare(self, context: LLMContext) -> None:
+        # Plain dicts at run time; typed as OpenAI params by Pipecat.
+        messages: list[Any] = [m for m in context.get_messages() if not any(m is h for h in self._hints)]
+        self._hints = []
+        index = next(
+            (i for i in range(len(messages) - 1, -1, -1)
+             if isinstance(messages[i], dict) and messages[i].get("role") == "user"),
+            None,
+        )
+        if index is None:
+            context.set_messages(messages)
+            return
+        user = messages[index]
+        caller_text = _message_text(user)
+        if user is not self._last_user:
+            # A context pushed again for the same message is not a new turn.
+            self._last_user = user
+            self.state.start_turn(caller_text)
+        hint = (
+            brain_languages.reply_language_hint(caller_text, self.state.languages)
+            if brain_languages is not None and caller_text else None
+        )
+        if hint:
+            message: dict[str, Any] = {"role": "system", "content": hint}
+            self._hints.append(message)
+            messages.insert(index, message)
+        context.set_messages(messages)
 
 
 # A sentence ends at . ! ? or the danda, then a space. "2.5" and "Rs.500" do not split.
-_SENTENCE_END = re.compile(r"[.!?।]+[\"')\]]*\s+")
+_SENTENCE_END = re.compile(r"[.!?।॥]+[\"')\]]*\s+")
+# agent_brain joins a sentence this short onto the next ("Sure!", "जी।").
+TINY_WORDS = 2
+# agent_brain keeps a closing question up to this many words past the budget.
+QUESTION_SLACK = 10
 
 
 class ReplyGuard(FrameProcessor):
-    """Between the LLM and TTS: one assistant turn, a sentence at a time.
+    """Between the LLM and TTS: one assistant response, a sentence at a time.
 
-    Each sentence goes through agent_brain's guard (when installed) as soon as
-    it is complete, so the first words still reach TTS without waiting for the
-    whole reply. The turn limits drop whole sentences past max_sentences or
-    once max_words are spoken; a sentence is never cut in the middle.
+    Each complete sentence goes through agent_brain's guard_reply straight
+    away, so the first words reach TTS without waiting for the whole reply.
+    guard_reply checks numbers sentence by sentence, so checking one sentence
+    gives the same verdict as checking the whole reply. Its shortening works on
+    the whole reply; that part is done here the same way, as the words stream:
+
+    - a sentence of 2 words or fewer waits and is joined to the next one;
+    - a sentence is dropped once max_sentences are spoken or if it would take
+      the turn past max_words (the first one always goes);
+    - a dropped question is still said when the last spoken sentence was not
+      one and it fits within max_words + 10;
+    - a sentence with a number no fact, caller turn, tool result or knowledge
+      passage gave is dropped, and the "I will confirm that" line is said once,
+      at the end of the response; it keeps a sentence slot for itself.
+
+    Not matched: agent_brain may swap the last kept sentence for a later
+    question, or for the confirm line; a sentence already spoken cannot be
+    taken back, so here the question or confirm line goes after it.
     """
 
     def __init__(
@@ -213,19 +347,25 @@ class ReplyGuard(FrameProcessor):
         state: CallState,
         guard: GuardFn | None = None,
         limits: TurnLimits | None = None,
+        on_response_end: ResponseEndFn | None = None,
         **kwargs: Any,
     ):
         super().__init__(**kwargs)
         self.state = state
         self.guard = guard
         self.limits = limits or TurnLimits()
+        self.on_response_end = on_response_end
+        self._tasks: set[asyncio.Task] = set()
         self._reset()
 
     def _reset(self) -> None:
         self._buf = ""
+        self._carry = ""
         self._sentences = 0
         self._words = 0
         self._spoken: list[str] = []
+        self._confirm = False
+        self._closed = False
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
@@ -239,11 +379,16 @@ class ReplyGuard(FrameProcessor):
             self._buf += frame.text
             while m := _SENTENCE_END.search(self._buf):
                 sentence, self._buf = self._buf[: m.end()], self._buf[m.end() :]
-                await self._emit(sentence)
+                await self._take(sentence)
         elif isinstance(frame, LLMFullResponseEndFrame):
             if self._buf.strip():
-                await self._emit(self._buf)
+                await self._take(self._buf, last=True)
             self._buf = ""
+            await self._finish()
+            await self.push_frame(frame, direction)
+            self._after_response()
+        elif isinstance(frame, FunctionCallsStartedFrame):
+            self.state.tools_this_turn.extend(fc.function_name for fc in frame.function_calls)
             await self.push_frame(frame, direction)
         elif isinstance(frame, InterruptionFrame):
             self._reset()
@@ -251,37 +396,108 @@ class ReplyGuard(FrameProcessor):
         else:
             await self.push_frame(frame, direction)
 
-    def _over_limit(self) -> bool:
-        lim = self.limits
-        if lim.max_sentences and self._sentences >= lim.max_sentences:
-            return True
-        return bool(lim.max_words and self._words >= lim.max_words)
+    # ---- limits ------------------------------------------------------------------
 
-    async def _emit(self, sentence: str) -> None:
-        if not sentence.strip() or self._over_limit():
+    def _max_sentences(self) -> int | None:
+        lim = self.limits.max_sentences
+        if lim and self._confirm:
+            return max(1, lim - 1)  # the confirm line takes the last slot
+        return lim
+
+    def _fits(self, words: int) -> bool:
+        if not self._sentences:
+            return True
+        max_s = self._max_sentences()
+        if max_s and self._sentences >= max_s:
+            return False
+        max_w = self.limits.max_words
+        return not (max_w and self._words + words > max_w)
+
+    def _rescues(self, text: str, words: int) -> bool:
+        """A dropped question that keeps the call moving (agent_brain's shorten)."""
+        if not text.endswith("?") or not self._spoken or self._spoken[-1].endswith("?"):
+            return False
+        max_w = self.limits.max_words
+        return not max_w or self._words + words <= max_w + QUESTION_SLACK
+
+    # ---- one sentence --------------------------------------------------------------
+
+    def _check(self, sentence: str) -> str | None:
+        """The sentence as it may be spoken, or None when it states an unverified number."""
+        if self.guard is None:
+            return sentence.strip()
+        try:
+            result = self.guard(
+                sentence.strip(),
+                self.state.facts,
+                self.state.guard_context(),
+                language=self.state.language,
+                max_sentences=self.limits.max_sentences or 1000,
+                max_words=self.limits.max_words or 10000,
+            )
+        except Exception as exc:  # noqa: BLE001 - a broken guard must not silence the call
+            logger.warning(f"reply guard failed ({exc.__class__.__name__}); sentence sent as is")
+            return sentence.strip()
+        if result.unverified:
+            logger.info(f"reply guard dropped a sentence with unverified numbers {result.unverified}")
+            return None
+        return result.text.strip()
+
+    async def _take(self, sentence: str, last: bool = False) -> None:
+        if self._closed or not sentence.strip():
             return
-        text = sentence
-        if self.guard is not None:
-            context = {
-                **self.state.context(),
-                "turn": self.limits.model_dump(),
-                "spoken_this_turn": " ".join(self._spoken),
-                "sentence_index": self._sentences,
-            }
-            try:
-                guarded = self.guard(sentence.strip(), self.state.facts, context)
-            except Exception as exc:  # noqa: BLE001 - a broken guard must not silence the call
-                logger.warning(f"reply guard failed ({exc.__class__.__name__}); sentence sent as is")
-                guarded = sentence
-            if guarded is None or not str(guarded).strip():
-                return
-            if str(guarded).strip() != sentence.strip():
-                # Keep the space before the next sentence.
-                text = str(guarded).strip() + " "
+        text = self._check(sentence)
+        if text is None:
+            if self._fits(1):
+                self._confirm = True
+            return
+        if not text:
+            return
+        if self.guard is not None and not last and len(text.split()) <= TINY_WORDS:
+            self._carry = f"{self._carry} {text}".strip()
+            return
+        await self._emit_unit(text)
+
+    async def _emit_unit(self, text: str) -> None:
+        if self._carry:
+            text = f"{self._carry} {text}"
+            self._carry = ""
+        words = len(text.split())
+        if self._fits(words):
+            await self._say(text)
+        elif self._rescues(text, words):
+            await self._say(text)
+            self._closed = True
+
+    async def _finish(self) -> None:
+        if self._carry and not self._closed:
+            carry, self._carry = self._carry, ""
+            await self._emit_unit(carry)
+        self._carry = ""
+        if self._confirm and brain_languages is not None:
+            await self._say(brain_languages.line(brain_languages.CONFIRM_LATER, self.state.language))
+        self._confirm = False
+
+    async def _say(self, text: str) -> None:
         self._sentences += 1
         self._words += len(text.split())
-        self._spoken.append(text.strip())
-        await self.push_frame(LLMTextFrame(text))
+        self._spoken.append(text)
+        self.state.spoke_this_turn = True
+        # Keep the space before the next sentence.
+        await self.push_frame(LLMTextFrame(text + " "))
+
+    # ---- after the response ------------------------------------------------------------
+
+    def _after_response(self) -> None:
+        """The first response to a caller turn is done: let the safety net look at it."""
+        if not self.state.net_pending:
+            return
+        self.state.net_pending = False
+        if self.on_response_end is None:
+            return
+        task = asyncio.ensure_future(self.on_response_end())
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
 
 
 # ---- transcript, speech, cost -----------------------------------------------------
@@ -546,45 +762,147 @@ class ToolBridge:
             )
         return schemas
 
+    def offers(self, name: str) -> bool:
+        """Whether the runtime defines this tool (only those run on the backend)."""
+        return any(t["name"] == name for t in self.runtime.llm_tools())
+
     async def handle(self, params: Any) -> None:
+        """A tool the LLM called: the result goes back to it unless the call moves or ends."""
         name = params.function_name
+
+        async def filler(text: str) -> None:
+            await params.llm.push_frame(TTSSpeakFrame(text))
+
+        payload, action = await self._run(name, dict(params.arguments or {}), str(params.tool_call_id), filler)
+        if action in ("transfer", "end"):
+            await params.result_callback(payload, properties=FunctionCallResultProperties(run_llm=False))
+        else:
+            await params.result_callback(payload)
+
+    async def run_direct(self, name: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
+        """A tool the safety net calls on the model's behalf: same backend route and
+        phone actions, but nothing goes back to the LLM. None if the runtime lacks it."""
+        if not self.offers(name):
+            logger.info(f"safety net wanted {name}, which this agent does not have; skipped")
+            return None
+        payload, action = await self._run(name, arguments, f"net-{uuid.uuid4().hex[:12]}", self.speak)
+        return {**payload, "action": action}
+
+    async def _run(
+        self,
+        name: str,
+        arguments: dict[str, Any],
+        tool_call_id: str,
+        say_filler: Callable[[str], Awaitable[None]],
+    ) -> tuple[dict[str, Any], str | None]:
+        if name not in self.state.tools_this_turn:
+            self.state.tools_this_turn.append(name)
         meta = self.runtime.tool_meta(name)
         filler = str(meta.get("filler") or "").strip()
         before = self.speech.stops
         if filler:
             # Said straight away, before the backend is asked, so there is no dead air.
-            await params.llm.push_frame(TTSSpeakFrame(filler))
-        arguments = dict(params.arguments or {})
-        result = await self.run_tool(name, arguments, str(params.tool_call_id), self.timeout_for(name))
+            await say_filler(filler)
+        result = await self.run_tool(name, arguments, tool_call_id, self.timeout_for(name))
         raw = result.get("data")
         data: dict[str, Any] = raw if isinstance(raw, dict) else {}
         payload = {"status": result.get("status", "failed"), "say": result.get("say", ""), "data": data}
         self.state.tool_results.append({"name": name, **payload})
         action = result.get("action")
         after = before if filler else None
+        # The model said nothing this turn: the result's own line (a goodbye,
+        # the do-not-call confirmation) is what the caller hears before we act.
+        say = str(result.get("say") or "").strip() if not self.state.spoke_this_turn else ""
         if action == "transfer":
             number = str(data.get("number") or "") or self.runtime.handover_number
             reason = str(arguments.get("reason") or "")[:200]
             if self.handover is not None and number:
                 if not self.handover.started:
-                    self.handover.start("agent", reason, number=number, announce=not filler, after=after)
+                    if not filler and say:
+                        before_say = self.speech.stops
+                        await self.speak(say)
+                        self.handover.start("agent", reason, number=number, announce=False, after=before_say)
+                    else:
+                        self.handover.start("agent", reason, number=number, announce=not filler, after=after)
             else:
                 # No phone line to move (the app test): say it, then end.
+                before_say = self.speech.stops
                 if not filler:
-                    await self.speak(self.runtime.handover_line())
-                self._end(after if filler else self.speech.stops)
-            await params.result_callback(payload, properties=FunctionCallResultProperties(run_llm=False))
+                    await self.speak(say or self.runtime.handover_line())
+                self._end(after if filler else before_say)
         elif action == "end":
-            self._end(after)
-            await params.result_callback(payload, properties=FunctionCallResultProperties(run_llm=False))
-        else:
-            await params.result_callback(payload)
+            if say:
+                before_say = self.speech.stops
+                await self.speak(say)
+                self._end(after if filler else before_say)
+            else:
+                self._end(after)
+        return payload, action if action in ("transfer", "end") else None
 
     def _end(self, after: int | None) -> None:
         if self.ending:
             return
         self.ending = True
         self._background(self.end_call(after))
+
+
+class SafetyNet:
+    """After the first response to a caller turn: agent_brain's safety_net.
+
+    When the caller plainly asked for a person, or not to be called again, and
+    the model did not call the tool for it, the tool is made here. A backend
+    runtime runs it through the ToolBridge (the backend's tools route, with
+    the filler and the phone action); an inline agent can only hand over
+    locally, so every other tool is skipped for it.
+    """
+
+    def __init__(
+        self,
+        *,
+        runtime: Runtime,
+        state: CallState,
+        tools: ToolBridge | None = None,
+        handover: Handover | None = None,
+    ):
+        self.runtime = runtime
+        self.state = state
+        self.tools = tools
+        self.handover = handover
+
+    def calls(self) -> list[tuple[str, dict[str, Any]]]:
+        if brain_guard is None or not self.state.turn_caller_text:
+            return []
+        try:
+            return list(brain_guard.safety_net(self.state.turn_caller_text, self.state.tools_this_turn))
+        except Exception as exc:  # noqa: BLE001 - the net must not break the call
+            logger.warning(f"safety net failed ({exc.__class__.__name__})")
+            return []
+
+    async def after_response(self) -> None:
+        for name, arguments in self.calls():
+            logger.info(f"safety net: the caller asked for {name} and the model did not call it")
+            self.state.tools_this_turn.append(name)
+            try:
+                await self._make(name, dict(arguments))
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(f"safety net call {name} failed ({exc.__class__.__name__})")
+
+    async def _make(self, name: str, arguments: dict[str, Any]) -> None:
+        if self.runtime.inline:
+            handover = self.handover
+            if name == TRANSFER_TOOL and handover is not None and self.runtime.handover_number and not handover.started:
+                handover.start("agent", str(arguments.get("reason") or "")[:200])
+            return
+        if self.tools is None:
+            return
+        result = await self.tools.run_direct(name, arguments)
+        if (
+            result is not None and not result.get("action") and arguments.get("opt_out")
+            and brain_languages is not None
+        ):
+            # As in the backend's text test: a do-not-call request the model did
+            # not record is confirmed in the engine's own words (TRAI).
+            await self.tools.speak(brain_languages.line(brain_languages.OPT_OUT_LINES, self.state.language))
 
 
 # ---- the app's test socket -----------------------------------------------------------
@@ -649,7 +967,7 @@ def build_worker(
     tool; a backend runtime gets its own tools through `tools`.
     """
     runtime = as_runtime(agent)
-    state = state or CallState(facts=list(runtime.facts), language=runtime.language)
+    state = state or CallState.for_runtime(runtime)
     language = pipecat_language(runtime.bcp47)
     stt = SarvamSTTService(
         api_key=sarvam_api_key,
@@ -695,7 +1013,11 @@ def build_worker(
     agent_tap = TranscriptTap(tap.transcript, on_turn=on_turn)
     if taps is not None:
         taps.extend([tap, agent_tap])
-    guard = ReplyGuard(state, load_guard(), runtime.turn)
+    net = SafetyNet(
+        runtime=runtime, state=state, tools=None if runtime.inline else tools, handover=handover,
+    )
+    guard = ReplyGuard(state, load_guard(), runtime.turn, on_response_end=net.after_response)
+    turn_start = TurnStart(state)
 
     pipeline = Pipeline(
         [
@@ -703,6 +1025,7 @@ def build_worker(
             stt,
             tap,
             user_agg,
+            turn_start,
             llm,
             guard,
             tts,
@@ -742,7 +1065,7 @@ async def _converse(
     """Hold one conversation on an accepted websocket, from the runtime."""
     usage.tts_model = runtime.tts_model
     speech = SpeechWatch()
-    state = CallState(facts=list(runtime.facts), language=runtime.language)
+    state = CallState.for_runtime(runtime)
     limit_task: asyncio.Task | None = None
     handover: Handover | None = None
     # The worker, once built; the handover and tools speak through it.
