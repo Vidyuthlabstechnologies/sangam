@@ -110,8 +110,8 @@ function Builder({
   const [form, setForm] = useState<AgentInput>(() =>
     agent ? toAgentInput(agent) : draft ? toAgentInput(draft) : { ...toAgentInput(null), language: businessLanguage },
   );
-  const [description, setDescription] = useState(draft?.description ?? "");
-  const [bizName, setBizName] = useState(businessName);
+  const [description, setDescription] = useState(draft?.description ?? agent?.business_description ?? "");
+  const [bizName, setBizName] = useState(agent?.business_name || businessName);
   const [written, setWritten] = useState(Boolean(agent || draft?.instructions));
   const [step, setStep] = useState(agent ? initialStep : Math.min(initialStep, 1));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -182,6 +182,8 @@ function Builder({
       transfer_number: form.transfer_number?.trim() || null,
       facts: form.facts.filter((f) => f.label.trim() && f.value.trim()).map((f) => ({ label: f.label.trim(), value: f.value.trim() })),
       extra_languages: form.extra_languages.filter((l) => l !== form.language),
+      business_name: bizName.trim() || null,
+      business_description: description.trim() || null,
     };
   }
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, Bot, FileText, Pencil, Phone, Plus, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Bot, FileText, Pencil, Phone, Plus, Trash2 } from "lucide-react";
 import { EmptyState, ErrorState, LoadingState, PageHeader, Spinner } from "../components/States";
 import { Alert } from "../components/ui/alert";
 import { Badge, type BadgeTone } from "../components/ui/badge";
@@ -45,6 +45,16 @@ export function AgentsPage() {
       setToArchive(null);
       setNotice({ tone: "error", text: err instanceof Error ? err.message : "Archiving failed." });
     },
+  });
+
+  const archivedList = useQuery({ queryKey: [...agentKeys.list, "archived"], queryFn: agentsApi.archived, retry: false });
+  const restore = useMutation({
+    mutationFn: (a: Agent) => agentsApi.restore(a.id),
+    onSuccess: (a) => {
+      setNotice({ tone: "success", text: `${a.name} is back as a draft. Publish it again when it is ready.` });
+      void queryClient.invalidateQueries({ queryKey: agentKeys.list });
+    },
+    onError: (err) => setNotice({ tone: "error", text: err instanceof Error ? err.message : "Restoring failed." }),
   });
 
   const built = agents.data ?? [];
@@ -206,6 +216,28 @@ export function AgentsPage() {
             </section>
           )}
         </div>
+      )}
+
+      {(archivedList.data?.length ?? 0) > 0 && (
+        <section className="mt-8">
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Archived</h2>
+          <div className="space-y-2">
+            {archivedList.data!.map((a) => (
+              <Card key={a.id}>
+                <CardContent className="flex items-center justify-between gap-3 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-slate-800">{a.name}</p>
+                    <p className="text-xs text-slate-500">Archived {formatDateTime(a.updated_at)}</p>
+                  </div>
+                  <Button variant="outline" size="sm" onClick={() => restore.mutate(a)} disabled={restore.isPending}>
+                    <ArchiveRestore className="mr-2 h-4 w-4" />
+                    Restore
+                  </Button>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </section>
       )}
 
       <Dialog open={Boolean(toArchive)} onOpenChange={(o) => !o && setToArchive(null)}>

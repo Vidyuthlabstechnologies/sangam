@@ -43,6 +43,9 @@ export interface Agent {
   id: string;
   tenant_id: string;
   name: string;
+  business_name?: string | null;
+  /** What the owner wrote in step 1; lets the builder redraft later. */
+  business_description?: string | null;
   template: AgentTemplateId | string;
   direction: AgentDirection;
   /** Short code: hi en te ta kn ml mr gu bn pa od. */
@@ -91,7 +94,8 @@ export type AgentInput = Pick<
   | "handover_rules"
   | "record_calls"
   | "max_call_seconds"
->;
+> &
+  Partial<Pick<Agent, "business_name" | "business_description">>;
 
 /** POST /agents/draft returns an unsaved Agent (no id). */
 export type DraftAgent = Partial<Omit<Agent, "id">> & { id?: undefined };
@@ -204,6 +208,9 @@ export const agentsApi = {
   update: (agentId: string, input: Partial<AgentInput>) => http.patch<Agent>(`/agents/${id(agentId)}`, input),
   /** Archives; call history stays. */
   archive: (agentId: string) => http.delete<void>(`/agents/${id(agentId)}`),
+  archived: () => orNull(http.get<Agent[]>("/agents?archived=true")),
+  /** Brings an archived agent back as a draft; it must be published again. */
+  restore: (agentId: string) => http.post<Agent>(`/agents/${id(agentId)}/restore`),
   publish: (agentId: string) => http.post<Agent>(`/agents/${id(agentId)}/publish`),
 
   /** AI-written instructions, openings and facts from a plain description. */

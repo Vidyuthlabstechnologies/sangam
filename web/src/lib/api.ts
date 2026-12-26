@@ -37,6 +37,10 @@ export function isApiError(err: unknown, ...statuses: number[]): err is ApiError
 function detailMessage(status: number, body: unknown): string {
   const detail = (body as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string") return detail;
+  // Structured errors such as {code: "agent_limit", message}: show the message.
+  if (detail && typeof detail === "object" && typeof (detail as { message?: unknown }).message === "string") {
+    return (detail as { message: string }).message;
+  }
   // FastAPI validation errors: [{loc, msg, type}]
   if (Array.isArray(detail) && detail.length > 0) {
     const first = detail[0] as { msg?: string; loc?: unknown[] };
