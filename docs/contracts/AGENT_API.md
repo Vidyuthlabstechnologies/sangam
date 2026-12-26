@@ -51,7 +51,7 @@ in `app/main.py`.
   "instructions": "What the agent does, in plain words.",
   "first_line": null,                  // outbound opening; null = default in the language. Must say it is an AI, or the disclosure is added in front.
   "greeting": null,                    // inbound opening; same rule
-  "voice_id": "kavya_hi_conversational", // from GET /voices (voices thread); null = engine default
+  "voice_id": "bulbul:kavya_hi_conversational", // "bulbul:<speaker>" or "clone:<uuid>" from GET /voices (voices thread, PR #28); checked with resolve_voice on save (422 if unknown, revoked or another business's); null = engine default. The AI disclosure stays in the opening line with a cloned voice too
   "voice_settings": {"pace": 1.0},     // pace 0.5-2.0 is the only setting the engine uses today; other keys are dropped
   "facts": [{"label": "Consultation fee", "value": "Rs 500"}],  // quoted word for word; the only prices/numbers the agent may say
   "knowledge": "Longer text: FAQs, policies, menu. Searched during calls.",

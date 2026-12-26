@@ -310,3 +310,20 @@ async def test_plan_limit_only_when_enforced(client, auth_headers, business, mon
     calls["enforced"] = True
     r = await client.post("/agents", json=AGENT, headers=auth_headers)
     assert r.status_code == 402 and r.json()["detail"]["code"] == "agent_limit"
+
+
+async def test_voice_checked_when_voices_module_present(client, auth_headers, business, monkeypatch):
+    import sys
+    import types
+
+    async def resolve_voice(session, tenant_id, voice_id):
+        if voice_id != "bulbul:kavya_hi_conversational":
+            raise LookupError(voice_id)
+        return {"engine": "bulbul", "speaker": "kavya_hi_conversational"}
+
+    mod = types.ModuleType("app.api.voices")
+    mod.resolve_voice = resolve_voice  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "app.api.voices", mod)
+    agent = await make_agent(client, auth_headers, voice_id="bulbul:kavya_hi_conversational")
+    r = await client.patch(f"/agents/{agent['id']}", json={"voice_id": "clone:someone-elses"}, headers=auth_headers)
+    assert r.status_code == 422

@@ -259,6 +259,23 @@ async def _check_agent_limit(session: AsyncSession, tenant_id: str) -> None:
         )
 
 
+async def _check_voice(session: AsyncSession, tenant_id: str, voice_id: str | None) -> None:
+    """voice_id is "bulbul:<speaker>" or "clone:<uuid>" (voices thread).
+
+    Refuses an unknown or revoked voice, or a clone owned by another business.
+    """
+    if not voice_id:
+        return
+    try:
+        from app.api.voices import resolve_voice  # type: ignore[import-not-found]
+    except ImportError:  # the voices module lands in a parallel PR
+        return
+    try:
+        await resolve_voice(session, tenant_id, voice_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=422, detail=f"Unknown voice: {voice_id}") from exc
+
+
 # -------------------------------------------------------------- public routes
 @router.get("/templates")
 async def list_templates(_: Actor = Depends(get_current_actor)) -> list[dict[str, Any]]:
@@ -290,6 +307,7 @@ async def create_agent(
 ) -> dict[str, Any]:
     tid = await resolve_tenant(session, actor, body.tenant_id)
     await _check_agent_limit(session, tid)
+    await _check_voice(session, tid, body.voice_id)
     values = body.model_dump(exclude_none=True, exclude={"tenant_id"})
     if "facts" in values:
         values["facts"] = [f.model_dump() if isinstance(f, Fact) else f for f in body.facts or []]
@@ -382,6 +400,8 @@ async def update_agent(
 ) -> dict[str, Any]:
     agent = await _own_agent(session, actor, agent_id)
     changes = body.model_dump(exclude_unset=True)
+    if changes.get("voice_id"):
+        await _check_voice(session, agent.tenant_id, changes["voice_id"])
     if "facts" in changes:
         changes["facts"] = [f.model_dump() for f in body.facts or []]
     for required in ("name", "instructions"):
