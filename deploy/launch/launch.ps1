@@ -287,8 +287,10 @@ function Get-MissingRequired([string]$Stage) {
     return $missing
 }
 
-# Call engine first (the backend needs its address), then the backend, then the web app.
-function Get-DeployOrder { Get-EnabledComponents | Sort-Object { @{ 'call-engine' = 0; 'backend' = 1; 'web' = 2 }[$_.name] } }
+# Backend first, then the call engine and web app, which are given its address. The backend
+# gets the call engine's address from the existing service (Cloud Run URLs never change),
+# so on the very first launch it has none until the next run; only "call me" needs it.
+function Get-DeployOrder { Get-EnabledComponents | Sort-Object { @{ 'backend' = 0; 'call-engine' = 1; 'web' = 2 }[$_.name] } }
 
 # ---------- Deploying ----------
 
@@ -309,10 +311,15 @@ function Invoke-ComponentDeploy($Component, [string]$Stage, [bool]$Candidate, [h
         'backend' {
             if ($SamvaadOrgId) { $argsList += @('-SamvaadOrgId', $SamvaadOrgId) }
             if ($SamvaadWorkspaceId) { $argsList += @('-SamvaadWorkspaceId', $SamvaadWorkspaceId) }
-            if ($Urls['call-engine']) { $argsList += @('-CallEngineUrl', $Urls['call-engine']) }
+            $engine = @($Manifest.components | Where-Object { $_.name -eq 'call-engine' -and $_.enabled }) | Select-Object -First 1
+            if ($engine -and -not $DryRun) {
+                $engineUrl = Get-ServiceUrl $engine.services.$Stage
+                if ($engineUrl) { $argsList += @('-CallEngineUrl', $engineUrl) }
+            }
         }
         'call-engine' {
             if ($PlivoFromNumber) { $argsList += @('-PlivoFromNumber', $PlivoFromNumber) }
+            if ($Urls['backend']) { $argsList += @('-BackendUrl', $Urls['backend']) }
         }
         'web' {
             if ($Urls['backend']) { $argsList += @('-BackendUrl', $Urls['backend']) }
@@ -447,9 +454,9 @@ if (-not $DryRun) {
 Step 'Production: deploy candidates with no traffic'
 $candidateUrls = @{}
 foreach ($c in Get-DeployOrder) {
-    # The backend is told the call engine's real address, not its candidate one.
+    # Parts are told each other's real addresses, not the candidates', because traffic moves together.
     $real = @{}
-    foreach ($k in $candidateUrls.Keys) { $real[$k] = Get-ServiceUrl ($components | Where-Object name -eq $k).services.production }
+    foreach ($k in $candidateUrls.Keys) { $real[$k] = if ($DryRun) { $candidateUrls[$k] } else { Get-ServiceUrl ($components | Where-Object name -eq $k).services.production } }
     $candidateUrls[$c.name] = Invoke-ComponentDeploy $c 'production' $true $real
 }
 Step 'Production: test the candidates'

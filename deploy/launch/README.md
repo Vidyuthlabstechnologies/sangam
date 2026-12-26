@@ -54,7 +54,7 @@ Each part has an entry under `components` in `launch.json`, and is skipped while
 
 Each new key goes under `secrets`, with `env`, `name`, `services`, `kind` (`provider` to ask for, `generate` for random, `managed` or `file` when the part's own script makes it), `required` per stage, `format`, `getIt` and, if there is one, a free read-only `check`. `deploy.ps1` picks up every `provider` and `generate` key whose `services` include `backend`, so a new backend key needs no change to the script.
 
-Order: the call engine deploys first, because the backend needs `CALL_ENGINE_URL`. Then the backend, then the web app, which is given `-BackendUrl`.
+Order: the backend first, then the call engine and the web app, both given `-BackendUrl`. The backend gets `CALL_ENGINE_URL` from the existing call engine service (Cloud Run addresses never change), so on the very first launch it has none until the next run. Only "call me" test calls need it.
 
 ## Cost of running it
 
