@@ -1,0 +1,150 @@
+{
+  "$comment": "One list of every credential and every deployable part of Sangam. launch.ps1 reads it; deploy.ps1 reads the backend's provider keys from it. Values never live here: only Secret Manager names. Staging names are the production name with 'sangam-' replaced by 'sangam-staging-'. A part that is not merged yet has \"enabled\": false and is skipped.",
+  "project": "vidyuthlabs-514315",
+  "region": "asia-south1",
+  "repo": "Vidyuthlabstechnologies/sangam",
+  "firebaseProject": "sangamitra-ai",
+
+  "secrets": [
+    {
+      "env": "DATABASE_URL", "name": "sangam-database-url", "services": ["backend"],
+      "kind": "managed", "managedBy": "deploy/cloudrun/deploy.ps1",
+      "what": "Cloud SQL connection string. deploy.ps1 makes it from a random password; nobody types it."
+    },
+    {
+      "env": "JWT_SECRET", "name": "sangam-jwt-secret", "services": ["backend"],
+      "kind": "managed", "managedBy": "deploy/cloudrun/deploy.ps1",
+      "what": "Signs the backend's own tokens. Random."
+    },
+    {
+      "env": "CAMPAIGN_TICK_SECRET", "name": "sangam-campaign-tick-secret", "services": ["backend"],
+      "kind": "managed", "managedBy": "deploy/cloudrun/deploy.ps1",
+      "what": "Cloud Scheduler's once-a-minute campaign tick proves itself with it. Random."
+    },
+    {
+      "env": "CALL_ENGINE_SECRET", "name": "sangam-call-engine-secret", "services": ["backend", "call-engine"],
+      "kind": "generate", "format": "^[A-Za-z0-9_-]{32,}$",
+      "required": { "staging": false, "production": true },
+      "what": "Shared between the backend and the call engine (internal agent API). Random; launch.ps1 makes it."
+    },
+    {
+      "env": "METRICS_TOKEN", "name": "sangam-metrics-token", "services": ["backend"],
+      "kind": "generate", "format": "^[A-Za-z0-9_-]{32,}$",
+      "required": { "staging": false, "production": false },
+      "what": "Bearer token for /metrics in production. Without it /metrics stays closed (404). Random."
+    },
+    {
+      "env": "SARVAM_API_KEY", "name": "sangam-sarvam-api-key", "services": ["backend", "call-engine"],
+      "kind": "provider", "format": "^[A-Za-z0-9_-]{20,}$",
+      "required": { "staging": false, "production": true },
+      "stagingNote": "Staging runs in fixture mode (USE_FIXTURES=true) and needs no Sarvam key, so it costs nothing.",
+      "what": "Sarvam AI: speech to text, the LLM (sarvam-105b) and Bulbul voices.",
+      "getIt": "https://dashboard.sarvam.ai/ > API Keys (Pay-as-you-go needs a top-up first)"
+    },
+    {
+      "env": "SARVAM_SAMVAAD_API_KEY", "name": "sangam-sarvam-samvaad-api-key", "services": ["backend"],
+      "kind": "provider", "format": "^[A-Za-z0-9_-]{20,}$",
+      "required": { "staging": false, "production": false },
+      "what": "Sarvam Voice Agents (Samvaad), now the backup call path behind our own call engine. Different key from SARVAM_API_KEY. Needs -SamvaadOrgId and -SamvaadWorkspaceId too.",
+      "getIt": "Sarvam dashboard > Voice Agents > Settings > API Key. Org and workspace ids are in the address bar: /orgs/<org>/workspaces/<workspace>"
+    },
+    {
+      "env": "PLIVO_AUTH_ID", "name": "sangam-plivo-auth-id", "services": ["call-engine"],
+      "kind": "provider", "format": "^(MA|SA)[A-Z0-9]{18}$",
+      "required": { "staging": false, "production": true },
+      "what": "Plivo phone network (India numbers, inbound forwarding, outbound calls).",
+      "getIt": "https://console.plivo.com/dashboard/ > Account > Auth ID (needs KYC done for India numbers)",
+      "check": { "kind": "plivo-account", "pairWith": "PLIVO_AUTH_TOKEN" }
+    },
+    {
+      "env": "PLIVO_AUTH_TOKEN", "name": "sangam-plivo-auth-token", "services": ["call-engine"],
+      "kind": "provider", "format": "^[A-Za-z0-9]{30,}$",
+      "required": { "staging": false, "production": true },
+      "what": "Plivo auth token, next to the Auth ID.",
+      "getIt": "https://console.plivo.com/dashboard/ > Account > Auth Token"
+    },
+    {
+      "env": "CALL_ENGINE_LINES", "name": "sangam-call-engine-lines", "services": ["call-engine"],
+      "kind": "file", "managedBy": "deploy/cloudrun/deploy-call-engine.ps1 -LinesFile",
+      "required": { "staging": false, "production": false },
+      "what": "Which agent answers which forwarded business line (JSON). Not a password, but it holds phone numbers."
+    },
+    {
+      "env": "COMPOSIO_API_KEY", "name": "sangam-composio-api-key", "services": ["backend"],
+      "kind": "provider", "format": "^ak_[A-Za-z0-9_-]{8,}$",
+      "required": { "staging": false, "production": false },
+      "stagingKey": true,
+      "stagingNote": "Use a second, free Composio project for staging so test connections never touch real accounts.",
+      "what": "Composio connectors (Google Calendar, Sheets, Zoho and so on). Without it connectors run in fixture mode.",
+      "getIt": "https://dashboard.composio.dev > Project Settings > API Keys",
+      "check": { "kind": "http", "method": "GET", "url": "https://backend.composio.dev/api/v3.1/auth_configs?limit=1", "header": "x-api-key", "expect": 200 }
+    }
+  ],
+
+  "pending": [
+    "Payments for web subscriptions: provider, keys and webhook secret come from the web app thread.",
+    "Voice cloning or voice sample storage: anything the voices thread adds."
+  ],
+
+  "plainSettings": [
+    { "env": "SAMVAAD_ORG_ID", "service": "backend", "param": "-SamvaadOrgId", "required": false },
+    { "env": "SAMVAAD_WORKSPACE_ID", "service": "backend", "param": "-SamvaadWorkspaceId", "required": false },
+    { "env": "CALL_ENGINE_URL", "service": "backend", "from": "call-engine SERVICE_URL", "required": false },
+    { "env": "PLIVO_FROM_NUMBER", "service": "call-engine", "param": "-PlivoFromNumber", "required": false },
+    { "env": "COMPOSIO_AUTH_CONFIGS", "service": "backend", "required": false }
+  ],
+
+  "githubSettings": {
+    "secrets": [
+      { "name": "ANDROID_KEYSTORE_BASE64", "required": true, "what": "Release signing keystore (already set if earlier APKs were signed)." },
+      { "name": "ANDROID_KEYSTORE_PASSWORD", "required": true },
+      { "name": "ANDROID_KEY_PASSWORD", "required": true }
+    ],
+    "variables": [
+      { "name": "API_BASE_URL", "from": "backend production SERVICE_URL", "required": true },
+      { "name": "WEB_APP_URL", "from": "web production SERVICE_URL", "required": false, "what": "Manage-on-the-web links in the app." }
+    ],
+    "workflows": [
+      { "file": "android.yml", "when": "after production", "artifact": "sangamitra-release-apk" },
+      { "file": "launch-readiness.yml", "when": "preflight" }
+    ]
+  },
+
+  "e2e": {
+    "firebaseApiKeyFrom": "android/app/google-services.json",
+    "testEmailEnv": "SANGAM_E2E_EMAIL",
+    "testPasswordSecret": "sangam-staging-e2e-password",
+    "what": "A normal email/password Firebase account used only by the smoke test (verified address, no admin role). Optional: without it the signed-in steps are skipped."
+  },
+
+  "components": [
+    {
+      "name": "backend",
+      "enabled": true,
+      "script": "deploy/cloudrun/deploy.ps1",
+      "services": { "staging": "sangam-backend-staging", "production": "sangam-backend" },
+      "health": "/health",
+      "smokeArg": "--backend"
+    },
+    {
+      "name": "call-engine",
+      "enabled": false,
+      "enabledWhen": "PR 22 merged (backend/call_engine and deploy/cloudrun/deploy-call-engine.ps1 on master)",
+      "script": "deploy/cloudrun/deploy-call-engine.ps1",
+      "services": { "staging": "sangam-call-engine-staging", "production": "sangam-call-engine" },
+      "health": "/health",
+      "smokeArg": "--call-engine",
+      "feeds": { "backend": "CALL_ENGINE_URL" }
+    },
+    {
+      "name": "web",
+      "enabled": false,
+      "enabledWhen": "the web app thread's PR is merged with a deploy script",
+      "script": "",
+      "services": { "staging": "sangam-web-staging", "production": "sangam-web" },
+      "health": "/",
+      "smokeArg": "--web",
+      "feeds": { "github": "WEB_APP_URL" }
+    }
+  ]
+}
