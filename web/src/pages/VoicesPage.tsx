@@ -55,7 +55,9 @@ export function VoicesPage() {
   const list = voices.data ?? [];
   const cloned = list.filter((v) => v.kind === "cloned");
   const stock = list.filter((v) => v.kind !== "cloned");
-  const atLimit = cloned.length >= VOICE_CLONE_LIMIT;
+  // Failed clones do not count toward the limit; ready and processing ones do.
+  const counted = cloned.filter((v) => v.status === "ready" || v.status === "processing").length;
+  const atLimit = counted >= VOICE_CLONE_LIMIT;
 
   return (
     <div>
@@ -119,7 +121,7 @@ export function VoicesPage() {
                 <div>
                   <CardTitle>Your cloned voices</CardTitle>
                   <CardDescription>
-                    {cloned.length} of {VOICE_CLONE_LIMIT} used. Only your business can use these.
+                    {counted} of {VOICE_CLONE_LIMIT} used. Only your business can use these.
                   </CardDescription>
                 </div>
                 {atLimit && <Badge tone="amber">Limit reached</Badge>}
