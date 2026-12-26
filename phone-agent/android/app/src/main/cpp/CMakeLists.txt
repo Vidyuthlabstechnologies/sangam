@@ -25,3 +25,21 @@ add_subdirectory(${LLAMA_SRC} llama-build)
 
 add_library(phoneagent_llama SHARED llama_jni.cpp)
 target_link_libraries(phoneagent_llama llama android log)
+
+# espeak-ng 1.52 (text to phonemes only) for owner voices, in its own library.
+set(ESPEAK_LIB ${ESPEAK_SRC}/src/libespeak-ng)
+set(ESPEAK_SOURCES
+    common mnemonics error ieee80 compiledata compiledict dictionary encoding
+    intonation langopts numbers phoneme phonemelist readclause setlengths
+    soundicon spect ssml synthdata synthesize tr_languages translate
+    translateword voices wavegen speech espeak_api)
+list(TRANSFORM ESPEAK_SOURCES PREPEND ${ESPEAK_LIB}/)
+list(TRANSFORM ESPEAK_SOURCES APPEND .c)
+file(GLOB UCD_SOURCES ${ESPEAK_SRC}/src/ucd-tools/src/*.c)
+add_library(phoneagent_espeak SHARED ${ESPEAK_SOURCES} ${UCD_SOURCES} espeak/sangam_phonemes.c espeak/espeak_jni.c)
+target_include_directories(phoneagent_espeak PRIVATE
+    espeak ${ESPEAK_SRC}/src/include ${ESPEAK_SRC}/src/include/compat
+    ${ESPEAK_SRC}/src/ucd-tools/src/include ${ESPEAK_LIB})
+target_compile_definitions(phoneagent_espeak PRIVATE LIBESPEAK_NG_EXPORT=1 PATH_ESPEAK_DATA="/nonexistent")
+target_compile_options(phoneagent_espeak PRIVATE -O2 -fwrapv -Wno-everything)
+target_link_libraries(phoneagent_espeak log)

@@ -1,5 +1,6 @@
 import java.net.URI
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 plugins {
     id("com.android.application")
@@ -28,7 +29,60 @@ val fetchLlamaCpp by tasks.registering {
         tgz.delete()
     }
 }
-tasks.named("preBuild") { dependsOn(fetchLlamaCpp) }
+
+// espeak-ng 1.52 (GPL-3.0-or-later), the Telugu and Hindi pronunciation engine
+// for owner voices, built from Debian's source package, pinned by checksum.
+val espeakTarUrl = "https://deb.debian.org/debian/pool/main/e/espeak-ng/espeak-ng_1.52.0+dfsg.orig.tar.gz"
+val espeakTarSha256 = "d2a886bae3547a15c52801cb37e415230834a7ee7f9a57352b98d60454d97cea"
+val espeakDir = layout.buildDirectory.dir("espeak-src").get().asFile
+val espeakSrc = File(espeakDir, "espeak-ng-1.52.0+dfsg")
+
+// Its compiled pronunciation data comes from the piper-tts 1.9.2 wheel, the
+// exact data the owner voices are trained with. Only Telugu, Hindi and English
+// (for English words inside Indian sentences) are kept: about 1 MB.
+val piperWheelUrl = "https://files.pythonhosted.org/packages/3d/45/fc821cfc3d380a754f7056aebbaf89d3b836130466842d29870e347c8dd3/piper_tts-1.9.2-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_28_x86_64.whl"
+val piperWheelSha256 = "d6a62533362dc536efba5a71723a53c12676466904bea0ffe0d9e731b2e212a5"
+val espeakAssets = layout.buildDirectory.dir("generated/espeak-assets").get().asFile
+val espeakDataFiles = listOf(
+    "phontab", "phonindex", "phondata", "intonations",
+    "te_dict", "hi_dict", "en_dict", "lang/dra/te", "lang/inc/hi", "lang/gmw/en",
+)
+
+fun download(url: String, sha256: String, to: File) {
+    to.parentFile.mkdirs()
+    URI(url).toURL().openStream().use { input -> to.outputStream().use { input.copyTo(it) } }
+    val sha = MessageDigest.getInstance("SHA-256").digest(to.readBytes()).joinToString("") { "%02x".format(it) }
+    check(sha == sha256) { "Checksum mismatch for $url: $sha" }
+}
+
+val fetchEspeak by tasks.registering {
+    outputs.dir(espeakDir)
+    onlyIf { !File(espeakSrc, "src/libespeak-ng/translate.c").exists() }
+    doLast {
+        val tgz = File(espeakDir, "espeak.tar.gz")
+        download(espeakTarUrl, espeakTarSha256, tgz)
+        providers.exec { commandLine("tar", "xzf", tgz.absolutePath, "-C", espeakDir.absolutePath) }.result.get()
+        tgz.delete()
+    }
+}
+
+val fetchEspeakData by tasks.registering {
+    outputs.dir(espeakAssets)
+    onlyIf { !File(espeakAssets, "espeak-ng-data/te_dict").exists() }
+    doLast {
+        val whl = File(temporaryDir, "piper.whl")
+        download(piperWheelUrl, piperWheelSha256, whl)
+        ZipFile(whl).use { zip ->
+            for (name in espeakDataFiles) {
+                val entry = zip.getEntry("piper_tts/espeak-ng-data/$name") ?: error("Missing $name in piper wheel")
+                val out = File(espeakAssets, "espeak-ng-data/$name").apply { parentFile.mkdirs() }
+                zip.getInputStream(entry).use { input -> out.outputStream().use { input.copyTo(it) } }
+            }
+        }
+        whl.delete()
+    }
+}
+tasks.named("preBuild") { dependsOn(fetchLlamaCpp, fetchEspeak, fetchEspeakData) }
 
 android {
     namespace = "com.sangam.phoneagent"
@@ -48,6 +102,7 @@ android {
             cmake {
                 arguments += listOf(
                     "-DLLAMA_SRC=${llamaSrc.absolutePath}",
+                    "-DESPEAK_SRC=${espeakSrc.absolutePath}",
                     "-DCMAKE_BUILD_TYPE=Release",
                     "-DANDROID_STL=c++_shared",
                 )
@@ -81,6 +136,9 @@ android {
         buildConfig = true
     }
     packaging { jniLibs { useLegacyPackaging = true } }
+    sourceSets["main"].assets.srcDir(espeakAssets)
+    // Keep the espeak data uncompressed so it can be copied out quickly.
+    androidResources { noCompress += listOf("dict", "phontab", "phonindex", "phondata", "intonations") }
 }
 
 dependencies {

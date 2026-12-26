@@ -52,6 +52,14 @@ how many letters the hearing got wrong, peak app memory and free RAM, battery
 and CPU temperature and Android's thermal state over the heat test, and any
 numbers the agent said that are not in the business facts.
 
+## The owner's own voice
+
+Instead of the phone's built-in voice, the business can answer in the owner's
+own voice: trained once from about 15 minutes of the owner's consented
+recordings, then run on the phone offline (a 30 M-parameter Piper voice plus
+espeak-ng for Telugu and Hindi pronunciation). Import it under Setup, "3b".
+How to train one: [voice-training/README.md](voice-training/README.md).
+
 ## With the call box
 
 See `callbox-firmware/README.md` for what to buy (~Rs 700), flashing from a

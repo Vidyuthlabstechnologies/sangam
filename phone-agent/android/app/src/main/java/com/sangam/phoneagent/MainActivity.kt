@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -181,6 +182,23 @@ private fun SetupTab(vm: MainViewModel, openTts: () -> Unit) {
         }
         OutlinedButton(onClick = openTts) { Text("Open voice settings") }
         Text("Engine: ${vm.voice.engineName}", fontSize = 12.sp, color = Color.Gray)
+    }
+    Section("3b. The owner's own voice (optional)") {
+        val ownerStatus by vm.ownerVoiceStatus.collectAsState()
+        Text("A voice trained once from the owner's recordings. Pick its .onnx and .onnx.json files together. It then answers every call in that language, offline.", fontSize = 13.sp)
+        Lang.entries.forEach { l ->
+            val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                if (uris.isNotEmpty()) vm.importOwnerVoice(l, uris)
+            }
+            Text("${l.englishName}: ${ownerStatus[l] ?: "checking..."}", fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Import") }
+                if (vm.voice.ownerVoice(l) != null) {
+                    OutlinedButton(onClick = { vm.testOwnerVoice(l) }) { Text("Test") }
+                    OutlinedButton(onClick = { vm.removeOwnerVoice(l) }) { Text("Remove") }
+                }
+            }
+        }
     }
     Section("4. The business the agent answers for") {
         val name by vm.businessName.collectAsState()

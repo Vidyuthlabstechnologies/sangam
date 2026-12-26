@@ -46,6 +46,8 @@ class Benchmark(private val agent: Agent, private val monitor: DeviceMonitor) {
         val peakMemoryMb: Int,
         val end: DeviceMonitor.Sample,
         val error: String? = null,
+        /** Which voice the business spoke with, per language. */
+        val voices: Map<Lang, String> = emptyMap(),
     )
 
     suspend fun run(opts: Options, progress: (String) -> Unit): Report = withContext(Dispatchers.Default) {
@@ -105,12 +107,13 @@ class Benchmark(private val agent: Agent, private val monitor: DeviceMonitor) {
             peakMemoryMb = peak,
             end = monitor.sample(),
             error = error,
+            voices = opts.langs.associateWith { l -> agent.voice.ownerVoice(l)?.let { "owner voice ${it.name}" } ?: "phone voice" },
         )
     }
 
     /** The caller's question as 16 kHz audio, spoken by the phone's own voice. */
     private suspend fun callerAudio(text: String, lang: Lang): FloatArray {
-        val s = agent.voice.synthesize(text, lang)
+        val s = agent.voice.synthesize(text, lang, asBusiness = false)
         return Pcm.resample(Pcm.shortsToFloats(s.samples), s.sampleRate, 16000)
     }
 
@@ -129,7 +132,7 @@ class Benchmark(private val agent: Agent, private val monitor: DeviceMonitor) {
                 val ts = r.turns.filter { it.lang == lang }
                 if (ts.isEmpty()) continue
                 appendLine()
-                appendLine("${lang.englishName}:")
+                appendLine("${lang.englishName} (business speaks in ${r.voices[lang] ?: "phone voice"}):")
                 appendLine("  Reply starts after the caller stops: median ${ms(median(ts.map { it.firstAudioMs.toDouble() }))}, worst ${ms(ts.maxOf { it.firstAudioMs }.toDouble())} (plus ~0.7 s to notice the caller stopped)")
                 appendLine("  Hearing ${ms(median(ts.map { it.asrMs.toDouble() }))}, thinking to first sentence ${ms(median(ts.map { it.llmFirstSentenceMs.toDouble() }))}, voice ${ms(median(ts.map { it.ttsFirstMs.toDouble() }))}")
                 appendLine(String.format(Locale.US, "  Thinking speed %.1f words-pieces per second; hearing errors %.0f%% of letters", median(ts.map { it.tokensPerSecond }), 100 * median(ts.mapNotNull { it.cer })))

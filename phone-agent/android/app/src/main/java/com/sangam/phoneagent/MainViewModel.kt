@@ -11,7 +11,9 @@ import com.sangam.phoneagent.core.Lang
 import com.sangam.phoneagent.core.Pcm
 import com.sangam.phoneagent.core.SpeechDetector
 import com.sangam.phoneagent.device.DeviceMonitor
+import android.net.Uri
 import com.sangam.phoneagent.speech.Mic
+import com.sangam.phoneagent.speech.OwnerVoice
 import com.sangam.phoneagent.speech.Player
 import com.sangam.phoneagent.speech.Voice
 import kotlinx.coroutines.Dispatchers
@@ -64,10 +66,78 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val talking = MutableStateFlow(false)
     val talkLog = MutableStateFlow<List<String>>(emptyList())
 
+    /** Per language: a line about the owner voice (loaded name, test result or problem). */
+    val ownerVoiceStatus = MutableStateFlow<Map<Lang, String>>(emptyMap())
+
+    private fun setOwnerStatus(lang: Lang, text: String) { ownerVoiceStatus.value = ownerVoiceStatus.value + (lang to text) }
+
+    private fun loadOwnerVoice(lang: Lang) {
+        try {
+            val v = OwnerVoice.load(ctx, lang)
+            voice.setOwnerVoice(lang, v)
+            setOwnerStatus(lang, if (v == null) "None. The phone's own voice is used." else "Using ${v.name} (${v.config.sampleRate} Hz)")
+        } catch (e: Exception) {
+            voice.setOwnerVoice(lang, null)
+            setOwnerStatus(lang, "Could not load: ${e.message}")
+        }
+    }
+
+    /** Copies a picked .onnx and .onnx.json into the app and switches the business to that voice. */
+    fun importOwnerVoice(lang: Lang, uris: List<Uri>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val names = uris.associateWith { u -> queryName(u) }
+                val model = names.entries.firstOrNull { it.value.endsWith(".onnx") }?.key ?: error("Pick the .onnx file and its .onnx.json together")
+                val cfg = names.entries.firstOrNull { it.value.endsWith(".json") }?.key ?: error("Pick the .onnx.json file too")
+                val dir = OwnerVoice.dir(ctx, lang).apply { mkdirs() }
+                val tmpModel = File(dir, "voice.onnx.part")
+                val tmpCfg = File(dir, "voice.onnx.json.part")
+                ctx.contentResolver.openInputStream(model)!!.use { i -> tmpModel.outputStream().use { i.copyTo(it) } }
+                ctx.contentResolver.openInputStream(cfg)!!.use { i -> tmpCfg.outputStream().use { i.copyTo(it) } }
+                val voiceLang = com.sangam.phoneagent.core.PiperConfig.parse(tmpCfg.readText()).espeakVoice
+                check(voiceLang == lang.code) { "That voice is for '$voiceLang', not ${lang.englishName}" }
+                voice.setOwnerVoice(lang, null)
+                tmpModel.renameTo(File(dir, "voice.onnx"))
+                tmpCfg.renameTo(File(dir, "voice.onnx.json"))
+                File(dir, "name.txt").writeText(names[model]!!.removeSuffix(".onnx"))
+                loadOwnerVoice(lang)
+            } catch (e: Exception) {
+                setOwnerStatus(lang, "Import failed: ${e.message}")
+            }
+        }
+    }
+
+    fun removeOwnerVoice(lang: Lang) {
+        voice.setOwnerVoice(lang, null)
+        OwnerVoice.dir(ctx, lang).deleteRecursively()
+        loadOwnerVoice(lang)
+    }
+
+    /** Speaks the greeting in the owner voice and reports how fast it was made. */
+    fun testOwnerVoice(lang: Lang) {
+        val v = voice.ownerVoice(lang) ?: return
+        viewModelScope.launch(Dispatchers.Default) {
+            try {
+                v.synthesize(if (lang == Lang.TELUGU) "నమస్కారం" else "नमस्ते") // warm-up: the first run allocates
+                val r = v.synthesize(business().greeting(lang))
+                setOwnerStatus(lang, String.format(Locale.US, "Using %s. Made %.1f s of speech in %.2f s (%.2fx real time, lower is faster)", v.name, r.audioSeconds, r.synthMs / 1000.0, r.rtf))
+                Player().play(r.samples, r.sampleRate)
+            } catch (e: Exception) {
+                setOwnerStatus(lang, "Test failed: ${e.message}")
+            }
+        }
+    }
+
+    private fun queryName(u: Uri): String =
+        ctx.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        } ?: u.lastPathSegment ?: ""
+
     val callBox = CallBox(app, viewModelScope, agent) { CallBox.Settings(lang.value, business(), autoAnswer.value) }
 
     init {
         viewModelScope.launch { ttsReady.value = try { voice.start() } catch (e: Exception) { false } }
+        viewModelScope.launch(Dispatchers.IO) { Lang.entries.forEach { loadOwnerVoice(it) } }
         viewModelScope.launch(Dispatchers.Default) {
             while (isActive) { live.value = monitor.sample(); delay(2000) }
         }

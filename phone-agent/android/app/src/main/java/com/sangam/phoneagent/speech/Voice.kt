@@ -7,6 +7,8 @@ import android.speech.tts.UtteranceProgressListener
 import com.sangam.phoneagent.core.Lang
 import com.sangam.phoneagent.core.Wav
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.util.Locale
@@ -53,10 +55,28 @@ class Voice(private val ctx: Context) {
         return Status(avail, offline.isNotEmpty(), best?.name)
     }
 
-    data class Speech(val samples: ShortArray, val sampleRate: Int, val synthMs: Long)
+    data class Speech(val samples: ShortArray, val sampleRate: Int, val synthMs: Long, val by: String = "phone voice")
 
-    /** Turns text into audio. Prefers an installed (offline) voice for the language. */
-    suspend fun synthesize(text: String, lang: Lang): Speech {
+    /** The business owner's own voice per language, when one is imported and switched on. */
+    private val owner = ConcurrentHashMap<Lang, OwnerVoice>()
+
+    fun ownerVoice(lang: Lang): OwnerVoice? = owner[lang]
+
+    fun setOwnerVoice(lang: Lang, voice: OwnerVoice?) {
+        val old = if (voice == null) owner.remove(lang) else owner.put(lang, voice)
+        if (old != null && old !== voice) old.close()
+    }
+
+    /**
+     * Turns text into audio. The business speaks in the owner's voice when one
+     * is loaded for the language; otherwise, and for the test caller
+     * ([asBusiness] false), in the phone's installed offline voice.
+     */
+    suspend fun synthesize(text: String, lang: Lang, asBusiness: Boolean = true): Speech {
+        if (asBusiness) owner[lang]?.let { v ->
+            val r = withContext(Dispatchers.Default) { v.synthesize(text) }
+            return Speech(r.samples, r.sampleRate, r.synthMs, "owner voice ${v.name}")
+        }
         val t = tts ?: error("Text-to-speech not started")
         val loc = locale(lang)
         val offline = try {
@@ -76,13 +96,15 @@ class Voice(private val ctx: Context) {
         try {
             check(ok && out.length() > 44) { "Text-to-speech failed for ${lang.englishName}. Is the voice installed?" }
             val clip = Wav.read(out.readBytes())
-            return Speech(clip.samples, clip.sampleRate, ms)
+            return Speech(clip.samples, clip.sampleRate, ms, "phone voice")
         } finally {
             out.delete()
         }
     }
 
     fun stop() {
+        owner.values.forEach { it.close() }
+        owner.clear()
         tts?.shutdown()
         tts = null
     }

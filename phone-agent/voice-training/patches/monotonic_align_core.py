@@ -1,0 +1,24 @@
+# Numba port of VITS monotonic_align/core.pyx (the wheel ships without the Cython build).
+import numba as nb
+import numpy as np
+
+@nb.njit(cache=True)
+def _each(path, value, t_y, t_x, max_neg_val=-1e9):
+    for y in range(t_y):
+        for x in range(max(0, t_x + y - t_y), min(t_x, y + 1)):
+            v_cur = max_neg_val if x == y else value[y - 1, x]
+            if x == 0:
+                v_prev = 0.0 if y == 0 else max_neg_val
+            else:
+                v_prev = value[y - 1, x - 1]
+            value[y, x] += max(v_prev, v_cur)
+    index = t_x - 1
+    for y in range(t_y - 1, -1, -1):
+        path[y, index] = 1
+        if index != 0 and (index == y or value[y - 1, index] < value[y - 1, index - 1]):
+            index = index - 1
+
+@nb.njit(parallel=True, cache=True)
+def maximum_path_c(paths, values, t_ys, t_xs):
+    for i in nb.prange(paths.shape[0]):
+        _each(paths[i], values[i], t_ys[i], t_xs[i])
