@@ -107,6 +107,12 @@ TRANSFER_LINES: dict[str, str] = {
     "te": "ఒక్క క్షణం, మిమ్మల్ని మా టీమ్‌కి కలుపుతున్నాను.",
     "ta": "ஒரு நிமிடம், உங்களை எங்கள் குழுவுடன் இணைக்கிறேன்.",
     "kn": "ಒಂದು ಕ್ಷಣ, ನಿಮ್ಮನ್ನು ನಮ್ಮ ತಂಡಕ್ಕೆ ಸಂಪರ್ಕಿಸುತ್ತಿದ್ದೇನೆ.",
+    "ml": "ഒരു നിമിഷം, ഞാൻ നിങ്ങളെ ഞങ്ങളുടെ ടീമുമായി ബന്ധിപ്പിക്കുന്നു.",
+    "mr": "एक क्षण, मी तुम्हाला आमच्या टीमशी जोडते.",
+    "gu": "એક પળ, હું તમને અમારી ટીમ સાથે જોડું છું.",
+    "bn": "এক মুহূর্ত, আমি আপনাকে আমাদের টিমের সাথে যুক্ত করছি।",
+    "pa": "ਇੱਕ ਪਲ, ਮੈਂ ਤੁਹਾਨੂੰ ਸਾਡੀ ਟੀਮ ਨਾਲ ਜੋੜ ਰਹੀ ਹਾਂ।",
+    "od": "ଗୋଟିଏ ମୁହୂର୍ତ୍ତ, ମୁଁ ଆପଣଙ୍କୁ ଆମ ଦଳ ସହ ଯୋଡୁଛି।",
 }
 CALLBACK_LINES: dict[str, str] = {
     "hi": "अभी कोई उपलब्ध नहीं है, हमारी टीम आपको जल्दी कॉल करेगी।",
@@ -114,6 +120,42 @@ CALLBACK_LINES: dict[str, str] = {
     "te": "ప్రస్తుతం ఎవరూ అందుబాటులో లేరు, మా టీమ్ త్వరలో మీకు కాల్ చేస్తుంది.",
     "ta": "இப்போது யாரும் இல்லை, எங்கள் குழு விரைவில் உங்களை அழைக்கும்.",
     "kn": "ಈಗ ಯಾರೂ ಲಭ್ಯವಿಲ್ಲ, ನಮ್ಮ ತಂಡ ಶೀಘ್ರದಲ್ಲೇ ನಿಮಗೆ ಕರೆ ಮಾಡುತ್ತದೆ.",
+    "ml": "ഇപ്പോൾ ആരും ലഭ്യമല്ല, ഞങ്ങളുടെ ടീം ഉടൻ തിരികെ വിളിക്കും.",
+    "mr": "आत्ता कोणी उपलब्ध नाही, आमची टीम तुम्हाला लवकरच कॉल करेल.",
+    "gu": "અત્યારે કોઈ ઉપલબ્ધ નથી, અમારી ટીમ તમને જલ્દી ફોન કરશે.",
+    "bn": "এখন কেউ নেই, আমাদের টিম শীঘ্রই আপনাকে ফোন করবে।",
+    "pa": "ਹੁਣ ਕੋਈ ਉਪਲਬਧ ਨਹੀਂ ਹੈ, ਸਾਡੀ ਟੀਮ ਤੁਹਾਨੂੰ ਜਲਦੀ ਫ਼ੋਨ ਕਰੇਗੀ।",
+    "od": "ଏବେ କେହି ଉପଲବ୍ଧ ନାହାଁନ୍ତି, ଆମ ଦଳ ଶୀଘ୍ର ଆପଣଙ୍କୁ ଫୋନ କରିବ।",
+}
+
+# Said when the agent hangs up without having said goodbye itself.
+GOODBYE_LINES: dict[str, str] = {
+    "hi": "धन्यवाद, आपका दिन शुभ हो।",
+    "en": "Thank you, have a good day.",
+    "te": "ధన్యవాదాలు, మంచి రోజు గడపండి.",
+    "ta": "நன்றி, இனிய நாள்.",
+    "kn": "ಧನ್ಯವಾದಗಳು, ಶುಭ ದಿನ.",
+    "ml": "നന്ദി, നല്ലൊരു ദിവസം ആശംസിക്കുന്നു.",
+    "mr": "धन्यवाद, तुमचा दिवस चांगला जावो.",
+    "gu": "આભાર, તમારો દિવસ શુભ રહે.",
+    "bn": "ধন্যবাদ, আপনার দিন ভালো কাটুক।",
+    "pa": "ਧੰਨਵਾਦ, ਤੁਹਾਡਾ ਦਿਨ ਚੰਗਾ ਲੰਘੇ।",
+    "od": "ଧନ୍ୟବାଦ, ଆପଣଙ୍କ ଦିନ ଶୁଭ ହେଉ।",
+}
+
+# Said when someone asks not to be called again (TRAI: honour it on the call).
+OPT_OUT_LINES: dict[str, str] = {
+    "hi": "माफ़ कीजिए, अब आपको दोबारा कॉल नहीं किया जाएगा। धन्यवाद।",
+    "en": "Sorry for the trouble, you will not be called again. Thank you.",
+    "te": "క్షమించండి, మీకు మళ్ళీ కాల్ చేయము. ధన్యవాదాలు.",
+    "ta": "மன்னிக்கவும், இனி உங்களை அழைக்க மாட்டோம். நன்றி.",
+    "kn": "ಕ್ಷಮಿಸಿ, ನಿಮಗೆ ಮತ್ತೆ ಕರೆ ಮಾಡುವುದಿಲ್ಲ. ಧನ್ಯವಾದಗಳು.",
+    "ml": "ക്ഷമിക്കണം, ഇനി നിങ്ങളെ വിളിക്കില്ല. നന്ദി.",
+    "mr": "माफ करा, तुम्हाला पुन्हा कॉल केला जाणार नाही. धन्यवाद.",
+    "gu": "માફ કરશો, તમને ફરી ફોન કરવામાં નહીં આવે. આભાર.",
+    "bn": "দুঃখিত, আপনাকে আর ফোন করা হবে না। ধন্যবাদ।",
+    "pa": "ਮਾਫ਼ ਕਰਨਾ, ਤੁਹਾਨੂੰ ਦੁਬਾਰਾ ਫ਼ੋਨ ਨਹੀਂ ਕੀਤਾ ਜਾਵੇਗਾ। ਧੰਨਵਾਦ।",
+    "od": "କ୍ଷମା କରିବେ, ଆପଣଙ୍କୁ ଆଉ ଫୋନ କରାଯିବ ନାହିଁ। ଧନ୍ୟବାଦ।",
 }
 
 
@@ -131,3 +173,65 @@ def normalize(code: str | None) -> str:
 def line(table: dict[str, str], language: str, **values: str) -> str:
     template = table.get(language) or table["en"]
     return template.format(**values) if values else template
+
+
+# Unicode blocks of each script, for telling which language a caller used.
+_SCRIPTS: tuple[tuple[int, int, tuple[str, ...]], ...] = (
+    (0x0900, 0x097F, ("hi", "mr")),  # Devanagari
+    (0x0980, 0x09FF, ("bn",)),
+    (0x0A00, 0x0A7F, ("pa",)),
+    (0x0A80, 0x0AFF, ("gu",)),
+    (0x0B00, 0x0B7F, ("od",)),
+    (0x0B80, 0x0BFF, ("ta",)),
+    (0x0C00, 0x0C7F, ("te",)),
+    (0x0C80, 0x0CFF, ("kn",)),
+    (0x0D00, 0x0D7F, ("ml",)),
+)
+# Words that mark Hindi typed or transcribed in Latin letters ("Hinglish").
+_HINGLISH = frozenset(
+    "hai hain kya nahi nahin haan achha accha acha mujhe aap aapka kitna kitne kab kahan kaise "
+    "karo kariye chahiye bhai ji theek thik matlab abhi kal ko ka ki ke se mein bolo batao".split()
+)
+
+
+def caller_language(text: str, allowed: list[str]) -> str | None:
+    """The language a caller's turn is in, if it is one the agent may speak.
+
+    Speech-to-text writes Hindi said in English-heavy speech in Latin letters,
+    so Latin text counts as Hindi when it has Hinglish words and as English
+    otherwise. Returns None when unsure.
+    """
+    counts: dict[str, int] = {}
+    latin = 0
+    for ch in text or "":
+        cp = ord(ch)
+        if ch.isascii() and ch.isalpha():
+            latin += 1
+            continue
+        for lo, hi, langs in _SCRIPTS:
+            if lo <= cp <= hi:
+                pick = next((x for x in langs if x in allowed), langs[0])
+                counts[pick] = counts.get(pick, 0) + 1
+                break
+    if counts:
+        best = max(counts, key=lambda k: counts[k])
+        if counts[best] >= latin / 2:
+            return best if best in allowed else None
+    if latin:
+        words = {w.strip(".,?!").lower() for w in (text or "").split()}
+        if "hi" in allowed and len(words & _HINGLISH) >= 1:
+            return "hi"
+        return "en" if "en" in allowed else None
+    return None
+
+
+def reply_language_hint(text: str, allowed: list[str]) -> str | None:
+    """A one-line system note to put before the caller's turn, or None."""
+    lang = caller_language(text, allowed)
+    if lang is None:
+        return None
+    if lang == "hi" and any(c.isascii() and c.isalpha() for c in text or "") and not any(
+        0x0900 <= ord(c) <= 0x097F for c in text or ""
+    ):
+        return "The caller spoke Hindi mixed with English. Reply the same way."
+    return f"The caller spoke {NAMES[lang]}. Reply in {NAMES[lang]}."

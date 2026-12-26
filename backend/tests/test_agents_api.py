@@ -113,7 +113,7 @@ async def test_draft_from_a_description(client, auth_headers, business):
     d = r.json()
     assert d["id"] is None and d["template"] == "receptionist" and d["language"] == "te"
     assert {"label": "Cleaning", "value": "Rs 1,200"} in d["facts"]
-    assert "Sri Clinic" in d["instructions"]
+    assert "Sri Clinic" in d["instructions"] and "Kukatpally" in d["knowledge"]
 
 
 async def test_prompt_view(client, auth_headers, business):

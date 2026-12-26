@@ -128,6 +128,16 @@ is not in the facts, the knowledge found, the caller's words or a tool result
 with a "let me confirm that" line. The function is pure Python and importable
 by the engine (`backend/agent_brain/`, no `app.*` imports).
 
+Before each caller turn goes to the LLM, add
+`agent_brain.languages.reply_language_hint(caller_text, [language, *extra_languages])`
+as a system message when it returns one: the model otherwise keeps answering
+in the opening line's language. After the reply, run
+`agent_brain.guard.safety_net(caller_text, tools_called)` and make any tool
+calls it returns (a person asked for, or "don't call me", that the model did
+not act on). When a tool result has `action` and the model said nothing in
+that turn, speak the result's `say` (for `end_call` it is a goodbye, or the
+do-not-call confirmation).
+
 ### `POST /internal/calls`
 
 ```json

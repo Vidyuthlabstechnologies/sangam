@@ -130,3 +130,16 @@ def test_knowledge_search_finds_the_right_passage():
     assert "basement" in index.search("is there parking")[0]
     assert "500" in index.search("consultation fee")[0]
     assert index.search("") == []
+
+
+def test_caller_language_follows_the_caller():
+    from agent_brain.languages import caller_language, reply_language_hint
+
+    allowed = ["hi", "en"]
+    assert caller_language("Is there parking?", allowed) == "en"
+    assert caller_language("Achha, Sunday ko khula hai kya?", allowed) == "hi"
+    assert caller_language("फीस कितनी है?", allowed) == "hi"
+    assert caller_language("ఫీజు ఎంత?", allowed) is None
+    assert caller_language("ఫీజు ఎంత?", ["te", "en"]) == "te"
+    assert "English" in reply_language_hint("How much is it?", allowed)
+    assert "mixed" in reply_language_hint("kitna hai?", allowed)
