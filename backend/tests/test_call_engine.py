@@ -308,6 +308,106 @@ async def test_busy_engine_refuses_new_calls_until_one_ends(monkeypatch):
         assert (await c.post("/calls", json=body, headers=headers)).status_code == 202
 
 
+# ---- incoming calls (business forwards its existing number) -----------------
+
+LINE = "918012345678"
+
+
+def test_signature_matches_plivo_sdk_vector():
+    # Produced by plivo-python 4.64 validate_v3_signature's own signer.
+    form = {
+        "From": "919876543210", "To": "918012345678", "CallUUID": "4vbc-x1",
+        "Direction": "inbound", "CallStatus": "ringing",
+    }
+    sig = plivo.signature_v3(
+        "MAxxTestAuthToken1234567890", "POST",
+        "https://sangam-call-engine-abc.a.run.app/plivo/inbound", "kjsdhfsd87sd7yisud2", form,
+    )
+    assert sig == "P0u+BWKB08RHjbLOB3F5YDsJGcbjJlQLtG+jaO6wh1o="
+
+
+def test_signature_check_accepts_any_listed_signature_and_rejects_tampering():
+    url, form = "https://engine.example.in/plivo/inbound", {"From": "91987", "To": LINE}
+    good = plivo.signature_v3("tok", "POST", url, "n1", form)
+    assert plivo.signature_ok("tok", "POST", url, "n1", f"old,{good}", form)
+    assert not plivo.signature_ok("tok", "POST", url, "n1", good, {**form, "To": "91999"})
+    assert not plivo.signature_ok("tok", "POST", url, "n2", good, form)
+    assert not plivo.signature_ok("", "POST", url, "n1", good, form)
+
+
+def test_lines_parse_from_env_json_as_answering_agents():
+    lines = server.parse_lines(json.dumps({"+91 80123 45678": _agent()}))
+    agent = lines[LINE]
+    assert agent.inbound is True
+    assert "answering phone calls for ML Dynamic Solutions" in agent.system_prompt()
+    assert "AI" in agent.opening_line() and "स्वागत" in agent.opening_line()
+    assert server.parse_lines("") == {}
+
+
+def _with_line() -> server.Settings:
+    settings = _configured()
+    settings.lines = server.parse_lines(json.dumps({LINE: _agent()}))
+    return settings
+
+
+def _signed(path: str, form: dict[str, str]) -> dict[str, str]:
+    url = "https://engine.example.in" + path
+    return {
+        "X-Plivo-Signature-V3-Nonce": "nonce-1",
+        "X-Plivo-Signature-V3": plivo.signature_v3("tok", "POST", url, "nonce-1", form),
+    }
+
+
+@pytest.mark.asyncio
+async def test_unsigned_incoming_call_is_refused():
+    form = {"From": "919876543210", "To": LINE, "CallUUID": "u1"}
+    async with _client(server.create_app(_with_line())) as c:
+        r = await c.post("/plivo/inbound", data=form)
+        assert r.status_code == 403
+        bad = {"X-Plivo-Signature-V3-Nonce": "n", "X-Plivo-Signature-V3": "forged"}
+        r = await c.post("/plivo/inbound", data=form, headers=bad)
+        assert r.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_incoming_call_is_answered_by_the_lines_agent_and_billed():
+    app = server.create_app(_with_line())
+    form = {"From": "919876543210", "To": LINE, "CallUUID": "u1", "Direction": "inbound"}
+    async with _client(app) as c:
+        r = await c.post("/plivo/inbound", data=form, headers=_signed("/plivo/inbound", form))
+        assert r.status_code == 200
+        assert "<Stream" in r.text and "wss://engine.example.in/plivo/ws?call=" in r.text
+        (rec,) = app.state.calls.values()
+        assert rec.direction == "inbound" and rec.agent.inbound and rec.status == "answered"
+
+        end = {"CallUUID": "u1", "BillDuration": "60"}
+        r = await c.post("/plivo/inbound/hangup", data=end, headers=_signed("/plivo/inbound/hangup", end))
+        assert r.status_code == 200
+        view = (await c.get(f"/calls/{rec.call_id}", headers={"X-Call-Engine-Secret": SECRET})).json()
+    assert view["status"] == "completed"
+    assert view["direction"] == "inbound"
+    assert view["to"] == "91987654XXXX"
+    assert view["cost_inr"]["phone"] == pytest.approx(0.38)
+
+
+@pytest.mark.asyncio
+async def test_incoming_call_to_unknown_line_or_full_engine_is_not_answered():
+    settings = _with_line()
+    settings.max_active_calls = 1
+    app = server.create_app(settings)
+    async with _client(app) as c:
+        other = {"From": "919876543210", "To": "918099999999", "CallUUID": "u0"}
+        r = await c.post("/plivo/inbound", data=other, headers=_signed("/plivo/inbound", other))
+        assert '<Hangup reason="rejected"/>' in r.text
+
+        first = {"From": "919876543210", "To": LINE, "CallUUID": "u1"}
+        await c.post("/plivo/inbound", data=first, headers=_signed("/plivo/inbound", first))
+        second = {"From": "919811111111", "To": LINE, "CallUUID": "u2"}
+        r = await c.post("/plivo/inbound", data=second, headers=_signed("/plivo/inbound", second))
+        assert '<Hangup reason="busy"/>' in r.text
+    assert len(app.state.calls) == 1
+
+
 def test_cost_meter_reads_pipecat_usage_metrics():
     pytest.importorskip("pipecat")
     from pipecat.metrics.metrics import (

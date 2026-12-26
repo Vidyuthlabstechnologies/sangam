@@ -30,6 +30,12 @@ DEFAULT_FIRST_LINES = {
     "en": "Hello, this is an AI assistant calling from {business}. Is this a good time for two minutes?",
 }
 
+# Opening line when the agent answers a call instead of placing one.
+DEFAULT_GREETINGS = {
+    "hi": "नमस्ते, {business} में आपका स्वागत है। मैं AI सहायक हूँ, बताइए मैं आपकी क्या मदद कर सकती हूँ?",
+    "en": "Hello, thank you for calling {business}. I am an AI assistant, how can I help you?",
+}
+
 # Keep turns short: in our December test calls, answers over 35 words were the
 # main reason a call failed, and every letter spoken is paid for.
 STYLE_RULES = (
@@ -51,6 +57,9 @@ class AgentConfig(BaseModel):
     # engine uses Bulbul v3's multilingual "shubh" voice, which costs more.
     voice: str | None = Field(None, max_length=80)
     max_call_seconds: int = Field(240, ge=30, le=1800)
+    # True when this agent answers calls to a business's line rather than
+    # placing them; the server sets it for agents configured on a line.
+    inbound: bool = False
 
     @field_validator("language")
     @classmethod
@@ -75,12 +84,14 @@ class AgentConfig(BaseModel):
     def opening_line(self) -> str:
         if self.first_line:
             return self.first_line
-        template = DEFAULT_FIRST_LINES.get(self.language, DEFAULT_FIRST_LINES["en"])
+        lines = DEFAULT_GREETINGS if self.inbound else DEFAULT_FIRST_LINES
+        template = lines.get(self.language, lines["en"])
         return template.format(business=self.business)
 
     def system_prompt(self) -> str:
+        role = "answering phone calls for" if self.inbound else "calling on behalf of"
         return (
-            f"{STYLE_RULES}\n\nYou are calling on behalf of {self.business}. "
+            f"{STYLE_RULES}\n\nYou are {role} {self.business}. "
             f"Speak in the caller's language ({self.locale}); switch if they switch.\n\n"
             f"{self.instructions}"
         )
