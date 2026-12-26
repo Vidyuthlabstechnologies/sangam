@@ -74,7 +74,8 @@
       "env": "S3_ACCESS_KEY", "name": "sangam-s3-access-key", "services": ["backend"],
       "kind": "provider", "format": "^GOOG[A-Z0-9]{20,}$",
       "required": { "staging": false, "production": false },
-      "what": "HMAC access ID for the private voice-samples bucket (Cloud Storage, S3-compatible). Without it no voice samples are stored.",
+      "what": "HMAC access ID for the private voice-samples bucket (Cloud Storage, S3-compatible). Needed to keep consented voice samples: the object store is on only when the bucket and both HMAC keys are set. Without them nothing is stored and cloning still works.",
+      "requiredNote": "needed to keep consented voice samples",
       "getIt": "Create the bucket first (see storage in this file), then Cloud Storage > Settings > Interoperability > Create a key for a service account: pick sangam-backend-run"
     },
     {
