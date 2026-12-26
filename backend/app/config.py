@@ -72,6 +72,14 @@ class Settings(BaseSettings):
     # /campaigns/tick each minute, so running campaigns keep dialling when no
     # one has the app open. Unset disables the route.
     campaign_tick_secret: Optional[str] = None
+    # Our own call engine (backend/call_engine), used for businesses whose
+    # call_provider is "own". Both unset = the engine is unavailable and those
+    # businesses dial through Samvaad. The secret goes out as
+    # X-Call-Engine-Secret on POST /calls and comes back on the engine's
+    # POST /campaigns/engine-events.
+    call_engine_url: Optional[str] = None
+    call_engine_secret: Optional[str] = None
+    call_engine_timeout_seconds: float = 10.0
     # Bearer token for GET /metrics in production; unset hides the route there.
     metrics_token: Optional[str] = None
 

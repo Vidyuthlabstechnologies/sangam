@@ -24,6 +24,12 @@ Indian calling rules this enforces (TRAI TCCCPR 2018):
 
 Simulation mode never dials: each call plays out on the server clock with a
 scripted conversation in the contact's language.
+
+Live calls go out through the business's ``call_provider`` (set by an admin on
+its tenant row): "samvaad" (Sarvam Voice Agents, the default) or "own" (our
+call engine, ``app/core/call_engine_client.py``). "own" falls back to Samvaad
+when the engine is not configured. Samvaad outcomes arrive on its webhook
+(``on_call_finished``); engine outcomes arrive through ``on_engine_call_ended``.
 """
 from __future__ import annotations
 
@@ -37,7 +43,8 @@ import math
 import random
 import re
 import secrets
-from collections.abc import Callable
+import uuid
+from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -46,7 +53,9 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.call_engine_client import CallEngineClient, CallEngineError, engine_configured
 from app.core.samvaad import SamvaadClient
+from app.core.tenants import TenantService
 from app.models.campaign import (
     CallCampaign,
     CampaignContact,
@@ -61,7 +70,7 @@ from app.models.samvaad import (
 )
 from app.core.compliance import ai_identity_variables, disclosed_opener
 from app.models.voice_callback import VoiceCallback
-from app.models.sangamitra_release import utcnow_naive
+from app.models.sangamitra_release import TenantWalletModel, utcnow_naive
 
 logger = logging.getLogger("sangam.campaigns")
 
@@ -389,6 +398,96 @@ async def on_call_finished(
     )
     await session.commit()
     await advance(session, campaign.id, webhook_url_for)
+
+
+# How our call engine names the end of a call, mapped to contact outcomes.
+_ENGINE_STATUS = {
+    "completed": ContactStatus.CONNECTED,
+    "connected": ContactStatus.CONNECTED,
+    "answered": ContactStatus.CONNECTED,
+    "not_answered": ContactStatus.NO_ANSWER,
+    "no_answer": ContactStatus.NO_ANSWER,
+    "no-answer": ContactStatus.NO_ANSWER,
+    "unanswered": ContactStatus.NO_ANSWER,
+    "busy": ContactStatus.BUSY,
+}
+
+
+def _engine_transcript(raw: Any) -> list[dict[str, Any]] | None:
+    """Turns as [{role, content}], whatever text key the engine used."""
+    if not isinstance(raw, list):
+        return None
+    turns = []
+    for t in raw[:500]:
+        if not isinstance(t, dict):
+            continue
+        text = t.get("content") or t.get("text") or t.get("en_text") or ""
+        role = str(t.get("role") or "")[:16]
+        turns.append({"role": "user" if role in ("user", "caller", "callee") else role or "agent", "content": str(text)[:4000]})
+    return turns or None
+
+
+async def on_engine_call_ended(
+    session: AsyncSession,
+    campaign_contact_id: Any,
+    outcome: Mapping[str, Any],
+    webhook_url_for: WebhookUrlFor | None = None,
+) -> bool:
+    """Our call engine finished a campaign call: settle the contact and refill the campaign.
+
+    ``outcome`` has ``status`` (engine status: completed, not_answered, busy,
+    failed...), and optionally ``transcript`` (list of {role, content|text}),
+    ``final_vars`` (dict the agent set) and ``billed_seconds``. Settling reuses
+    apply_outcome, so success counting, opt-outs onto the do-not-call list and
+    hand-offs to staff work exactly as on the Samvaad webhook.
+
+    Returns False when the contact does not exist. Safe to call twice: an
+    already settled contact is left alone. ``webhook_url_for`` is only needed if
+    the refill falls back to Samvaad; without it the next tick dials.
+    """
+    try:
+        contact_id = campaign_contact_id if isinstance(campaign_contact_id, uuid.UUID) else uuid.UUID(str(campaign_contact_id))
+    except ValueError:
+        return False
+    contact = await session.get(CampaignContact, contact_id)
+    if contact is None:
+        return False
+    if contact.call_id is not None:
+        # A Samvaad call settles on the Samvaad webhook, never here.
+        samvaad = await session.scalar(select(SamvaadCallAttempt.id).where(SamvaadCallAttempt.id == contact.call_id))
+        if samvaad is not None:
+            logger.warning("Engine event for contact %s dialled through Samvaad; ignored", contact.id)
+            return True
+    campaign = await _lock_campaign(session, contact.campaign_id)
+    if campaign is None:
+        return False
+    await session.refresh(contact)
+    if campaign.mode != "live" or contact.status != ContactStatus.DIALING:
+        await session.commit()
+        return True
+    raw_status = str(outcome.get("status") or "").strip().lower()
+    status = _ENGINE_STATUS.get(raw_status, ContactStatus.FAILED)
+    billed = outcome.get("billed_seconds")
+    try:
+        duration = float(billed) if billed is not None else None
+    except (TypeError, ValueError):
+        duration = None
+    final_vars = outcome.get("final_vars")
+    final_vars = dict(final_vars) if isinstance(final_vars, Mapping) else None
+    await apply_outcome(
+        session,
+        campaign,
+        contact,
+        status=status,
+        duration=duration,
+        final_vars=final_vars,
+        transcript=_engine_transcript(outcome.get("transcript")),
+    )
+    if duration:
+        await TenantService(session).record_usage(campaign.tenant_id, int(math.ceil(duration)))
+    await session.commit()
+    await advance(session, campaign.id, webhook_url_for)
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -830,7 +929,8 @@ async def _dial_live(
     now: datetime,
     webhook_url_for: WebhookUrlFor | None,
 ) -> None:
-    if not contacts or webhook_url_for is None:
+    if not contacts or campaign.mode != "live":
+        # Simulations never reach a calling platform.
         await session.commit()
         return
     binding = (
@@ -840,7 +940,19 @@ async def _dial_live(
             )
         )
     ).scalar_one_or_none()
-    if binding is None or not (binding.connection_id and binding.agent_phone_number and binding.app_version):
+    if binding is None:
+        # The admin's binding is what lets a business call at all, on either provider.
+        campaign.status = CampaignStatus.PAUSED
+        campaign.hold_reason = "The agent for this campaign is no longer assigned to this business."
+        await session.commit()
+        return
+    if await call_provider_for(session, campaign.tenant_id) == PROVIDER_OWN:
+        await _dial_own(session, campaign, contacts, now)
+        return
+    if webhook_url_for is None:
+        await session.commit()
+        return
+    if not (binding.connection_id and binding.agent_phone_number and binding.app_version):
         campaign.status = CampaignStatus.PAUSED
         campaign.hold_reason = "The agent for this campaign has no outbound number any more."
         await session.commit()
@@ -926,6 +1038,144 @@ async def _dial_live(
     await session.commit()
     placed = sum(isinstance(r, str) for r in results)
     logger.info("Campaign %s placed %d/%d calls", campaign.id, placed, len(jobs))
+
+
+# ---------------------------------------------------------------------------
+# Our own call engine
+# ---------------------------------------------------------------------------
+
+PROVIDER_SAMVAAD = "samvaad"
+PROVIDER_OWN = "own"
+CALL_PROVIDERS = (PROVIDER_SAMVAAD, PROVIDER_OWN)
+# Parallel POST /calls to the engine per batch. The engine itself caps live
+# calls (CALL_ENGINE_MAX_ACTIVE_CALLS) and answers 429 past that.
+ENGINE_PARALLEL_STARTS = 4
+
+# Campaign language names to the engine's language codes.
+_ENGINE_LANGUAGES = {
+    "English": "en", "Hindi": "hi", "Telugu": "te", "Tamil": "ta", "Kannada": "kn",
+    "Malayalam": "ml", "Marathi": "mr", "Bengali": "bn", "Gujarati": "gu",
+    "Punjabi": "pa", "Odia": "od",
+}
+
+
+async def call_provider_for(session: AsyncSession, tenant_id: str) -> str:
+    """The provider that places this business's live calls right now.
+
+    "own" only when an admin chose it and the engine is configured; otherwise
+    "samvaad", logging the fallback so a missing CALL_ENGINE_URL is visible.
+    """
+    chosen = await session.scalar(
+        select(TenantWalletModel.call_provider).where(TenantWalletModel.tenant_id == tenant_id)
+    )
+    if chosen != PROVIDER_OWN:
+        return PROVIDER_SAMVAAD
+    if not engine_configured():
+        logger.warning(
+            "Tenant %s is set to the own call engine but CALL_ENGINE_URL/CALL_ENGINE_SECRET are unset; "
+            "dialling through Samvaad",
+            tenant_id,
+        )
+        return PROVIDER_SAMVAAD
+    return PROVIDER_OWN
+
+
+def _engine_instructions(campaign: CallCampaign, contact: CampaignContact) -> str:
+    lines = [f"The goal of this call: {campaign.goal}."]
+    if campaign.pitch:
+        lines.append(f"What you are offering: {campaign.pitch}")
+    if contact.name:
+        lines.append(f"You are speaking with {contact.name}.")
+    details = {k: v for k, v in (contact.variables or {}).items() if v not in (None, "")}
+    if details:
+        lines.append("What we know about this person: " + "; ".join(f"{k}: {v}" for k, v in details.items()) + ".")
+    lines.append(ai_identity_variables(campaign.business_name)["ai_disclosure"])
+    return "\n".join(lines)[:8000]
+
+
+def engine_call_payload(campaign: CallCampaign, contact: CampaignContact) -> dict[str, Any]:
+    """The body of POST /calls on our engine for one campaign contact.
+
+    The one place that decides what the engine is told. When the campaign names
+    a stored agent (``agent_id``, once agents live in the main database) only
+    its id goes; until then the agent is described inline from the campaign.
+    """
+    payload: dict[str, Any] = {
+        "to": contact.phone,
+        "tenant_id": campaign.tenant_id,
+        "campaign_contact_id": str(contact.id),
+    }
+    agent_id = getattr(campaign, "agent_id", None)
+    if agent_id:
+        payload["agent_id"] = str(agent_id)
+        return payload
+    agent: dict[str, Any] = {
+        "business": (campaign.business_name or "").strip()[:120] or "our business",
+        "language": _ENGINE_LANGUAGES.get(contact.language or campaign.language or "", "en"),
+        "instructions": _engine_instructions(campaign, contact),
+    }
+    opener = disclosed_opener(
+        (campaign.opening_line or "").replace("{name}", contact.name or ""), campaign.business_name
+    )
+    if opener:
+        agent["first_line"] = opener[:400]
+    payload["agent"] = agent
+    return payload
+
+
+def _engine_call_uuid(call_id: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(call_id)
+    except ValueError:
+        return uuid.uuid5(uuid.NAMESPACE_URL, f"call-engine:{call_id}")
+
+
+async def _dial_own(
+    session: AsyncSession, campaign: CallCampaign, contacts: list[CampaignContact], now: datetime
+) -> None:
+    """Place this batch through our call engine. The engine reports each end on on_engine_call_ended."""
+    for contact in contacts:
+        contact.status = ContactStatus.DIALING
+        contact.attempts += 1
+        contact.dialed_at = now
+        contact.call_id = None
+    payloads = [(contact, engine_call_payload(campaign, contact)) for contact in contacts]
+    # Committed before dialling, so an end event that beats our response finds the contact live.
+    await session.commit()
+
+    client = CallEngineClient()
+    gate = asyncio.Semaphore(ENGINE_PARALLEL_STARTS)
+
+    async def place(payload: dict[str, Any]) -> str | CallEngineError:
+        async with gate:
+            try:
+                return await client.start_call(payload)
+            except CallEngineError as exc:
+                return exc
+
+    results = await asyncio.gather(*(place(p) for _, p in payloads))
+    placed = 0
+    for (contact, _), result in zip(payloads, results):
+        if isinstance(result, str):
+            contact.call_id = _engine_call_uuid(result)
+            placed += 1
+        elif result.retry:
+            # No free line (or the engine is unreachable): back in the queue for a later tick.
+            contact.status = ContactStatus.PENDING
+            contact.attempts = max(contact.attempts - 1, 0)
+            contact.dialed_at = None
+            campaign.hold_reason = (
+                "Call engine is busy; retrying shortly."
+                if result.status_code == 429
+                else "Call engine is unreachable; retrying shortly."
+            )
+        else:
+            await apply_outcome(
+                session, campaign, contact, status=ContactStatus.FAILED, duration=None, final_vars=None,
+                transcript=None, summary=f"Could not place the call: {result.detail}"[:500],
+            )
+    await session.commit()
+    logger.info("Campaign %s placed %d/%d calls through the call engine", campaign.id, placed, len(payloads))
 
 
 # ---------------------------------------------------------------------------

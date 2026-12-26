@@ -124,6 +124,7 @@ class TenantService:
             "dlt_entity_id": tenant.dlt_entity_id,
             "caller_id": tenant.caller_id,
             "retention_days": tenant.retention_days or 90,
+            "call_provider": tenant.call_provider or "samvaad",
         }
 
     async def record_usage(self, tenant_id: str, duration_seconds: int) -> None:

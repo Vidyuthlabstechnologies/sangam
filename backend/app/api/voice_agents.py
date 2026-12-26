@@ -60,6 +60,7 @@ from app.config import settings
 from app.core import campaign_engine
 from app.core.compliance import ai_identity_variables, disclosed_opener
 from app.core.campaign_engine import LEGAL_END_HOUR, LEGAL_START_HOUR, normalize_phone
+from app.core.call_engine_client import engine_configured
 from app.core.tenants import TenantService
 from app.core.oidc import InvalidAccessToken, link_actor, verify_access_token_async, websocket_token
 from app.core.samvaad import (
@@ -327,6 +328,55 @@ async def upsert_binding(
     await session.commit()
     await session.refresh(binding)
     return _binding_out(binding)
+
+
+class CallProviderIn(BaseModel):
+    tenant_id: str = Field(..., min_length=1, max_length=100)
+    call_provider: Literal["samvaad", "own"]
+
+
+class CallProviderOut(BaseModel):
+    tenant_id: str
+    call_provider: str
+    # False when CALL_ENGINE_URL/SECRET are unset: "own" then dials through Samvaad.
+    own_engine_available: bool
+
+
+@router.get("/call-provider", response_model=CallProviderOut)
+async def get_call_provider(
+    tenant_id: str | None = Query(None),
+    session: AsyncSession = Depends(get_session),
+    current_actor: Actor = Depends(get_current_actor),
+):
+    """Which platform places this business's campaign calls."""
+    if tenant_id and _is_admin(current_actor):
+        tid = tenant_id.strip().lower()
+    else:
+        tid = await resolve_tenant(session, current_actor, tenant_id)
+    tenant = await TenantService(session).get(tid)
+    return CallProviderOut(
+        tenant_id=tid,
+        call_provider=(tenant.call_provider if tenant else None) or campaign_engine.PROVIDER_SAMVAAD,
+        own_engine_available=engine_configured(),
+    )
+
+
+@router.put("/call-provider", response_model=CallProviderOut)
+async def set_call_provider(
+    body: CallProviderIn,
+    session: AsyncSession = Depends(get_session),
+    current_actor: Actor = Depends(get_current_actor),
+):
+    """Switch a business between Samvaad and our own call engine. Admin only, like bindings."""
+    _require_admin(current_actor)
+    # Admins act on any business, as PUT /bindings does (resolve_tenant refuses
+    # another person's actor-id tenant even for admins).
+    tid = body.tenant_id.strip().lower()
+    tenant = await TenantService(session).get_or_create(tid, lock=True)
+    tenant.call_provider = body.call_provider
+    await session.commit()
+    logger.info("Tenant %s call provider set to %s by %s", tid, body.call_provider, current_actor.id)
+    return CallProviderOut(tenant_id=tid, call_provider=body.call_provider, own_engine_available=engine_configured())
 
 
 @router.delete("/bindings/{binding_id}", status_code=204)

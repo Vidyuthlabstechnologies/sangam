@@ -80,6 +80,11 @@ class TenantWalletModel(Base):
     caller_id: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     # DPDP: days call transcripts are kept. Null means the default (90).
     retention_days: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Who places this business's campaign calls: "samvaad" (Sarvam Voice
+    # Agents) or "own" (our call engine). Only an admin changes it.
+    call_provider: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="samvaad", server_default="samvaad"
+    )
     plan_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     plan_valid_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, nullable=False)
