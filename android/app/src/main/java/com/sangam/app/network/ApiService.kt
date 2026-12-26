@@ -493,4 +493,13 @@ object ApiClient {
             .build()
             .create(SangamBusinessApi::class.java)
     }
+
+    val productApi: SangamProductApi by lazy {
+        Retrofit.Builder()
+            .baseUrl(apiBaseUrl())
+            .client(httpClient.newBuilder().readTimeout(90, TimeUnit.SECONDS).build())
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(SangamProductApi::class.java)
+    }
 }

@@ -26,10 +26,22 @@ object Routes {
     const val VENDOR_ADD = "vendors/add"
     const val VENDOR_DETAIL = "vendors/{vendorId}"
     const val BUSINESS_SETTINGS = "business_settings"
+    const val AGENTS = "agents"
+    const val AGENT_EDIT = "agents/edit?agentId={agentId}"
+    const val AGENT_TEST = "agents/{agentId}/test"
+    const val LINES = "lines"
+    const val CALLS = "calls"
+    const val CALL_DETAIL = "calls/{callId}"
+    const val VOICES = "voices"
+    const val CONNECTORS = "connectors"
+    const val PLAN = "plan"
 
     fun workflowDetail(id: String) = "workflows/$id"
     fun vendorDetail(id: String) = "vendors/$id"
     fun campaignLive(id: String) = "campaigns/$id"
+    fun agentEdit(id: String? = null) = if (id == null) "agents/edit" else "agents/edit?agentId=$id"
+    fun agentTest(id: String) = "agents/$id/test"
+    fun callDetail(id: String) = "calls/$id"
 }
 
 @Composable
@@ -65,6 +77,7 @@ fun SangamNavHost(
                 onNavigateToVendors = { navController.navigate(Routes.VENDORS) },
                 onNavigateToBusinessSettings = { navController.navigate(Routes.BUSINESS_SETTINGS) },
                 onOpenWorkflow = { id -> navController.navigate(Routes.workflowDetail(id)) },
+                onNavigate = { route -> navController.navigate(route) },
                 onSignOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -184,5 +197,58 @@ fun SangamNavHost(
                 },
             )
         }
+            composable(Routes.AGENTS) {
+            AgentsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenAgent = { id -> navController.navigate(Routes.agentEdit(id)) },
+                onCreateAgent = { navController.navigate(Routes.agentEdit()) },
+            )
+        }
+        composable(
+            route = Routes.AGENT_EDIT,
+            arguments = listOf(navArgument("agentId") { type = NavType.StringType; nullable = true; defaultValue = null }),
+        ) { entry ->
+            AgentBuilderScreen(
+                agentId = entry.arguments?.getString("agentId"),
+                onBack = { navController.popBackStack() },
+                onSaved = { id ->
+                    navController.navigate(Routes.agentEdit(id)) { popUpTo(Routes.AGENTS) }
+                },
+                onTest = { id -> navController.navigate(Routes.agentTest(id)) },
+            )
+        }
+        composable(
+            route = Routes.AGENT_TEST,
+            arguments = listOf(navArgument("agentId") { type = NavType.StringType }),
+        ) { entry ->
+            AgentTestScreen(
+                agentId = entry.arguments?.getString("agentId") ?: "",
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Routes.LINES) {
+            IncomingCallsScreen(
+                onBack = { navController.popBackStack() },
+                onCreateAgent = { navController.navigate(Routes.agentEdit()) },
+            )
+        }
+        composable(Routes.CALLS) {
+            CallHistoryScreen(
+                onBack = { navController.popBackStack() },
+                onOpenCall = { id -> navController.navigate(Routes.callDetail(id)) },
+            )
+        }
+        composable(
+            route = Routes.CALL_DETAIL,
+            arguments = listOf(navArgument("callId") { type = NavType.StringType }),
+        ) { entry ->
+            CallDetailScreen(
+                callId = entry.arguments?.getString("callId") ?: "",
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Routes.VOICES) { VoicesScreen(onBack = { navController.popBackStack() }) }
+        composable(Routes.CONNECTORS) { ConnectorsScreen(onBack = { navController.popBackStack() }) }
+        composable(Routes.PLAN) { SubscriptionScreen(onBack = { navController.popBackStack() }) }
     }
 }

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voices_title">Voices</string>
+    <string name="voices_refresh">Refresh voices</string>
+    <string name="voices_language">Language</string>
+    <string name="voices_sample_label">Sentence to hear</string>
+    <string name="voices_sample_help">Type what your customers would hear, then tap Listen.</string>
+    <string name="voices_stock_heading">Ready-made voices</string>
+    <string name="voices_own_heading">Your own voices</string>
+    <string name="voices_none_for_language">No voices for this language yet.</string>
+    <string name="voices_listen">Listen</string>
+    <string name="voices_stop">Stop</string>
+    <string name="voices_delete">Delete</string>
+    <string name="voices_cancel">Cancel</string>
+    <string name="voices_your_voice">Your voice</string>
+    <string name="voices_status_processing">Being made</string>
+    <string name="voices_status_failed">Did not work</string>
+    <string name="voices_gender_female">Female</string>
+    <string name="voices_gender_male">Male</string>
+    <string name="voices_processing_help">We are making this voice from your recording. This usually takes a few minutes.</string>
+    <string name="voices_failed_help">This recording could not be used. Delete it and record again in a quiet room.</string>
+    <string name="voices_preview_failed">Could not play this voice. Check your connection and try again.</string>
+    <string name="voices_action_load">load the voices</string>
+    <string name="voices_action_delete">delete this voice</string>
+    <string name="voices_action_upload">send your recording</string>
+
+    <string name="voices_picker_title">Choose a voice</string>
+    <string name="voices_picker_language">Voices for %1$s</string>
+    <string name="voices_picker_use">Use this voice</string>
+    <string name="voices_play_preview">Hear %1$s</string>
+    <string name="voices_stop_preview">Stop playing</string>
+
+    <string name="voices_delete_title">Delete %1$s?</string>
+    <string name="voices_delete_body">Agents using this voice will switch to a ready-made voice. Your recording is removed too.</string>
+    <string name="voices_delete_confirm">Delete voice</string>
+
+    <string name="voices_clone_card_title">Use your own voice</string>
+    <string name="voices_clone_card_body">Record yourself reading for 1 to 3 minutes and your agent can speak in your voice.</string>
+    <string name="voices_clone_start">Clone your own voice</string>
+    <string name="voices_clone_title">Clone your voice</string>
+    <string name="voices_clone_how_title">How it works</string>
+    <string name="voices_clone_how_1">1. Sit in a quiet room. Turn off fans and the TV.</string>
+    <string name="voices_clone_how_2">2. Hold the phone a hand\'s width from your mouth and read the passage below in your normal voice. Read it again until you reach 1 to 3 minutes.</string>
+    <string name="voices_clone_how_3">3. Listen to your recording, then send it. Your voice is ready in a few minutes.</string>
+    <string name="voices_clone_rule">Only clone your own voice, or the voice of someone who has given you written permission.</string>
+    <string name="voices_clone_name">Name for this voice</string>
+    <string name="voices_clone_default_name">My voice</string>
+    <string name="voices_clone_consent">This is my own voice, or I have the speaker\'s written permission to use it for my business calls.</string>
+    <string name="voices_clone_passage_title">Read this aloud</string>
+    <string name="voices_clone_passage_fallback">There is no passage in %1$s yet. Read this one, or any shop text in your language.</string>
+    <string name="voices_timer">%1$s of %2$s</string>
+    <string name="voices_level">Sound level</string>
+    <string name="voices_keep_going">Keep reading: at least %1$d more seconds.</string>
+    <string name="voices_enough_now">That is enough. Keep going for a better voice, or tap Stop.</string>
+    <string name="voices_min_hint">Record at least 30 seconds. 1 to 3 minutes gives the best voice.</string>
+    <string name="voices_start_recording">Start recording</string>
+    <string name="voices_stop_recording">Stop recording</string>
+    <string name="voices_play_back">Play back</string>
+    <string name="voices_record_again">Record again</string>
+    <string name="voices_consent_first">Tick the box above before you record.</string>
+    <string name="voices_too_short">That was under 30 seconds. Record again and read for longer.</string>
+    <string name="voices_mic_needed">Sangamitra needs the microphone to record your voice. Allow it in the phone\'s settings.</string>
+    <string name="voices_mic_busy">Could not start the microphone. Close other apps that use it and try again.</string>
+    <string name="voices_make_voice">Make my voice</string>
+    <string name="voices_uploading">Sending your recording…</string>
+    <string name="voices_clone_sent">Your recording is in. Your voice is being made and shows up here in a few minutes.</string>
+</resources>
