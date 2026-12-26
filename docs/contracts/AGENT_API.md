@@ -119,7 +119,12 @@ engine's pipeline; the backend is asked only for tools.
   "language": "hi", "locale": "hi-IN", "extra_languages": ["en"],
   "system_prompt": "...style rules + business facts + instructions + handover rules...",
   "opening_line": "नमस्ते, ... मैं AI सहायक हूँ ... यह कॉल रिकॉर्ड हो रही है ...",
-  "voice": {"voice_id": "kavya_hi_conversational", "tts_model": "bulbul:v4-flash", "pace": 1.0},
+  // Resolved by the backend (resolve_voice), so the engine never reads the voices module.
+  // bulbul: voice_id is the speaker, provider_voice_id null. sarvam_ivc: provider_voice_id "svc-...", tts_model "sarvam-ivc".
+  // A voice revoked after saving falls back to the language's first stock voice (never another business's clone);
+  // a language with no v4 voice gets {voice_id: null, tts_model: "bulbul:v3"} = engine default.
+  "voice": {"engine": "bulbul", "voice_id": "kavya_hi_conversational", "provider_voice_id": null,
+            "tts_model": "bulbul:v4-flash", "pace": 1.0, "language": "hi"},
   "llm": {"model": "sarvam-105b-conversations", "temperature": 0.3, "max_tokens": 300},
   "tools": [ {"type": "function", "function": {"name": "transfer_to_human", "description": "...", "parameters": {...}},
               "x_sangam": {"filler": "एक पल, मैं आपको जोड़ रही हूँ।", "timeout_s": 3, "kind": "builtin"}} ],

@@ -109,6 +109,14 @@ class AgentFields(BaseModel):
     def _v_lang(cls, v: str | None) -> str | None:
         return _lang(v)
 
+    @field_validator("voice_id")
+    @classmethod
+    def _v_voice(cls, v: str | None) -> str | None:
+        v = (v or "").strip()
+        if not v:
+            return None
+        return v if ":" in v else f"bulbul:{v}"  # bare speaker names from before
+
     @field_validator("transfer_number")
     @classmethod
     def _v_num(cls, v: str | None) -> str | None:
