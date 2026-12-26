@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
+  AudioLines,
   Bot,
   CreditCard,
   LayoutDashboard,
@@ -20,6 +21,7 @@ import { Logo } from "./Brand";
 const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/agents", label: "Agents", icon: Bot },
+  { to: "/voices", label: "Voices", icon: AudioLines },
   { to: "/calls", label: "Calls", icon: PhoneCall },
   { to: "/campaigns", label: "Campaigns", icon: Megaphone },
   { to: "/connectors", label: "Connectors", icon: Plug },

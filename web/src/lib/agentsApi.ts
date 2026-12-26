@@ -56,7 +56,7 @@ export interface Agent {
   first_line: string | null;
   /** Inbound opening. null = default in the language. */
   greeting: string | null;
-  /** From GET /voices. null = engine default. */
+  /** From GET /voices (voicesApi): "bulbul:<speaker>" or "clone:<uuid>". null = engine default. */
   voice_id: string | null;
   voice_settings: Record<string, unknown>;
   facts: AgentFact[];
@@ -145,21 +145,12 @@ export interface ChatReply {
   call_id: string;
 }
 
-/** A voice from GET /voices (voices thread). Fields beyond `id` are optional. */
-export interface Voice {
-  id: string;
-  name: string | null;
-  language: string | null;
-  description: string | null;
-}
-
 export const agentKeys = {
   bound: ["agents", "bound"] as const,
   list: ["agents", "list"] as const,
   one: (id: string) => ["agents", "one", id] as const,
   prompt: (id: string) => ["agents", "prompt", id] as const,
   templates: ["agents", "templates"] as const,
-  voices: ["voices"] as const,
 };
 
 /** True when the backend does not have the agent API yet. */
@@ -174,26 +165,6 @@ async function orNull<T>(p: Promise<T>): Promise<T | null> {
     if (isAgentApiMissing(err)) return null;
     throw err;
   }
-}
-
-function str(v: unknown): string | null {
-  return typeof v === "string" && v.trim() ? v : null;
-}
-
-function normalizeVoices(raw: unknown): Voice[] {
-  const list = Array.isArray(raw)
-    ? raw
-    : ((raw as { voices?: unknown[]; items?: unknown[] } | null)?.voices ??
-      (raw as { items?: unknown[] } | null)?.items ??
-      []);
-  return (list as Record<string, unknown>[])
-    .map((v) => ({
-      id: str(v.voice_id) ?? str(v.id) ?? str(v.speaker) ?? "",
-      name: str(v.name) ?? str(v.display_name),
-      language: str(v.language) ?? str(v.language_code),
-      description: str(v.description) ?? str(v.tone),
-    }))
-    .filter((v) => v.id);
 }
 
 const id = (agentId: string) => encodeURIComponent(agentId);
@@ -232,17 +203,6 @@ export const agentsApi = {
     http.post<ChatReply>(`/agents/${id(agentId)}/test/chat`, body),
   /** 503 until the call engine is configured. */
   callMe: (agentId: string, phone: string) => http.post<{ call_id: string }>(`/agents/${id(agentId)}/call-me`, { phone }),
-
-  /** Voices from the voices service. null when the route is missing or fails. */
-  voices: async (): Promise<Voice[] | null> => {
-    try {
-      const raw = await http.get<unknown>("/voices");
-      const list = normalizeVoices(raw);
-      return list.length ? list : null;
-    } catch {
-      return null;
-    }
-  },
 };
 
 // --------------------------------------------------------------------------- local drafts

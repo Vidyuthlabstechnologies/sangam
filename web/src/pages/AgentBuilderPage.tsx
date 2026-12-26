@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -27,7 +27,8 @@ import { Alert } from "../components/ui/alert";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
-import { Field, Input, Select, Textarea } from "../components/ui/input";
+import { Field, Input, Label, Select, Textarea } from "../components/ui/input";
+import { PreviewButton, useVoicePreview } from "../components/VoicePreview";
 import { isApiError } from "../lib/api";
 import {
   AGENT_LANGUAGES,
@@ -50,6 +51,7 @@ import {
 import { businessApi, businessKeys } from "../lib/businessApi";
 import { connectorKeys, connectorsApi } from "../lib/connectorsApi";
 import { titleCase } from "../lib/format";
+import { toVoiceLanguage, voiceKeys, voiceLanguageLabel, voicesApi, type Voice } from "../lib/voicesApi";
 import { cn } from "../lib/utils";
 
 const STEPS = ["Describe your business", "Job, language and voice", "Test and publish"] as const;
@@ -118,7 +120,6 @@ function Builder({
   const [notice, setNotice] = useState<Notice>(() => (location.state as { notice?: Notice } | null)?.notice ?? null);
 
   const templates = useQuery({ queryKey: agentKeys.templates, queryFn: agentsApi.templates, staleTime: 10 * 60_000 });
-  const voices = useQuery({ queryKey: agentKeys.voices, queryFn: agentsApi.voices, staleTime: 10 * 60_000 });
   const connectors = useQuery({ queryKey: connectorKeys.list, queryFn: connectorsApi.list, retry: false });
 
   const set = <K extends keyof AgentInput>(key: K, value: AgentInput[K]) => setForm((f) => ({ ...f, [key]: value }));
@@ -302,8 +303,6 @@ function Builder({
           errors={errors}
           templates={templates.data?.templates ?? []}
           templatesLoading={templates.isLoading}
-          voices={voices.data ?? null}
-          voicesLoading={voices.isLoading}
           connectors={connectors.data ?? null}
           connectorsError={connectors.isError}
         />
@@ -562,6 +561,78 @@ function DescribeStep({
 
 // ==================================================================== step 2
 
+/** Voice picker for the agent's main language: stock voices and this business's cloned voices, with a preview. */
+function VoiceField({ language, value, onChange }: { language: string; value: string | null; onChange: (v: string | null) => void }) {
+  const lang = toVoiceLanguage(language);
+  const voices = useQuery({ queryKey: voiceKeys.list(lang), queryFn: () => voicesApi.list(lang), staleTime: 5 * 60_000, retry: 1 });
+  const preview = useVoicePreview();
+  const list = voices.data ?? [];
+  const stock = list.filter((v) => v.kind !== "cloned");
+  const cloned = list.filter((v) => v.kind === "cloned" && v.status === "ready");
+  const listed = list.some((v) => v.id === value);
+  const label = (v: Voice) => [v.name || v.id, v.gender ? titleCase(v.gender) : null, v.description].filter(Boolean).join(" - ");
+
+  if (voices.isError) {
+    return (
+      <Field label="Voice" htmlFor="voice" hint="The voice list did not load. Enter a voice id from Sangam, or leave empty for the default voice.">
+        <Input id="voice" value={value ?? ""} onChange={(e) => onChange(e.target.value.trim() || null)} placeholder="Default voice" />
+      </Field>
+    );
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor="voice">Voice</Label>
+      <div className="flex gap-2">
+        {voices.isLoading ? (
+          <Input id="voice" disabled placeholder="Loading voices" />
+        ) : (
+          <Select
+            id="voice"
+            value={value ?? ""}
+            onChange={(e) => {
+              preview.stop();
+              onChange(e.target.value || null);
+            }}
+          >
+            <option value="">Default voice for the language</option>
+            {value && !listed && <option value={value}>{value}</option>}
+            {stock.length > 0 && (
+              <optgroup label="Stock voices">
+                {stock.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {label(v)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {cloned.length > 0 && (
+              <optgroup label="Your cloned voices">
+                {cloned.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {label(v)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </Select>
+        )}
+        <PreviewButton preview={preview} voiceId={value} language={lang} disabled={voices.isLoading} />
+      </div>
+      {preview.error ? (
+        <p className="text-xs text-destructive">{preview.error}</p>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Pick a voice and press Play to hear a short line in {voiceLanguageLabel(lang)}.{" "}
+          <Link to="/voices" className="font-medium text-sangam-700 hover:underline">
+            Clone your own voice
+          </Link>
+        </p>
+      )}
+    </div>
+  );
+}
+
 function SetupStep({
   form,
   set,
@@ -569,8 +640,6 @@ function SetupStep({
   errors,
   templates,
   templatesLoading,
-  voices,
-  voicesLoading,
   connectors,
   connectorsError,
 }: {
@@ -580,8 +649,6 @@ function SetupStep({
   errors: Record<string, string>;
   templates: AgentTemplate[];
   templatesLoading: boolean;
-  voices: { id: string; name: string | null; language: string | null; description: string | null }[] | null;
-  voicesLoading: boolean;
   connectors: { slug: string; name: string; status: string; live: boolean }[] | null;
   connectorsError: boolean;
 }) {
@@ -594,7 +661,6 @@ function SetupStep({
     }));
   }
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-  const voiceListed = voices?.some((v) => v.id === form.voice_id);
 
   return (
     <Card>
@@ -671,27 +737,7 @@ function SetupStep({
           </div>
         </div>
 
-        <Field
-          label="Voice"
-          htmlFor="voice"
-          hint={voices ? "Leave on the default unless you prefer another voice." : "Voice id from Sangam. Leave empty for the default voice."}
-        >
-          {voicesLoading ? (
-            <Input id="voice" disabled placeholder="Loading voices" />
-          ) : voices ? (
-            <Select id="voice" value={form.voice_id ?? ""} onChange={(e) => set("voice_id", e.target.value || null)}>
-              <option value="">Default voice</option>
-              {form.voice_id && !voiceListed && <option value={form.voice_id}>{form.voice_id}</option>}
-              {voices.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {[v.name ?? v.id, v.language, v.description].filter(Boolean).join(" - ")}
-                </option>
-              ))}
-            </Select>
-          ) : (
-            <Input id="voice" value={form.voice_id ?? ""} onChange={(e) => set("voice_id", e.target.value || null)} placeholder="Default voice" />
-          )}
-        </Field>
+        <VoiceField language={form.language} value={form.voice_id} onChange={(v) => set("voice_id", v)} />
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field

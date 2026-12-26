@@ -86,8 +86,18 @@ export async function request<T>(endpoint: string, options: RequestInit = {}): P
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
+/** Binary response helper (audio and the like). Errors still come back as ApiError with the JSON detail. */
+export async function requestBlob(endpoint: string, options: RequestInit = {}): Promise<Blob> {
+  const response = await apiFetch(endpoint, options);
+  return response.blob();
+}
+
 export const http = {
   get: <T>(endpoint: string) => request<T>(endpoint),
+  /** POST a JSON body, read the response as a Blob. */
+  postBlob: (endpoint: string, body: unknown) => requestBlob(endpoint, { method: "POST", body: JSON.stringify(body) }),
+  /** Multipart POST. The browser sets the boundary; apiFetch leaves Content-Type alone for FormData. */
+  postForm: <T>(endpoint: string, form: FormData) => request<T>(endpoint, { method: "POST", body: form }),
   post: <T>(endpoint: string, body?: unknown) =>
     request<T>(endpoint, {
       method: "POST",

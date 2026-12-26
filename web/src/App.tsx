@@ -17,6 +17,7 @@ import { NumbersPage } from "./pages/NumbersPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SignupPage } from "./pages/SignupPage";
 import { VerifyEmailPage } from "./pages/VerifyEmailPage";
+import { VoicesPage } from "./pages/VoicesPage";
 // The old workflow dashboard, kept reachable under /legacy but out of the nav.
 import { Dashboard as LegacyDashboard } from "./pages/legacy/Dashboard";
 import { WorkflowList } from "./pages/legacy/WorkflowList";
@@ -46,6 +47,7 @@ function App() {
             <Route path="/calls" element={<CallsPage />} />
             <Route path="/campaigns" element={<CampaignsPage />} />
             <Route path="/campaigns/:id" element={<CampaignDetailPage />} />
+            <Route path="/voices" element={<VoicesPage />} />
             <Route path="/connectors" element={<ConnectorsPage />} />
             <Route path="/numbers" element={<NumbersPage />} />
             <Route path="/billing" element={<BillingPage />} />
