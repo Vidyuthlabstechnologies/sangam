@@ -50,6 +50,8 @@ class ConnectorAccount(Base):
     attempt_hash: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
     attempt_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     simulated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # Where the browser goes after the hosted page: "app" (deep link) or "web".
+    return_to: Mapped[str] = mapped_column(String(8), default="app", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now, nullable=False)
 
