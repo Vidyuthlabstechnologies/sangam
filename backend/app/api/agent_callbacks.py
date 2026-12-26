@@ -24,6 +24,7 @@ from app.api.onboarding import _is_admin, owned_tenant_ids
 from app.config import settings
 from app.core.agent_forwarders import forward_callback
 from app.core import composio_router
+from app.core.connectors import runtime as connector_runtime
 from app.core.tenants import TenantService
 from app.db.session import get_session
 from app.models.actor import Actor
@@ -238,6 +239,28 @@ async def record_callback(
 
     # After the response is sent: forwarding must never delay or fail the call.
     background_tasks.add_task(forward_callback, view)
+
+    # Real app actions (Composio) the business enabled as its default, once per call.
+    try:
+        if proven_tenant and await connector_runtime.has_active_connections(session, proven_tenant):
+            background_tasks.add_task(
+                connector_runtime.run_after_call_in_background,
+                session.bind,
+                proven_tenant,
+                "*",
+                body.call_id,
+                {
+                    "caller_name": view["caller_name"],
+                    "caller_number": view["caller_phone"],
+                    "language": view["language"],
+                    "summary": (view.get("ai_summary") or f"{view['service']} - {notes}").strip(" -"),
+                    "callback_requested": bool(view["preferred_time"]),
+                    "callback_time": view["preferred_time"],
+                    "fields": {"service": view["service"], "urgency": view.get("urgency")},
+                },
+            )
+    except Exception:
+        logger.exception("Could not queue connector actions for callback %s", row_id)
     logger.info("Recorded voice callback %s (service=%s, urgency=%s)", row_id, view["service"], view["urgency"])
     return {"id": str(row_id), "status": "recorded"}
 

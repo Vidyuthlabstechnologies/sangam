@@ -22,8 +22,15 @@ from app.models.sangamitra_release import (
 )
 from app.models.samvaad import SamvaadAgentBinding, SamvaadCallAttempt
 from app.models.campaign import CallCampaign, CampaignContact, DoNotCallEntry
+from app.models.connector import (
+    ConnectorAccount,
+    ConnectorAgentAction,
+    ConnectorExecution,
+    ConnectorTenant,
+)
 
 __all__ = [
+    "ConnectorAccount", "ConnectorAgentAction", "ConnectorExecution", "ConnectorTenant",
     "Workflow", "WorkflowPhase", "WorkflowState", "WaitingEvent",
     "Actor", "ActorType", "Role", "Permission",
     "Approval", "ApprovalStatus", "ApprovalStrategy",
