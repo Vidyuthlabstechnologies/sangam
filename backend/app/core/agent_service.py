@@ -184,7 +184,10 @@ async def _dispatch(
         return {"status": "done", "say": L.line(L.CALLBACK_LINES, lang), "action": None,
                 "data": {"callback_requested": True}}
     if name == END_CALL:
-        return {"status": "done", "say": "", "action": "end", "data": {"reason": str(args.get("reason", ""))[:200]}}
+        # Spoken only if the model said nothing in the turn that ended the call.
+        goodbye = L.line(L.OPT_OUT_LINES if (call.outcome or {}).get("opt_out") else L.GOODBYE_LINES, lang)
+        return {"status": "done", "say": goodbye, "action": "end",
+                "data": {"reason": str(args.get("reason", ""))[:200]}}
     if name == RECORD_OUTCOME:
         await record_outcome(session, call, args)
         return {"status": "done", "say": "", "data": {"saved": True}}
@@ -391,7 +394,11 @@ async def _settle_campaign_contact(session: AsyncSession, call: AgentCall) -> No
 
 # ------------------------------------------------------------------- the model
 async def chat(
-    messages: list[dict[str, Any]], tools: list[dict[str, Any]], model: str, temperature: float = 0.3
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]],
+    model: str,
+    temperature: float = 0.3,
+    max_tokens: int = 300,
 ) -> dict[str, Any]:
     """One chat completion with tools. Returns the assistant message
     {content, tool_calls}. Fixture mode answers from rules, never the network."""
@@ -401,7 +408,7 @@ async def chat(
         "model": model,
         "messages": messages,
         "temperature": temperature,
-        "max_tokens": 300,
+        "max_tokens": max_tokens,
     }
     if tools:
         payload["tools"] = for_llm(tools)
@@ -474,6 +481,9 @@ async def test_turn(
         messages.append({"role": role, "content": content})
         if role == "user":
             context.append(content)
+    hint = L.reply_language_hint(text, [agent.language, *(agent.extra_languages or [])])
+    if hint:
+        messages.append({"role": "system", "content": hint})
     messages.append({"role": "user", "content": text})
     context.append(text)
 
@@ -488,6 +498,8 @@ async def test_turn(
         if not tool_calls:
             reply = message.get("content") or ""
             break
+        if message.get("content"):
+            reply = message["content"]  # said alongside the tool call, e.g. a goodbye
         messages.append({"role": "assistant", "content": message.get("content") or "", "tool_calls": tool_calls})
         for tc in tool_calls:
             fn = tc.get("function") or {}
@@ -503,7 +515,7 @@ async def test_turn(
                              "content": json.dumps(result, ensure_ascii=False)})
             if result.get("action"):
                 action = result["action"]
-                reply = result.get("say") or reply
+                reply = reply or result.get("say") or ""
         if action:
             break
 
@@ -513,8 +525,8 @@ async def test_turn(
         if result.get("action"):
             action = result["action"]
             reply = result.get("say") or reply
-        elif name == RECORD_OUTCOME and not reply:
-            reply = L.line(L.CALLBACK_LINES, agent.language)
+        elif name == RECORD_OUTCOME:
+            reply = L.line(L.OPT_OUT_LINES, agent.language)
 
     checked = guard_reply(
         reply or L.line(L.CONFIRM_LATER, agent.language),
@@ -548,7 +560,7 @@ _FACT_LINE = re.compile(r"^\s*[-•*]?\s*([^:\n]{2,60}?)\s*[:=\-–]\s*(.*\d.*)$
 
 DRAFT_PROMPT = """You write phone-call agents for Indian small businesses.
 From the business owner's description, return ONLY a JSON object with keys:
-"name" (short agent name), "instructions" (what the agent does on calls, 4-8 plain sentences, second person, no lists unless questions),
+"name" (a short friendly name for the agent, like "Front desk" or "Bookings"), "instructions" (what the agent does on calls, 4-8 plain sentences, second person, no lists unless questions),
 "facts" (list of {{"label","value"}} copied word for word from the description: every price, fee, timing, address, phone number, offer),
 "handover_rules" (one sentence: when to pass the call to a person),
 "opening" (first line in {language}, at most 25 words, must say it is an AI assistant of {business}).
@@ -585,8 +597,7 @@ async def draft_agent(
     facts = extract_facts(description)
     draft: dict[str, Any] = {
         "name": f"{template['title']}",
-        "instructions": template["instructions"].replace("{business}", business)
-        + "\n\nAbout the business:\n" + description.strip()[:4000],
+        "instructions": template["instructions"].replace("{business}", business),
         "facts": facts,
         "handover_rules": "Hand over to a person for complaints, refunds, and anything you cannot answer.",
         "opening": None,
@@ -597,7 +608,7 @@ async def draft_agent(
         try:
             message = await chat(
                 [{"role": "system", "content": prompt}, {"role": "user", "content": description[:6000]}],
-                [], settings.agent_llm_model, temperature=0.2,
+                [], settings.agent_llm_model, temperature=0.2, max_tokens=2000,
             )
             parsed = _parse_json(message.get("content") or "")
             if parsed:
@@ -627,7 +638,9 @@ async def draft_agent(
         "voice_id": None,
         "voice_settings": {},
         "facts": draft["facts"],
-        "knowledge": "",
+        # The owner's own words stay as the agent's knowledge, so nothing they
+        # wrote is lost if the AI-written instructions leave it out.
+        "knowledge": description.strip()[:8000],
         "connectors": [],
         "transfer_number": None,
         "handover_rules": str(draft["handover_rules"])[:1000],
