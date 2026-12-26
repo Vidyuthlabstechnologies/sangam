@@ -14,9 +14,15 @@ Two audiences:
 | `/agents...` | web app, Android app | Firebase bearer token; tenant through `resolve_tenant` |
 | `/internal/...` | call engine (`backend/call_engine/`, own Cloud Run service) | `X-Call-Engine-Secret: <CALL_ENGINE_SECRET>`; 503 when the backend has no secret set |
 
-Call history routes (`GET /calls`, `GET /calls/{id}`, recordings) and lines
-(`/lines`) belong to the telephone engine thread. They read the `agent_calls`
-table described below.
+Call history routes (`GET /calls`, `GET /calls/{id}`, recordings), lines
+(`/lines`) and `GET /internal/lines/by-number/{digits}` belong to the telephone
+engine thread (PR #22). They read the `agent_calls` table described below.
+Text tests are `agent_calls` rows with `channel: "text_test"`; leave them out
+of call history.
+
+Retention: `compliance.purge_expired` wipes `agent_calls` transcripts, outcomes,
+full numbers and recording links after the business's retention period, and
+`compliance.erase_number` wipes them for one person on request.
 
 ## Tables (backend/app/models/agent.py)
 
@@ -175,9 +181,17 @@ Built-in tools (defined in `backend/agent_brain/tools.py`):
 | `record_outcome` | `summary`, `outcome`, `opt_out`, `callback_requested`, `callback_time`, `fields` (object) | merges into the call's outcome; `opt_out` adds the number to do-not-call |
 | `search_knowledge` | `query` | top passages from the agent's knowledge and facts |
 
-Connector tools (backend/app/core/connectors/, connectors thread) are merged
-into `tools` for the connectors the business enabled with an active
-connection, and run through the same route.
+Connector tools (backend/app/core/connectors/, connectors thread, PR #24) are
+merged into `tools` for the connectors the business enabled with an active
+connection (`connector_tool_schemas(..., enabled_slugs=agent.connectors)`), and
+run through the same route (`run_connector_tool`). The caller's number is
+passed from the `agent_calls` row as `call_context`, never from the model, so
+a WhatsApp reply or order lookup reaches only the person on the line.
+
+On `ended`, the backend calls `run_after_call_actions` (connectors) and, for a
+call with `campaign_contact_id`, `campaign_engine.on_engine_call_ended`
+(telephone engine, PR #22) with `{status, transcript, final_vars,
+billed_seconds}`. Both are looked up at run time, so either PR can merge first.
 
 ### Outcome (stored on `agent_calls.outcome`)
 

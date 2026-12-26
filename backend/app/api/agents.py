@@ -1,0 +1,512 @@
+"""Agents a business builds and tests in the app, and the call engine's routes.
+
+Public (Firebase user, tenant through resolve_tenant):
+  GET    /agents/templates            job templates for step 2 of the builder
+  GET    /agents                      the business's agents
+  POST   /agents                      create
+  POST   /agents/draft                step 1: description -> unsaved agent
+  GET    /agents/{id}                 one agent
+  PATCH  /agents/{id}                 edit (version + 1)
+  DELETE /agents/{id}                 archive
+  POST   /agents/{id}/publish         draft -> live
+  GET    /agents/{id}/prompt          what the AI is told
+  POST   /agents/{id}/test/chat       step 3: a text test turn
+  POST   /agents/{id}/call-me         the agent rings the owner (call engine)
+
+Internal (call engine, X-Call-Engine-Secret):
+  GET    /internal/agents/{id}/runtime
+  POST   /internal/calls
+  POST   /internal/calls/{id}/events
+  POST   /internal/calls/{id}/tools/{name}
+
+Contract: docs/contracts/AGENT_API.md.
+"""
+from __future__ import annotations
+
+import hmac
+import logging
+import re
+from datetime import datetime
+from typing import Any, Literal
+
+import httpx
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from agent_brain import languages as L
+from agent_brain import templates
+from app.api.dependencies import get_current_actor
+from app.api.onboarding import resolve_tenant
+from app.config import settings
+from app.core import agent_service as svc
+from app.core import campaign_engine
+from app.core.rate_limit import _memory as _rate_window
+from app.db.session import get_session
+from app.models.actor import Actor
+from app.models.agent import Agent, AgentCall, AgentStatus
+from app.models.campaign import DoNotCallEntry
+from app.models.sangamitra_release import utcnow_naive
+
+router = APIRouter(prefix="/agents", tags=["agents"])
+internal_router = APIRouter(prefix="/internal", tags=["call-engine"], include_in_schema=False)
+logger = logging.getLogger("sangam.agents")
+
+Direction = Literal["inbound", "outbound", "both"]
+_E164 = re.compile(r"^\+[1-9]\d{7,14}$")
+_ID = re.compile(r"^[0-9a-f-]{36}$")
+CALL_ME_PER_HOUR = 5
+
+
+# ------------------------------------------------------------------- schemas
+class Fact(BaseModel):
+    label: str = Field(..., min_length=1, max_length=80)
+    value: str = Field(..., min_length=1, max_length=200)
+
+
+def _lang(v: str | None) -> str | None:
+    if v is None:
+        return None
+    try:
+        return L.normalize(v)
+    except ValueError as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def _number(v: str | None) -> str | None:
+    if v is None or not str(v).strip():
+        return None
+    n = campaign_engine.normalize_phone(str(v))
+    if not n or not _E164.match(n):
+        raise ValueError("transfer_number must be a phone number like +919812345678")
+    return n
+
+
+class AgentFields(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=120)
+    template: str | None = Field(None, max_length=40)
+    direction: Direction | None = None
+    language: str | None = None
+    extra_languages: list[str] | None = Field(None, max_length=4)
+    instructions: str | None = Field(None, max_length=8000)
+    first_line: str | None = Field(None, max_length=400)
+    greeting: str | None = Field(None, max_length=400)
+    voice_id: str | None = Field(None, max_length=80)
+    voice_settings: dict[str, Any] | None = None
+    facts: list[Fact] | None = Field(None, max_length=200)
+    knowledge: str | None = Field(None, max_length=60000)
+    connectors: list[str] | None = Field(None, max_length=30)
+    transfer_number: str | None = None
+    handover_rules: str | None = Field(None, max_length=1000)
+    record_calls: bool | None = None
+    max_call_seconds: int | None = Field(None, ge=30, le=1800)
+
+    @field_validator("language")
+    @classmethod
+    def _v_lang(cls, v: str | None) -> str | None:
+        return _lang(v)
+
+    @field_validator("transfer_number")
+    @classmethod
+    def _v_num(cls, v: str | None) -> str | None:
+        return _number(v)
+
+    @field_validator("extra_languages")
+    @classmethod
+    def _extra(cls, v: list[str] | None) -> list[str] | None:
+        return None if v is None else list(dict.fromkeys(L.normalize(x) for x in v))
+
+    @field_validator("template")
+    @classmethod
+    def _template(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip().lower()
+        if v != "custom" and templates.get(v) is None:
+            raise ValueError(f"template must be custom or one of {sorted(templates.TEMPLATES)}")
+        return v
+
+    @field_validator("voice_settings")
+    @classmethod
+    def _voice_settings(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
+        if v is None:
+            return None
+        pace = v.get("pace", 1.0)
+        if not isinstance(pace, (int, float)) or not 0.5 <= float(pace) <= 2.0:
+            raise ValueError("voice_settings.pace must be between 0.5 and 2.0")
+        return {k: v[k] for k in ("pace", "model") if k in v}
+
+    @field_validator("connectors")
+    @classmethod
+    def _connectors(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return None
+        out = [s.strip().lower() for s in v if s and s.strip()]
+        if any(not re.fullmatch(r"[a-z0-9_.-]{1,64}", s) for s in out):
+            raise ValueError("connector slugs are letters, digits, _ . -")
+        return list(dict.fromkeys(out))
+
+
+class AgentCreate(AgentFields):
+    name: str = Field(..., min_length=1, max_length=120)
+    instructions: str = Field(..., min_length=1, max_length=8000)
+    tenant_id: str | None = Field(None, max_length=100)
+
+
+class DraftRequest(BaseModel):
+    description: str = Field(..., min_length=10, max_length=8000)
+    language: str = "hi"
+    direction: Direction = "inbound"
+    template: str | None = None
+    business_name: str | None = Field(None, max_length=200)
+    tenant_id: str | None = Field(None, max_length=100)
+
+    @field_validator("language")
+    @classmethod
+    def _v_lang(cls, v: str) -> str:
+        return _lang(v) or "hi"
+
+
+class ChatLine(BaseModel):
+    role: Literal["caller", "agent", "user", "assistant"]
+    text: str = Field(..., max_length=2000)
+
+
+class TestChatRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=1000)
+    messages: list[ChatLine] = Field(default_factory=list, max_length=40)
+    call_id: str | None = None
+
+
+class CallMeRequest(BaseModel):
+    phone: str = Field(..., max_length=20)
+
+
+def agent_out(agent: Agent) -> dict[str, Any]:
+    return {
+        "id": agent.id,
+        "tenant_id": agent.tenant_id,
+        "name": agent.name,
+        "template": agent.template,
+        "direction": agent.direction,
+        "language": agent.language,
+        "extra_languages": list(agent.extra_languages or []),
+        "instructions": agent.instructions,
+        "first_line": agent.first_line,
+        "greeting": agent.greeting,
+        "voice_id": agent.voice_id,
+        "voice_settings": dict(agent.voice_settings or {}),
+        "facts": list(agent.facts or []),
+        "knowledge": agent.knowledge or "",
+        "connectors": list(agent.connectors or []),
+        "transfer_number": agent.transfer_number,
+        "handover_rules": agent.handover_rules or "",
+        "record_calls": bool(agent.record_calls),
+        "max_call_seconds": agent.max_call_seconds,
+        "status": agent.status,
+        "version": agent.version,
+        "created_at": agent.created_at,
+        "updated_at": agent.updated_at,
+    }
+
+
+async def _own_agent(session: AsyncSession, actor: Actor, agent_id: str) -> Agent:
+    agent = await session.get(Agent, agent_id) if _ID.match(agent_id or "") else None
+    if agent is None or agent.status == AgentStatus.ARCHIVED:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    await resolve_tenant(session, actor, agent.tenant_id)  # 404 for someone else's
+    return agent
+
+
+# -------------------------------------------------------------- public routes
+@router.get("/templates")
+async def list_templates(_: Actor = Depends(get_current_actor)) -> list[dict[str, Any]]:
+    return templates.public_list()
+
+
+@router.get("")
+async def list_agents(
+    tenant_id: str | None = Query(None, max_length=100),
+    actor: Actor = Depends(get_current_actor),
+    session: AsyncSession = Depends(get_session),
+) -> list[dict[str, Any]]:
+    tid = await resolve_tenant(session, actor, tenant_id)
+    rows = await session.scalars(
+        select(Agent)
+        .where(Agent.tenant_id == tid, Agent.status != AgentStatus.ARCHIVED)
+        .order_by(Agent.created_at.desc())
+    )
+    return [agent_out(a) for a in rows]
+
+
+@router.post("", status_code=201)
+async def create_agent(
+    body: AgentCreate,
+    actor: Actor = Depends(get_current_actor),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    tid = await resolve_tenant(session, actor, body.tenant_id)
+    values = body.model_dump(exclude_none=True, exclude={"tenant_id"})
+    if "facts" in values:
+        values["facts"] = [f.model_dump() if isinstance(f, Fact) else f for f in body.facts or []]
+    defaults: dict[str, Any] = {"extra_languages": [], "voice_settings": {}, "facts": [], "connectors": []}
+    agent = Agent(
+        tenant_id=tid,
+        created_by=str(actor.id),
+        status=AgentStatus.DRAFT,
+        version=1,
+        **{**defaults, **values},
+    )
+    session.add(agent)
+    await session.commit()
+    await session.refresh(agent)
+    return agent_out(agent)
+
+
+@router.post("/draft")
+async def draft(
+    body: DraftRequest,
+    actor: Actor = Depends(get_current_actor),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    tid = await resolve_tenant(session, actor, body.tenant_id)
+    if body.template and body.template != "custom" and templates.get(body.template) is None:
+        raise HTTPException(status_code=422, detail="Unknown template")
+    return await svc.draft_agent(
+        session, tid, body.description, body.language, body.direction, body.template, body.business_name
+    )
+
+
+@router.get("/{agent_id}")
+async def get_agent(
+    agent_id: str, actor: Actor = Depends(get_current_actor), session: AsyncSession = Depends(get_session)
+) -> dict[str, Any]:
+    return agent_out(await _own_agent(session, actor, agent_id))
+
+
+@router.patch("/{agent_id}")
+async def update_agent(
+    agent_id: str,
+    body: AgentFields,
+    actor: Actor = Depends(get_current_actor),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    agent = await _own_agent(session, actor, agent_id)
+    changes = body.model_dump(exclude_unset=True)
+    if "facts" in changes:
+        changes["facts"] = [f.model_dump() for f in body.facts or []]
+    for required in ("name", "instructions"):
+        if required in changes and not changes[required]:
+            raise HTTPException(status_code=422, detail=f"{required} cannot be empty")
+    for key, value in changes.items():
+        if key in ("extra_languages", "facts", "connectors") and value is None:
+            value = []
+        if key == "voice_settings" and value is None:
+            value = {}
+        if key == "handover_rules" and value is None:
+            value = ""
+        setattr(agent, key, value)
+    if changes:
+        agent.version += 1
+    await session.commit()
+    await session.refresh(agent)
+    return agent_out(agent)
+
+
+@router.delete("/{agent_id}", status_code=204)
+async def archive_agent(
+    agent_id: str, actor: Actor = Depends(get_current_actor), session: AsyncSession = Depends(get_session)
+) -> Response:
+    agent = await _own_agent(session, actor, agent_id)
+    agent.status = AgentStatus.ARCHIVED
+    await session.commit()
+    return Response(status_code=204)
+
+
+@router.post("/{agent_id}/publish")
+async def publish_agent(
+    agent_id: str, actor: Actor = Depends(get_current_actor), session: AsyncSession = Depends(get_session)
+) -> dict[str, Any]:
+    agent = await _own_agent(session, actor, agent_id)
+    if not (agent.instructions or "").strip():
+        raise HTTPException(status_code=422, detail="Add instructions before going live")
+    agent.status = AgentStatus.LIVE
+    agent.published_at = utcnow_naive()
+    await session.commit()
+    await session.refresh(agent)
+    return agent_out(agent)
+
+
+@router.get("/{agent_id}/prompt")
+async def agent_prompt(
+    agent_id: str,
+    direction: Literal["inbound", "outbound"] | None = None,
+    actor: Actor = Depends(get_current_actor),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    agent = await _own_agent(session, actor, agent_id)
+    runtime = await svc.runtime_for(session, agent, direction)
+    return {
+        "system_prompt": runtime["system_prompt"],
+        "opening_line": runtime["opening_line"],
+        "tools": [t["function"]["name"] for t in runtime["tools"]],
+    }
+
+
+@router.post("/{agent_id}/test/chat")
+async def test_chat(
+    agent_id: str,
+    body: TestChatRequest,
+    actor: Actor = Depends(get_current_actor),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    agent = await _own_agent(session, actor, agent_id)
+    call = None
+    if body.call_id:
+        call = await session.get(AgentCall, body.call_id)
+        if call is None or call.agent_id != agent.id or call.channel != "text_test":
+            raise HTTPException(status_code=404, detail="Test conversation not found")
+    if call is None:
+        call = await svc.start_call(
+            session, agent, {"direction": "test", "channel": "text_test", "engine": "text"}
+        )
+    history = [line.model_dump() for line in body.messages]
+    return await svc.test_turn(session, agent, call, history, body.text)
+
+
+@router.post("/{agent_id}/call-me")
+async def call_me(
+    agent_id: str,
+    body: CallMeRequest,
+    actor: Actor = Depends(get_current_actor),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    agent = await _own_agent(session, actor, agent_id)
+    phone = campaign_engine.normalize_phone(body.phone)
+    if not phone:
+        raise HTTPException(status_code=422, detail="Enter a phone number like 9812345678")
+    base = (settings.call_engine_url or "").rstrip("/")
+    secret = (settings.call_engine_secret or "").strip()
+    if not base or not secret:
+        raise HTTPException(status_code=503, detail="Test calls are not set up yet")
+    hour = campaign_engine.ist_now(campaign_engine.now()).hour
+    if not campaign_engine.LEGAL_START_HOUR <= hour < campaign_engine.LEGAL_END_HOUR:
+        raise HTTPException(status_code=409, detail="Calls can be placed between 9 am and 9 pm IST")
+    blocked = await session.scalar(
+        select(DoNotCallEntry.id).where(DoNotCallEntry.tenant_id == agent.tenant_id, DoNotCallEntry.phone == phone)
+    )
+    if blocked is not None:
+        raise HTTPException(status_code=409, detail="This number is on your do-not-call list")
+    # A test call rings a phone the owner holds; the cap keeps it from being
+    # used to ring strangers in bulk.
+    if not _rate_window.allow(f"agents:call-me:{agent.tenant_id}", CALL_ME_PER_HOUR, 3600):
+        raise HTTPException(status_code=429, detail="Too many test calls, try again in an hour")
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            r = await client.post(
+                f"{base}/calls",
+                headers={"X-Call-Engine-Secret": secret},
+                json={"agent_id": agent.id, "tenant_id": agent.tenant_id, "to": phone,
+                      "direction": "outbound", "purpose": "test"},
+            )
+    except httpx.HTTPError:
+        logger.exception("Call engine unreachable")
+        raise HTTPException(status_code=502, detail="Could not reach the call engine")
+    if r.status_code >= 400:
+        detail = (r.json().get("detail") if r.headers.get("content-type", "").startswith("application/json")
+                  else None) or "The call engine refused the call"
+        raise HTTPException(status_code=502 if r.status_code >= 500 else r.status_code, detail=str(detail)[:200])
+    data = r.json()
+    return {"call_id": data.get("call_id") or data.get("id")}
+
+
+# ------------------------------------------------------------ internal routes
+async def require_engine(x_call_engine_secret: str | None = Header(None)) -> None:
+    secret = (settings.call_engine_secret or "").strip()
+    if not secret:
+        raise HTTPException(status_code=503, detail="Call engine not configured")
+    if not x_call_engine_secret or not hmac.compare_digest(x_call_engine_secret, secret):
+        raise HTTPException(status_code=401, detail="Bad call engine secret")
+
+
+async def _agent_for_engine(session: AsyncSession, agent_id: str) -> Agent:
+    agent = await session.get(Agent, agent_id) if _ID.match(agent_id or "") else None
+    if agent is None or agent.status == AgentStatus.ARCHIVED:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    return agent
+
+
+class StartCallRequest(BaseModel):
+    agent_id: str = Field(..., max_length=36)
+    tenant_id: str | None = Field(None, max_length=100)
+    direction: Literal["inbound", "outbound", "test"] = "inbound"
+    from_number: str | None = Field(None, max_length=24)
+    to_number: str | None = Field(None, max_length=24)
+    engine: str = Field("own", max_length=16)
+    engine_call_id: str | None = Field(None, max_length=100)
+    campaign_contact_id: str | None = Field(None, max_length=36)
+    channel: Literal["phone", "web_test"] = "phone"
+
+
+class ToolRequest(BaseModel):
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    tool_call_id: str | None = Field(None, max_length=100)
+
+
+@internal_router.get("/agents/{agent_id}/runtime", dependencies=[Depends(require_engine)])
+async def engine_runtime(
+    agent_id: str,
+    direction: Literal["inbound", "outbound"] | None = None,
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    agent = await _agent_for_engine(session, agent_id)
+    return await svc.runtime_for(session, agent, direction)
+
+
+@internal_router.post("/calls", dependencies=[Depends(require_engine)])
+async def engine_start_call(body: StartCallRequest, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+    agent = await _agent_for_engine(session, body.agent_id)
+    if body.tenant_id and body.tenant_id != agent.tenant_id:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    call = await svc.start_call(session, agent, body.model_dump())
+    direction = "outbound" if call.direction == "outbound" else "inbound"
+    return {"call_id": call.id, "runtime": await svc.runtime_for(session, agent, direction)}
+
+
+async def _engine_call(session: AsyncSession, call_id: str) -> tuple[AgentCall, Agent]:
+    call = await session.get(AgentCall, call_id) if _ID.match(call_id or "") else None
+    if call is None:
+        raise HTTPException(status_code=404, detail="Call not found")
+    agent = await session.get(Agent, call.agent_id)
+    if agent is None:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    return call, agent
+
+
+@internal_router.post("/calls/{call_id}/events", dependencies=[Depends(require_engine)])
+async def engine_events(
+    call_id: str, body: dict[str, Any], session: AsyncSession = Depends(get_session)
+) -> dict[str, Any]:
+    call, agent = await _engine_call(session, call_id)
+    raw = body.get("events")
+    candidates: list[Any] = raw if isinstance(raw, list) else [body]
+    events = [e for e in candidates if isinstance(e, dict) and e.get("type")][:200]
+    if not events:
+        raise HTTPException(status_code=422, detail="No events")
+    await svc.apply_events(session, call, agent, events)
+    return {"ok": True, "status": call.status}
+
+
+@internal_router.post("/calls/{call_id}/tools/{name}", dependencies=[Depends(require_engine)])
+async def engine_tool(
+    call_id: str, name: str, body: ToolRequest, session: AsyncSession = Depends(get_session)
+) -> dict[str, Any]:
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", name):
+        raise HTTPException(status_code=404, detail="Unknown tool")
+    call, agent = await _engine_call(session, call_id)
+    started: datetime = utcnow_naive()
+    result = await svc.run_tool(session, call, agent, name, body.arguments)
+    logger.info("tool %s on call %s took %.0f ms", name, call.id,
+                (utcnow_naive() - started).total_seconds() * 1000)
+    return result
