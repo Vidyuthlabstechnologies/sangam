@@ -79,4 +79,13 @@
     <string name="billing_usage_past_due">Payment failed for your %1$s plan. Tap to fix it.</string>
     <string name="billing_usage_none">No plan yet. Tap to choose one.</string>
     <string name="billing_usage_open_a11y">Open your plan</string>
+    <string name="billing_status_pending_payment">Waiting for payment</string>
+    <string name="billing_pending_payment_message">Your first bill is not paid yet. Pay it to start your plan.</string>
+    <string name="billing_pay_now">Pay now</string>
+    <string name="billing_payments_not_set_up">Online payments are not set up yet. Please try again later.</string>
+    <string name="billing_change_at_period_end">Your new plan starts when the current period ends.</string>
+    <string name="billing_resume">Keep my plan</string>
+    <string name="billing_resumed_done">Your plan will renew as usual.</string>
+    <string name="billing_resume_action">keep your plan</string>
+    <string name="billing_invoice_void">Cancelled</string>
 </resources>

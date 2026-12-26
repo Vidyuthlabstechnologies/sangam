@@ -79,7 +79,7 @@ fun PlanUsageCard(onOpenPlan: () -> Unit) {
     val used = indianGrouping((s.minutes_used ?: 0).toLong())
     val included = s.minutes_included?.takeIf { it > 0 }
     val name = s.plan_name?.takeIf { it.isNotBlank() }
-    val pastDue = s.status == "past_due"
+    val pastDue = s.status == "past_due" || s.status == "pending_payment"
     val line = when {
         s.status == "none" || name == null -> str(R.string.billing_usage_none)
         pastDue -> str(R.string.billing_usage_past_due, name)
