@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { Card, CardHeader, CardTitle, CardContent } from "../components/ui/card";
-import { Button } from "../components/ui/button";
-import { api } from "../lib/api";
-import { formatDate } from "../lib/utils";
+import { Card, CardHeader, CardTitle, CardContent } from "../../components/ui/card";
+import { Button } from "../../components/ui/button";
+import { api } from "../../lib/api";
+import { formatDate } from "../../lib/utils";
 
 interface Workflow {
   id: string;
@@ -58,7 +58,7 @@ export function WorkflowDetail() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <Link to="/workflows" className="text-sm text-muted-foreground hover:text-primary">
+          <Link to="/legacy/workflows" className="text-sm text-muted-foreground hover:text-primary">
             &larr; Back to Workflows
           </Link>
           <h1 className="text-3xl font-bold tracking-tight mt-1">{workflow.name}</h1>

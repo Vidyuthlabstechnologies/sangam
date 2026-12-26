@@ -1,45 +1,92 @@
-import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { Card, CardHeader, CardTitle, CardContent } from "../components/ui/card";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { AuthShell, FirebaseSetupNotice, GoogleIcon, OrDivider } from "../components/AuthShell";
 import { Button } from "../components/ui/button";
-import { useAuth } from "../lib/auth";
+import { Field, Input } from "../components/ui/input";
+import { Alert } from "../components/ui/alert";
+import { Spinner } from "../components/States";
+import { authErrorMessage, useAuth } from "../lib/auth";
+import { afterSignInPath } from "../lib/billingApi";
+
+/** Only same-site paths, so ?next= cannot send people elsewhere. */
+export function safeNext(next: string | null): string {
+  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+}
 
 export function LoginPage() {
-  const { isAuthenticated, isLoading, login, error, configured } = useAuth();
+  const { configured, missingEnv, isAuthenticated, isLoading, needsVerification, signInWithEmail, signInWithGoogle } = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const next = safeNext(params.get("next"));
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState<"email" | "google" | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isLoading && isAuthenticated) {
-      navigate("/", { replace: true });
+    if (isLoading || !isAuthenticated) return;
+    navigate(needsVerification ? "/verify-email" : next === "/" ? afterSignInPath("/") : next, { replace: true });
+  }, [isAuthenticated, isLoading, needsVerification, navigate, next]);
+
+  async function run(kind: "email" | "google", fn: () => Promise<void>) {
+    setBusy(kind);
+    setError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setError(authErrorMessage(err));
+    } finally {
+      setBusy(null);
     }
-  }, [isAuthenticated, isLoading, navigate]);
+  }
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    void run("email", () => signInWithEmail(email, password));
+  }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-      <Card className="w-full max-w-sm">
-        <CardHeader className="text-center">
-          <div className="mb-2">
-            <span className="text-2xl font-bold text-sangam-600">Sangam</span>
-          </div>
-          <CardTitle className="text-lg">Sign in</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground text-center">
-            Accounts, passwords, and MFA are handled by the self-hosted Zitadel organization.
-          </p>
-          {error && <p className="text-sm text-destructive">{error}</p>}
-          <Button
-            type="button"
-            className="w-full"
-            disabled={!configured || isLoading}
-            onClick={() => {
-              void login();
-            }}
-          >
-            {isLoading ? "Please wait…" : "Continue with Zitadel"}
+    <AuthShell
+      title="Sign in to Sangam"
+      subtitle="Manage your voice agents, calls, campaigns and plan."
+      footer={
+        <>
+          New to Sangam?{" "}
+          <Link to="/signup" className="font-semibold text-sangam-700 hover:underline">
+            Create an account
+          </Link>
+        </>
+      }
+    >
+      {!configured ? (
+        <FirebaseSetupNotice missing={missingEnv} />
+      ) : (
+        <>
+          {error && <Alert tone="error" className="mb-4">{error}</Alert>}
+          <Button type="button" variant="outline" className="h-11 w-full" disabled={busy !== null} onClick={() => run("google", signInWithGoogle)}>
+            {busy === "google" ? <Spinner className="mr-2 h-4 w-4" /> : <GoogleIcon className="mr-2 h-5 w-5" />}
+            Continue with Google
           </Button>
-        </CardContent>
-      </Card>
-    </div>
+          <OrDivider />
+          <form className="space-y-4" onSubmit={onSubmit}>
+            <Field label="Email" htmlFor="email">
+              <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            </Field>
+            <Field label="Password" htmlFor="password">
+              <Input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+            </Field>
+            <div className="flex justify-end">
+              <Link to="/forgot-password" className="text-sm font-medium text-sangam-700 hover:underline">
+                Forgot password?
+              </Link>
+            </div>
+            <Button type="submit" className="h-11 w-full" disabled={busy !== null}>
+              {busy === "email" && <Spinner className="mr-2 h-4 w-4 text-white" />}
+              Sign in
+            </Button>
+          </form>
+        </>
+      )}
+    </AuthShell>
   );
 }

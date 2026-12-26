@@ -135,6 +135,11 @@ class TenantService:
             .where(TenantWalletModel.tenant_id == tenant_id)
             .values(total_seconds_consumed=TenantWalletModel.total_seconds_consumed + int(duration_seconds))
         )
+        # Count the call against the subscription's included minutes (rounded
+        # up per call). Counting only: nothing here blocks or charges a call.
+        from app.core.billing.service import BillingService
+
+        await BillingService(self.session, provider=None).record_minutes(tenant_id, int(duration_seconds))
 
 
 async def seed_demo_tenants(session: AsyncSession) -> None:

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Card, CardHeader, CardTitle, CardContent } from "../components/ui/card";
-import { Button } from "../components/ui/button";
-import { api } from "../lib/api";
+import { Card, CardHeader, CardTitle, CardContent } from "../../components/ui/card";
+import { Button } from "../../components/ui/button";
+import { api } from "../../lib/api";
 
 interface Workflow {
   id: string;
@@ -40,7 +40,7 @@ export function WorkflowList() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold tracking-tight">Workflows</h1>
-        <Link to="/workflows/new">
+        <Link to="/legacy/workflows/new">
           <Button>New Workflow</Button>
         </Link>
       </div>
@@ -73,7 +73,7 @@ export function WorkflowList() {
                     <tr key={wf.id} className="border-b last:border-0">
                       <td className="py-3">
                         <Link
-                          to={`/workflows/${wf.id}`}
+                          to={`/legacy/workflows/${wf.id}`}
                           className="font-medium hover:text-primary"
                         >
                           {wf.name}
@@ -96,7 +96,7 @@ export function WorkflowList() {
                       </td>
                       <td className="py-3">
                         <div className="flex gap-2">
-                          <Link to={`/workflows/${wf.id}`}>
+                          <Link to={`/legacy/workflows/${wf.id}`}>
                             <Button variant="outline" size="sm">View</Button>
                           </Link>
                         </div>

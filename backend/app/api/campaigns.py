@@ -431,6 +431,9 @@ async def start_campaign(
     if by_status.get(ContactStatus.PENDING, 0) == 0:
         raise HTTPException(status_code=409, detail="Upload contacts first")
     if campaign.mode == "live":
+        from app.api.billing import require_can_call
+
+        await require_can_call(session, campaign.tenant_id, campaign=True)
         if not campaign.consent_confirmed:
             raise HTTPException(
                 status_code=409,
@@ -783,6 +786,16 @@ async def tick_running_campaigns(
             await session.rollback()
             failed += 1
             logger.exception("Campaign tick failed for %s", campaign_id)
+    # Subscriptions whose month ended are renewed (invoiced) on the same tick,
+    # so one scheduler job covers both.
+    try:
+        from app.core.billing.service import BillingService
+
+        await BillingService(session).renew_due()
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        logger.exception("Subscription renewal failed on tick")
     # DPDP: transcripts past each business's retention are wiped a batch per tick.
     try:
         purged = await compliance.purge_expired(session)

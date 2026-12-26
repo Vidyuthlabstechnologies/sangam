@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Card, CardHeader, CardTitle, CardContent } from "../components/ui/card";
-import { Button } from "../components/ui/button";
-import { api } from "../lib/api";
+import { Card, CardHeader, CardTitle, CardContent } from "../../components/ui/card";
+import { Button } from "../../components/ui/button";
+import { api } from "../../lib/api";
 
 interface Workflow {
   id: string;
@@ -38,7 +38,7 @@ export function Dashboard() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-        <Link to="/workflows/new">
+        <Link to="/legacy/workflows/new">
           <Button>New Workflow</Button>
         </Link>
       </div>
@@ -94,7 +94,7 @@ export function Dashboard() {
               {workflows.map((wf) => (
                 <Link
                   key={wf.id}
-                  to={`/workflows/${wf.id}`}
+                  to={`/legacy/workflows/${wf.id}`}
                   className="flex items-center justify-between p-3 rounded-lg border hover:bg-accent transition-colors"
                 >
                   <div>

@@ -1,39 +1,67 @@
-import { Routes, Route, Navigate } from "react-router-dom";
-import { Refine } from "@refinedev/core";
-import dataProvider from "@refinedev/simple-rest";
-import { Dashboard } from "./pages/Dashboard";
-import { WorkflowList } from "./pages/WorkflowList";
-import { WorkflowDetail } from "./pages/WorkflowDetail";
-import { Approvals } from "./pages/Approvals";
-import { Actors } from "./pages/Actors";
-import { Templates } from "./pages/Templates";
-import { Capabilities } from "./pages/Capabilities";
-import { WorkflowBuilder } from "./components/workflow-builder/WorkflowBuilder";
-import { Layout } from "./components/Layout";
-import { LoginPage } from "./pages/LoginPage";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { AppLayout } from "./components/AppLayout";
+import { RequireAuth } from "./components/RequireAuth";
 import { AuthProvider } from "./lib/auth";
-
-const API_URL = import.meta.env.VITE_API_URL || "/api/v1";
+import { AgentBuilderPage } from "./pages/AgentBuilderPage";
+import { AgentsPage } from "./pages/AgentsPage";
+import { BillingPage } from "./pages/BillingPage";
+import { CallsPage } from "./pages/CallsPage";
+import { CampaignDetailPage } from "./pages/CampaignDetailPage";
+import { CampaignsPage } from "./pages/CampaignsPage";
+import { ConnectorsPage } from "./pages/ConnectorsPage";
+import { DashboardPage } from "./pages/DashboardPage";
+import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
+import { LandingPage } from "./pages/LandingPage";
+import { LoginPage } from "./pages/LoginPage";
+import { NumbersPage } from "./pages/NumbersPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { SignupPage } from "./pages/SignupPage";
+import { VerifyEmailPage } from "./pages/VerifyEmailPage";
+// The old workflow dashboard, kept reachable under /legacy but out of the nav.
+import { Dashboard as LegacyDashboard } from "./pages/legacy/Dashboard";
+import { WorkflowList } from "./pages/legacy/WorkflowList";
+import { WorkflowDetail } from "./pages/legacy/WorkflowDetail";
+import { Approvals } from "./pages/legacy/Approvals";
+import { Actors } from "./pages/legacy/Actors";
+import { Templates } from "./pages/legacy/Templates";
+import { Capabilities } from "./pages/legacy/Capabilities";
+import { WorkflowBuilder } from "./components/workflow-builder/WorkflowBuilder";
 
 function App() {
   return (
     <AuthProvider>
-      <Refine dataProvider={dataProvider(API_URL)}>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route element={<Layout />}>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/workflows" element={<WorkflowList />} />
-            <Route path="/workflows/new" element={<WorkflowBuilder />} />
-            <Route path="/workflows/:id" element={<WorkflowDetail />} />
-            <Route path="/approvals" element={<Approvals />} />
-            <Route path="/actors" element={<Actors />} />
-            <Route path="/templates" element={<Templates />} />
-            <Route path="/capabilities" element={<Capabilities />} />
-            <Route path="*" element={<Navigate to="/" />} />
+      <Routes>
+        <Route path="/welcome" element={<LandingPage />} />
+        <Route path="/pricing" element={<Navigate to="/welcome#pricing" replace />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/signup" element={<SignupPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route element={<RequireAuth />}>
+          <Route element={<AppLayout />}>
+            <Route path="/" element={<DashboardPage />} />
+            <Route path="/agents" element={<AgentsPage />} />
+            <Route path="/agents/new" element={<AgentBuilderPage />} />
+            <Route path="/agents/:id/edit" element={<AgentBuilderPage />} />
+            <Route path="/calls" element={<CallsPage />} />
+            <Route path="/campaigns" element={<CampaignsPage />} />
+            <Route path="/campaigns/:id" element={<CampaignDetailPage />} />
+            <Route path="/connectors" element={<ConnectorsPage />} />
+            <Route path="/numbers" element={<NumbersPage />} />
+            <Route path="/billing" element={<BillingPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/legacy" element={<LegacyDashboard />} />
+            <Route path="/legacy/workflows" element={<WorkflowList />} />
+            <Route path="/legacy/workflows/new" element={<WorkflowBuilder />} />
+            <Route path="/legacy/workflows/:id" element={<WorkflowDetail />} />
+            <Route path="/legacy/approvals" element={<Approvals />} />
+            <Route path="/legacy/actors" element={<Actors />} />
+            <Route path="/legacy/templates" element={<Templates />} />
+            <Route path="/legacy/capabilities" element={<Capabilities />} />
           </Route>
-        </Routes>
-      </Refine>
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
     </AuthProvider>
   );
 }

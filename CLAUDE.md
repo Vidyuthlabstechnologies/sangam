@@ -9,7 +9,7 @@ Sangam is an AI-native coordination platform: organizations, AI agents, humans, 
 ```
 backend/   Python FastAPI + Temporal (workflow engine) — the core system
 android/   Jetpack Compose (Material 3 Expressive) client
-web/       React 19 + Refine + shadcn/ui dashboard
+web/       React 19 + Vite + Tailwind customer web app (Firebase sign-in, billing); deploy/web/deploy-web.ps1
 sdk/       python/ and typescript/ client SDKs
 k8s/       Kubernetes manifests (ArgoCD-ready)
 fieldos_sales/  FieldOS AI sales agents (research, AI calls, WhatsApp bot); standalone, see its README
@@ -84,7 +84,7 @@ FastAPI app assembly is in `app/main.py`: one router per domain area (`app/api/*
 
 ### Frontend (web)
 
-React 19 + Refine (`@refinedev/core` with `simple-rest` data provider pointed at `VITE_API_URL`, default `/api/v1`) + React Router. `src/lib/api.ts` is a thin typed fetch wrapper (bearer token from `localStorage`, redirects to `/login` on 401) — prefer extending this over adding a second HTTP client. Pages under `src/pages/` map roughly 1:1 to backend routers (Dashboard, WorkflowList/Detail, Approvals, Actors, Templates, Capabilities); `src/components/workflow-builder/` is the workflow authoring UI.
+React 19 + Vite + Tailwind + React Router + @tanstack/react-query. Sign-in is Firebase Auth (`src/lib/auth.tsx`, same project as Android; config from `VITE_FIREBASE_*`). `src/lib/api.ts` is the one fetch wrapper (Firebase ID token as bearer) and each backend area has a typed module next to it (`billingApi`, `agentsApi`, `connectorsApi`, `callsApi`, `campaignsApi`, `businessApi`); extend those rather than adding another client. Pages: landing `/welcome`, auth pages, Dashboard, Agents + 3-step builder, Calls, Campaigns, Connectors, Numbers, Billing, Settings. The old workflow pages live in `src/pages/legacy/` at `/legacy/*`. Hosted on Firebase Hosting via `deploy/web/deploy-web.ps1`.
 
 ### Android
 
@@ -98,7 +98,7 @@ Jetpack Compose, single-activity (`MainActivity.kt` → `SangamNavHost.kt`), pac
 
 `SARVAM_API_KEY` lives in `backend/.env` (gitignored); never commit a key, the repo is public.
 
-**No billing.** The Android app is distributed as a signed APK, not through Google Play, so there is no Play Billing, RevenueCat, Razorpay, wallet charging or escrow. Calls never check or debit a balance. What gates calling is the admin-only `PUT /voice-agents/bindings`: a business can dial only through an agent an admin bound to its tenant. The `tenant_wallets` table is the business (tenant) record (`app/core/tenants.py`); its money columns are unused leftovers. Keep it multitenant: every tenant-scoped route goes through `resolve_tenant`, and voice webhooks prove the tenant with its per-tenant key.
+**Subscriptions, no in-app payment SDK.** The Android app is a signed APK (no Google Play, no Play Billing or RevenueCat). Businesses buy monthly plans (`app/core/plans.py`: Starter/Growth/Business, prices in paise excl. GST, unconfirmed fields overridable with `PLAN_OVERRIDES_JSON`) through `app/api/billing.py`; contract in `docs/subscriptions-api.md`. Payment goes through a hosted checkout behind `PaymentProvider` (`app/core/billing/providers.py`); only `TestProvider` exists and it is refused in production. Minutes are counted per call, rounded up, from `TenantService.record_usage`. Calls are blocked by plan only when `BILLING_ENFORCE=true` (off by default); otherwise what gates calling is the admin-only `PUT /voice-agents/bindings`. Renewal runs on the campaign tick. The `tenant_wallets` table is the business (tenant) record (`app/core/tenants.py`); its old balance columns are unused. Keep it multitenant: every tenant-scoped route goes through `resolve_tenant`, and voice webhooks prove the tenant with its per-tenant key.
 
 **Hosting:** Cloud Run + Cloud SQL Postgres, both in Mumbai (`asia-south1`), project `vidyuthlabs-514315`, via `deploy/cloudrun/deploy.ps1` (the owner runs it). Cloud Run reaches Cloud SQL over the `/cloudsql/<connection>` Unix socket (`?host=` in `DATABASE_URL`).
 

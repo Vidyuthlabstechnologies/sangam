@@ -456,6 +456,9 @@ async def place_outbound_call(
     arrive on the webhook and show up on GET /voice-agents/calls/{id}.
     """
     tid = await resolve_tenant(session, current_actor, body.tenant_id)
+    from app.api.billing import require_can_call
+
+    await require_can_call(session, tid)
     binding = await _binding_for(session, tid, body.app_id)
     if not (binding.connection_id and binding.agent_phone_number and binding.app_version):
         raise HTTPException(status_code=409, detail="This agent has no outbound phone number")

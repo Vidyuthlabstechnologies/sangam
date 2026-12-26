@@ -3,6 +3,16 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ["react", "react-dom", "react-router-dom", "@tanstack/react-query"],
+          firebase: ["firebase/app", "firebase/auth"],
+        },
+      },
+    },
+  },
   server: {
     port: 3000,
     proxy: {

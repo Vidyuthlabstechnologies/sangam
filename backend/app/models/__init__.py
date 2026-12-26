@@ -22,6 +22,7 @@ from app.models.sangamitra_release import (
 )
 from app.models.samvaad import SamvaadAgentBinding, SamvaadCallAttempt
 from app.models.campaign import CallCampaign, CampaignContact, DoNotCallEntry
+from app.models.billing import Subscription, Invoice, Checkout
 
 __all__ = [
     "Workflow", "WorkflowPhase", "WorkflowState", "WaitingEvent",

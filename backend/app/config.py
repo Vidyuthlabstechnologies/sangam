@@ -72,6 +72,23 @@ class Settings(BaseSettings):
     # /campaigns/tick each minute, so running campaigns keep dialling when no
     # one has the app open. Unset disables the route.
     campaign_tick_secret: Optional[str] = None
+    # Subscriptions (app/core/plans.py, app/core/billing/). Prices are code
+    # defaults; PLAN_OVERRIDES_JSON changes any field without a deploy, e.g.
+    # {"growth": {"max_agents": 5}}. Enforcement is off until the owner turns
+    # it on: limits are shown in the apps but never block a call.
+    billing_provider: Optional[str] = None  # "test" or a real provider; unset = test outside production
+    billing_enforce: bool = False
+    billing_grace_days: int = 7
+    billing_rollover_minutes: bool = False
+    plan_overrides_json: Optional[str] = None
+    billing_seller_name: str = "ML Dynamic Solutions"
+    billing_seller_gstin: Optional[str] = None
+    billing_seller_address: Optional[str] = None
+    # Where the web app lives, so checkout can send the payer back to /billing.
+    web_app_url: str = "http://localhost:5173"
+    # Shared secret for POST /billing/renew (Cloud Scheduler, X-Scheduler-Secret).
+    # Falls back to CAMPAIGN_TICK_SECRET so one scheduler secret covers both.
+    billing_renew_secret: Optional[str] = None
     # Bearer token for GET /metrics in production; unset hides the route there.
     metrics_token: Optional[str] = None
 
