@@ -73,6 +73,9 @@ import com.sangam.app.network.InvoiceDto
 import com.sangam.app.network.PlanDto
 import com.sangam.app.network.SubscriptionDto
 import com.sangam.app.network.isNotDeployedYet
+import com.sangam.app.network.normalized
+import com.sangam.app.network.plans
+import com.sangam.app.network.absoluteApiUrl
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -122,7 +125,7 @@ fun SubscriptionScreen(onBack: () -> Unit) {
         error = null
         try {
             val api = ApiClient.productApi
-            val sub = api.subscription()
+            val sub = api.subscription().normalized()
             val p = api.plans()
             // Invoices are secondary: a failure there should not hide the plan.
             val inv = try {
@@ -146,7 +149,7 @@ fun SubscriptionScreen(onBack: () -> Unit) {
     suspend fun reloadSubscription() {
         if (preview) return
         try {
-            subscription = ApiClient.productApi.subscription()
+            subscription = ApiClient.productApi.subscription().normalized()
             invoices = try {
                 ApiClient.productApi.invoices().orEmpty()
             } catch (_: Exception) {
@@ -176,7 +179,9 @@ fun SubscriptionScreen(onBack: () -> Unit) {
             try {
                 val url = ApiClient.productApi.checkout(CheckoutRequest(plan.id)).checkout_url
                 if (url.isNullOrBlank()) {
-                    snackbar.showSnackbar(str(R.string.billing_no_checkout_url))
+                    // A downgrade needs no payment; it starts at the end of the period.
+                    reloadSubscription()
+                    snackbar.showSnackbar(str(R.string.billing_change_at_period_end))
                 } else if (openUrl(context, url)) {
                     sentToCheckout = true
                 } else {
@@ -185,6 +190,8 @@ fun SubscriptionScreen(onBack: () -> Unit) {
             } catch (e: Exception) {
                 if (e.isNotDeployedYet()) {
                     showPreviewPayDialog = true
+                } else if (e is retrofit2.HttpException && e.code() == 503) {
+                    snackbar.showSnackbar(str(R.string.billing_payments_not_set_up))
                 } else {
                     snackbar.showSnackbar(friendlyError(e, str(R.string.billing_checkout_action)))
                 }
@@ -193,21 +200,63 @@ fun SubscriptionScreen(onBack: () -> Unit) {
         }
     }
 
+    fun payOpenBill() {
+        if (preview) {
+            showPreviewPayDialog = true
+            return
+        }
+        busyPlanId = subscription?.plan_id ?: "pay"
+        scope.launch {
+            try {
+                val url = ApiClient.productApi.payOpenBill().checkout_url
+                if (url.isNullOrBlank()) {
+                    snackbar.showSnackbar(str(R.string.billing_no_checkout_url))
+                } else if (openUrl(context, url)) {
+                    sentToCheckout = true
+                } else {
+                    snackbar.showSnackbar(str(R.string.billing_no_browser))
+                }
+            } catch (e: Exception) {
+                if (e is retrofit2.HttpException && e.code() == 503) {
+                    snackbar.showSnackbar(str(R.string.billing_payments_not_set_up))
+                } else {
+                    snackbar.showSnackbar(friendlyError(e, str(R.string.billing_checkout_action)))
+                }
+            }
+            busyPlanId = null
+        }
+    }
+
+    fun resumePlan() {
+        if (preview) {
+            subscription = subscription?.copy(status = "active")
+            return
+        }
+        scope.launch {
+            try {
+                subscription = ApiClient.productApi.resumeSubscription().normalized()
+                snackbar.showSnackbar(str(R.string.billing_resumed_done))
+            } catch (e: Exception) {
+                snackbar.showSnackbar(friendlyError(e, str(R.string.billing_resume_action)))
+            }
+        }
+    }
+
     fun cancelNow() {
         confirmCancel = false
         if (preview) {
-            subscription = subscription?.copy(status = "cancelled")
+            subscription = subscription?.copy(status = "canceled")
             scope.launch { snackbar.showSnackbar(str(R.string.billing_cancelled_done)) }
             return
         }
         cancelling = true
         scope.launch {
             try {
-                subscription = ApiClient.productApi.cancelSubscription()
+                subscription = ApiClient.productApi.cancelSubscription().normalized()
                 snackbar.showSnackbar(str(R.string.billing_cancelled_done))
             } catch (e: Exception) {
                 if (e.isNotDeployedYet()) {
-                    subscription = subscription?.copy(status = "cancelled")
+                    subscription = subscription?.copy(status = "canceled")
                     snackbar.showSnackbar(str(R.string.billing_cancelled_done))
                 } else {
                     snackbar.showSnackbar(friendlyError(e, str(R.string.billing_cancel_action)))
@@ -256,21 +305,8 @@ fun SubscriptionScreen(onBack: () -> Unit) {
                     CurrentPlanCard(
                         sub = sub,
                         busy = busyPlanId != null,
-                        onUpdatePayment = {
-                            val manage = sub.manage_url?.takeIf { it.isNotBlank() }
-                            val planId = sub.plan_id
-                            when {
-                                preview -> showPreviewPayDialog = true
-                                manage != null -> if (!openUrl(context, manage)) {
-                                    scope.launch { snackbar.showSnackbar(str(R.string.billing_no_browser)) }
-                                }
-                                planId != null -> choosePlan(
-                                    plans.firstOrNull { it.id == planId }
-                                        ?: PlanDto(planId, sub.plan_name ?: "", 0, null, null, null),
-                                )
-                                else -> Unit
-                            }
-                        },
+                        onUpdatePayment = { payOpenBill() },
+                        onResume = { resumePlan() },
                     )
                 }
             }
@@ -348,7 +384,7 @@ fun SubscriptionScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                if (sub != null && sub.status in setOf("trial", "active", "past_due")) {
+                if (sub != null && sub.status in setOf("trial", "active", "past_due", "pending_payment")) {
                     item {
                         TertiaryButton(
                             onClick = { confirmCancel = true },
@@ -418,7 +454,7 @@ private fun PreviewBanner() {
 }
 
 @Composable
-private fun CurrentPlanCard(sub: SubscriptionDto, busy: Boolean, onUpdatePayment: () -> Unit) {
+private fun CurrentPlanCard(sub: SubscriptionDto, busy: Boolean, onUpdatePayment: () -> Unit, onResume: () -> Unit) {
     val errorColor = MaterialTheme.colorScheme.error
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -441,7 +477,7 @@ private fun CurrentPlanCard(sub: SubscriptionDto, busy: Boolean, onUpdatePayment
             val dateLine = when (sub.status) {
                 "trial" -> formatPlanDate(sub.trial_ends_at)?.let { str(R.string.billing_trial_ends_on, it) }
                 "active" -> formatPlanDate(sub.renews_at)?.let { str(R.string.billing_renews_on, it) }
-                "cancelled" -> formatPlanDate(sub.renews_at ?: sub.trial_ends_at)?.let { str(R.string.billing_ends_on, it) }
+                "canceled" -> formatPlanDate(sub.renews_at ?: sub.trial_ends_at)?.let { str(R.string.billing_ends_on, it) }
                     ?: str(R.string.billing_cancelled_no_date)
                 "none" -> str(R.string.billing_none_hint)
                 else -> null
@@ -471,7 +507,12 @@ private fun CurrentPlanCard(sub: SubscriptionDto, busy: Boolean, onUpdatePayment
                 Text(usageText, style = MaterialTheme.typography.bodyMedium)
             }
 
-            if (sub.status == "past_due") {
+            if (sub.status == "canceled" && sub.renews_at != null) {
+                SecondaryButton(onClick = onResume, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(str(R.string.billing_resume))
+                }
+            }
+            if (sub.status == "pending_payment" || sub.status == "past_due") {
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -481,10 +522,13 @@ private fun CurrentPlanCard(sub: SubscriptionDto, busy: Boolean, onUpdatePayment
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Default.ErrorOutline, contentDescription = null)
-                            Text(str(R.string.billing_past_due_message), style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                if (sub.status == "pending_payment") str(R.string.billing_pending_payment_message) else str(R.string.billing_past_due_message),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
                         }
                         PrimaryButton(onClick = onUpdatePayment, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                            Text(str(R.string.billing_update_payment))
+                            Text(if (sub.status == "pending_payment") str(R.string.billing_pay_now) else str(R.string.billing_update_payment))
                         }
                     }
                 }
@@ -499,12 +543,13 @@ private fun SubscriptionStatusLabel(status: String) {
         "trial" -> str(R.string.billing_status_trial)
         "active" -> str(R.string.billing_status_active)
         "past_due" -> str(R.string.billing_status_past_due)
-        "cancelled" -> str(R.string.billing_status_cancelled)
+        "pending_payment" -> str(R.string.billing_status_pending_payment)
+        "canceled" -> str(R.string.billing_status_cancelled)
         "none" -> str(R.string.billing_status_none)
         else -> humanize(status)
     }
     when (status) {
-        "past_due" -> StatusLabel(
+        "past_due", "pending_payment" -> StatusLabel(
             text,
             container = MaterialTheme.colorScheme.errorContainer,
             content = MaterialTheme.colorScheme.onErrorContainer,
@@ -520,7 +565,7 @@ private fun SubscriptionStatusLabel(status: String) {
 
 @Composable
 private fun PlanCard(plan: PlanDto, sub: SubscriptionDto?, busy: Boolean, enabled: Boolean, onChoose: () -> Unit) {
-    val isCurrent = sub != null && sub.plan_id == plan.id && sub.status in setOf("trial", "active", "past_due")
+    val isCurrent = sub != null && sub.plan_id == plan.id && sub.status in setOf("trial", "active", "past_due", "pending_payment")
     val content: @Composable () -> Unit = {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -626,7 +671,7 @@ private fun InvoiceRow(inv: InvoiceDto, onOpen: (String) -> Unit) {
     if (url != null) {
         val a11y = str(R.string.billing_invoice_open_a11y, date)
         OutlinedCard(
-            onClick = { onOpen(url) },
+            onClick = { onOpen(absoluteApiUrl(url)) },
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = a11y },
         ) { rowContent() }
     } else {
@@ -645,6 +690,7 @@ private fun InvoiceStatusLabel(status: String) {
             content = MaterialTheme.colorScheme.onErrorContainer,
         )
         "refunded" -> StatusLabel(str(R.string.billing_invoice_refunded))
+        "void" -> StatusLabel(str(R.string.billing_invoice_void))
         else -> StatusLabel(humanize(status))
     }
 }

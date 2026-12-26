@@ -226,7 +226,7 @@ data class PlanDto(
 data class SubscriptionDto(
     val plan_id: String?,
     val plan_name: String?,
-    /** trial, active, past_due, cancelled or none */
+    /** none, pending_payment, active, past_due or canceled (one l; "cancelled" also accepted) */
     val status: String,
     val renews_at: String?,
     val trial_ends_at: String?,
@@ -236,7 +236,10 @@ data class SubscriptionDto(
 )
 
 data class CheckoutRequest(val plan_id: String)
+/** checkout_url is null for a downgrade, which takes effect at the end of the period. */
 data class CheckoutDto(val checkout_url: String?)
+
+data class PlansResponseDto(val plans: List<PlanDto>?, val gst_percent: Double? = null, val currency: String? = null)
 
 data class InvoiceDto(val id: String, val date: String?, val amount_paise: Long, val status: String?, val url: String?)
 
@@ -294,10 +297,13 @@ interface SangamProductApi {
     @GET("/connectors/activity") suspend fun connectorActivity(@Query("limit") limit: Int = 20): List<ConnectorActivityDto>
 
     // Subscription
-    @GET("/billing/plans") suspend fun plans(): List<PlanDto>
+    @GET("/billing/plans") suspend fun plansPage(): PlansResponseDto
     @GET("/billing/subscription") suspend fun subscription(): SubscriptionDto
     @POST("/billing/checkout") suspend fun checkout(@Body body: CheckoutRequest): CheckoutDto
     @POST("/billing/cancel") suspend fun cancelSubscription(): SubscriptionDto
+    /** A fresh checkout link for the open bill (pending_payment or past_due). */
+    @POST("/billing/subscription/pay") suspend fun payOpenBill(): CheckoutDto
+    @POST("/billing/subscription/resume") suspend fun resumeSubscription(): SubscriptionDto
     @GET("/billing/invoices") suspend fun invoices(): List<InvoiceDto>
 }
 
@@ -313,3 +319,14 @@ fun firstLineSaysAi(line: String?): Boolean {
     val l = line.lowercase()
     return listOf("ai", "एआई", "artificial", "assistant", "सहायक", "सहायिका").any { l.contains(it) }
 }
+
+suspend fun SangamProductApi.plans(): List<PlanDto> = plansPage().plans.orEmpty()
+
+/** The server spells it "canceled"; older drafts said "cancelled". */
+fun SubscriptionDto.normalized(): SubscriptionDto =
+    if (status == "cancelled") copy(status = "canceled") else this
+
+/** Invoice links are paths under the API base that open without a bearer. */
+fun absoluteApiUrl(url: String): String =
+    if (url.startsWith("http://") || url.startsWith("https://")) url
+    else TokenManager.getServerUrl().trimEnd('/') + "/" + url.trimStart('/')
