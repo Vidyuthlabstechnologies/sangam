@@ -42,6 +42,8 @@ IST = ZoneInfo("Asia/Kolkata")
 CALL_WINDOW = (dtime(9, 0), dtime(21, 0))
 INDIAN_MOBILE = re.compile(r"^\+91[6-9]\d{9}$")
 MAX_RECORDS = 1000
+# A call holds a slot from dialling until it hangs up.
+ACTIVE_STATUSES = {"dialling", "answered", "in_progress"}
 
 
 @dataclass
@@ -53,6 +55,9 @@ class Settings:
     public_url: str = ""
     # Admin secret for POST /calls; also signs per-call callback URLs.
     secret: str = ""
+    # Calls one instance carries at once. A call used about 0.2 vCPU and
+    # 220 MB in the simulation, so 4 leaves headroom on 1 vCPU / 1 GiB.
+    max_active_calls: int = 4
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -63,6 +68,7 @@ class Settings:
             sarvam_api_key=os.getenv("SARVAM_API_KEY", ""),
             public_url=os.getenv("CALL_ENGINE_PUBLIC_URL", ""),
             secret=os.getenv("CALL_ENGINE_SECRET", ""),
+            max_active_calls=int(os.getenv("CALL_ENGINE_MAX_ACTIVE_CALLS", "4")),
         )
 
     def missing(self) -> list[str]:
@@ -151,6 +157,10 @@ def create_app(settings: Settings | None = None, rates: Rates | None = None) -> 
             raise HTTPException(422, "to must be an Indian mobile, +91XXXXXXXXXX")
         if not within_call_window():
             raise HTTPException(status.HTTP_409_CONFLICT, "calls are allowed only 09:00 to 21:00 IST")
+
+        active = sum(1 for r in calls.values() if r.status in ACTIVE_STATUSES)
+        if active >= settings.max_active_calls:
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "all call slots are busy, try again shortly")
 
         rec = CallRecord(call_id=uuid.uuid4().hex, to=body.to, agent=body.agent)
         remember(rec)

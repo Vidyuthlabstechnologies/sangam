@@ -41,10 +41,21 @@ Real calls need `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN`, `PLIVO_FROM_NUMBER`,
 uvicorn call_engine.server:app --port 8080
 ```
 
-Calls are refused outside 09:00 to 21:00 IST.
+Calls are refused outside 09:00 to 21:00 IST, and with 429 when
+`CALL_ENGINE_MAX_ACTIVE_CALLS` (default 4) are already running.
+
+## Deploy (Cloud Run, Mumbai)
+
+`deploy/cloudrun/deploy-call-engine.ps1` (run it yourself; `-DryRun` first).
+Request-based billing, no minimum instance, 1 vCPU / 1 GiB, one instance.
+Measured on a simulated call: about 0.2 vCPU and 220 MB per call, so one
+instance carries about 4 calls. Cost: about Rs 0.15 per call minute when a call
+runs alone, Rs 0.04 when 4 overlap, and free inside Cloud Run's monthly free
+allowance (180,000 vCPU-seconds, shared with the main backend). No GPU.
 
 ## Not done yet
 
 - Agents and call records live in memory; they move to the main database next.
 - No per-tenant switch between this engine and Sarvam Voice Agents yet.
 - No live call has been made; that waits for a Plivo account and test number.
+- Incoming calls (a business forwarding its existing number) are next.

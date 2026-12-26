@@ -287,6 +287,27 @@ async def test_supplier_failure_is_reported_not_raised(monkeypatch):
     assert r.status_code == 502
 
 
+@pytest.mark.asyncio
+async def test_busy_engine_refuses_new_calls_until_one_ends(monkeypatch):
+    monkeypatch.setattr(server, "within_call_window", lambda now=None: True)
+
+    async def fake_start_call(**kw):
+        return "req"
+
+    monkeypatch.setattr(plivo, "start_call", fake_start_call)
+    settings = _configured()
+    settings.max_active_calls = 2
+    app = server.create_app(settings)
+    headers = {"X-Call-Engine-Secret": SECRET}
+    body = {"to": "+919000000000", "agent": _agent()}
+    async with _client(app) as c:
+        first = (await c.post("/calls", json=body, headers=headers)).json()["call_id"]
+        assert (await c.post("/calls", json=body, headers=headers)).status_code == 202
+        assert (await c.post("/calls", json=body, headers=headers)).status_code == 429
+        app.state.calls[first].status = "completed"
+        assert (await c.post("/calls", json=body, headers=headers)).status_code == 202
+
+
 def test_cost_meter_reads_pipecat_usage_metrics():
     pytest.importorskip("pipecat")
     from pipecat.metrics.metrics import (
