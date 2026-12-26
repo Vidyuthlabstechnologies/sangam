@@ -32,6 +32,7 @@ from pipecat.frames.frames import (
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
 TTS_URL = "https://api.sarvam.ai/text-to-speech"
+CLONE_URL = "https://api.sarvam.ai/voices/clone/stream"
 _MEMORY: dict[str, bytes] = {}
 _PENDING: set[str] = set()
 MAX_LINES = 256
@@ -45,9 +46,13 @@ class Voice:
     language: str  # Sarvam code, e.g. "hi-IN"
     pace: float | None
     sample_rate: int
+    # A saved Sarvam clone (svc-...). When set, lines come from the clone
+    # endpoint and the clone id, not `speaker`, names the voice in the key.
+    clone_id: str | None = None
 
     def key(self, text: str) -> str:
-        raw = f"{self.model}|{self.speaker}|{self.language}|{self.pace}|{self.sample_rate}|{text.strip()}"
+        who = f"clone:{self.clone_id}" if self.clone_id else self.speaker
+        raw = f"{self.model}|{who}|{self.language}|{self.pace}|{self.sample_rate}|{text.strip()}"
         return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
 
@@ -88,26 +93,16 @@ def trim(pcm: bytes, sample_rate: int, keep_tail_s: float = 0.08) -> bytes:
 
 
 async def fetch(api_key: str, voice: Voice, text: str) -> bytes | None:
-    """Synthesise `text` once (Bulbul REST) and keep it. None on any failure."""
+    """Synthesise `text` once (Bulbul REST, or the clone endpoint) and keep it. None on any failure."""
     k = voice.key(text)
     if k in _PENDING:
         return None
     _PENDING.add(k)
     try:
-        payload = {
-            "text": text,
-            "target_language_code": voice.language,
-            "speaker": voice.speaker,
-            "speech_sample_rate": voice.sample_rate,
-            "model": voice.model,
-            "pace": voice.pace if voice.pace is not None else 1.0,
-        }
-        async with httpx.AsyncClient(timeout=20) as c:
-            r = await c.post(TTS_URL, headers={"api-subscription-key": api_key}, json=payload)
-            r.raise_for_status()
-        audio = base64.b64decode(r.json()["audios"][0])
-        if audio[:4] == b"RIFF":
-            audio = audio[44:]
+        if voice.clone_id:
+            audio = await _fetch_clone(api_key, voice, text)
+        else:
+            audio = await _fetch_bulbul(api_key, voice, text)
         audio = trim(audio, voice.sample_rate)
         _remember(k, audio)
         d = _dir()
@@ -121,6 +116,46 @@ async def fetch(api_key: str, voice: Voice, text: str) -> bytes | None:
         return None
     finally:
         _PENDING.discard(k)
+
+
+async def _fetch_bulbul(api_key: str, voice: Voice, text: str) -> bytes:
+    payload = {
+        "text": text,
+        "target_language_code": voice.language,
+        "speaker": voice.speaker,
+        "speech_sample_rate": voice.sample_rate,
+        "model": voice.model,
+        "pace": voice.pace if voice.pace is not None else 1.0,
+    }
+    async with httpx.AsyncClient(timeout=20) as c:
+        r = await c.post(TTS_URL, headers={"api-subscription-key": api_key}, json=payload)
+        r.raise_for_status()
+    audio = base64.b64decode(r.json()["audios"][0])
+    return audio[44:] if audio[:4] == b"RIFF" else audio
+
+
+async def _fetch_clone(api_key: str, voice: Voice, text: str) -> bytes:
+    """Same form fields as clone_tts.SarvamCloneTTSService; raw PCM16 back."""
+    from call_engine.clone_tts import IVC_LANGUAGES, IVC_MAX_CHARS, PcmStream
+
+    if len(text) > IVC_MAX_CHARS:
+        raise ValueError("fixed line longer than the clone endpoint allows")
+    fields = {
+        "voice_id": str(voice.clone_id),
+        "text": text,
+        "speech_sample_rate": str(voice.sample_rate),
+        "output_audio_codec": "linear16",
+    }
+    if voice.language in IVC_LANGUAGES:
+        fields["language_code"] = voice.language
+    if voice.pace is not None:
+        fields["pace"] = str(voice.pace)
+    form = {k: (None, v) for k, v in fields.items()}  # forces multipart/form-data
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await c.post(CLONE_URL, headers={"api-subscription-key": api_key}, files=form)
+        r.raise_for_status()
+    pcm = PcmStream()
+    return pcm.feed(r.content) + pcm.flush()
 
 
 def prefetch(api_key: str, voice: Voice, text: str) -> None:

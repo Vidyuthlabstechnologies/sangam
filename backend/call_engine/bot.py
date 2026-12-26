@@ -73,7 +73,6 @@ from pipecat.serializers.base_serializer import FrameSerializer
 from pipecat.serializers.plivo import PlivoFrameSerializer
 from pipecat.services.llm_service import FunctionCallParams
 from pipecat.services.sarvam.llm import SarvamLLMService
-from pipecat.services.sarvam.tts import SarvamTTSService
 from pipecat.transcriptions.language import Language
 from pipecat.transports.websocket.fastapi import (
     FastAPIWebsocketParams,
@@ -88,6 +87,7 @@ from call_engine.fast import wiring as fast_wiring
 from call_engine.fast.processors import LeadTrim, Warmup
 from call_engine.fast.tuning import Tuning
 from call_engine.runtime import LLM_MODEL, Runtime, TurnLimits, as_runtime
+from call_engine.tts import make_tts
 
 # The agent's brain (backend/agent_brain): reply guard, safety net, language
 # hints. A sibling package on sys.path (backend/ locally, /srv in the image).
@@ -960,10 +960,7 @@ def sarvam_services(runtime: Runtime, sarvam_api_key: str) -> tuple[Any, Any, An
     if runtime.llm.max_tokens is not None:
         llm_kw["max_tokens"] = runtime.llm.max_tokens
     llm = SarvamLLMService(api_key=sarvam_api_key, settings=SarvamLLMService.Settings(**llm_kw))
-    tts_kw: dict[str, Any] = {"model": runtime.tts_model, "voice": runtime.tts_voice, "language": language}
-    if runtime.voice.pace is not None:
-        tts_kw["pace"] = runtime.voice.pace
-    tts = SarvamTTSService(api_key=sarvam_api_key, settings=SarvamTTSService.Settings(**tts_kw))
+    tts = make_tts(runtime, None, sarvam_api_key, language=language)
     return stt, llm, tts
 
 
@@ -1076,9 +1073,10 @@ def opening_frames(runtime: Runtime, api_key: str, sample_rate: int) -> list[Fra
     voice = fixed_lines.Voice(
         model=runtime.tts_model, speaker=runtime.tts_voice or "", language=runtime.bcp47,
         pace=runtime.voice.pace, sample_rate=sample_rate,
+        clone_id=runtime.voice.provider_voice_id if runtime.voice.is_clone else None,
     )
     text = runtime.opening_line
-    if tuning.cache_lines and voice.speaker and text.strip():
+    if tuning.cache_lines and (voice.speaker or voice.clone_id) and text.strip():
         audio = fixed_lines.lookup(voice, text)
         if audio:
             return [
