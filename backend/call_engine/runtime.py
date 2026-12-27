@@ -125,6 +125,11 @@ class Runtime(BaseModel):
     # True when built from an inline AgentConfig: the engine then offers its own
     # transfer_to_human tool, since no backend defines tools for the call.
     inline: bool = False
+    # The caller's dialect for this call, from where it goes (backend
+    # app/core/dialects/live.py): the opening dialect, what the call may move
+    # to, and the voice for each language. agent_brain.dialect.LiveDialect
+    # reads it; None means plain speech with no switching.
+    dialect: dict[str, Any] | None = None
 
     @field_validator("language")
     @classmethod

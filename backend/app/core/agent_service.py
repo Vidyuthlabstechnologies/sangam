@@ -14,6 +14,7 @@ import json
 import logging
 import re
 import time
+import uuid
 from typing import Any
 
 import httpx
@@ -29,6 +30,7 @@ from agent_brain import (
     templates,
 )
 from agent_brain import languages as L
+from agent_brain.dialect import LiveDialect
 from agent_brain.tools import (
     END_CALL,
     RECORD_OUTCOME,
@@ -38,6 +40,8 @@ from agent_brain.tools import (
 )
 from app.config import settings
 from app.core.campaign_engine import _add_dnc, mask_phone, normalize_phone
+from app.core.dialects import live as dialect_live
+from app.core.dialects import tracking as dialect_tracking
 from app.core.sarvam import SARVAM_BASE
 from app.core.tenants import TenantService
 from app.models.agent import Agent, AgentCall, AgentCallStatus, AgentToolCall
@@ -109,16 +113,94 @@ def default_direction(agent: Agent) -> str:
     return "outbound" if agent.direction == "outbound" else "inbound"
 
 
-async def runtime_for(session: AsyncSession, agent: Agent, direction: str | None = None) -> dict[str, Any]:
+async def runtime_for(
+    session: AsyncSession, agent: Agent, direction: str | None = None, caller: Any = None
+) -> dict[str, Any]:
+    """What the engine runs one call with.
+
+    `caller` (app.core.dialects.live.Caller) says where the call goes: the
+    call then opens in that area's dialect, and may open in another of the
+    agent's languages when the area is clear (live.plan_live_call).
+    """
+    direction = direction or default_direction(agent)
     spec = await spec_for(session, agent)
+    voice = await resolved_voice(session, agent)
+    plan = await dialect_plan(session, agent, spec, direction, voice, caller)
+    dialect = None
+    if plan is not None:
+        if plan.language != spec.language:
+            others = [x for x in [spec.language, *spec.extra_languages] if x != plan.language]
+            spec = spec.model_copy(update={"language": plan.language, "extra_languages": others})
+        dialect = {"section": dialect_live.prompt_section(plan), "opener": plan.opener}
     runtime = build_runtime(
         spec,
-        direction or default_direction(agent),
+        direction,
         connector_tools=await _connector_tools(session, agent),
         model=settings.agent_llm_model,
+        dialect=dialect,
     )
-    runtime["voice"] = await resolved_voice(session, agent)
+    runtime["voice"] = (plan.voice if plan is not None else None) or voice
+    runtime["dialect"] = plan.block if plan is not None else None
     return runtime
+
+
+async def note_dialect_start(
+    session: AsyncSession, call: AgentCall, runtime: dict[str, Any], caller: Any, contact: Any = None
+) -> None:
+    """Record what the call opens with, and start this person's dialect log."""
+    block = runtime.get("dialect")
+    call.language = runtime.get("language") or call.language
+    if block:
+        call.dialect = {"start": _dialect_start(block), "switches": [],
+                        "final": {"language": block.get("language"), "dialect": block.get("id")}}
+        if contact is not None:
+            contact.dialect = block.get("id")
+        phone = getattr(caller, "phone", None)
+        if phone and call.channel == "phone":
+            plan_choice = dialect_live.choice_of(block)
+            dialect_tracking.record_dial(
+                session, tenant_id=call.tenant_id, phone=phone, choice=plan_choice,
+                opening_language=L.NAMES.get(block.get("language") or "", None),
+                call_id=uuid.UUID(call.id),
+                campaign_id=getattr(contact, "campaign_id", None),
+            )
+    await session.commit()
+
+
+def _dialect_start(block: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not block:
+        return None
+    return {k: block.get(k) for k in ("id", "name", "language", "confidence", "sources", "voice_policy", "mode")}
+
+
+async def dialect_plan(
+    session: AsyncSession, agent: Agent, spec: AgentSpec, direction: str, voice: dict[str, Any], caller: Any
+) -> Any:
+    """The dialect plan for one call, or None when matching is off or nothing is known."""
+    caller = caller or dialect_live.Caller()
+    if caller.phone and caller.learned is None:
+        try:
+            learned = await dialect_tracking.learned_priors(session, agent.tenant_id, [caller.phone])
+            caller.learned = learned.get(caller.phone)
+        except Exception:  # never let learning block a call
+            logger.exception("Dialect priors failed for agent %s", agent.id)
+    custom = (spec.greeting if direction == "inbound" else spec.first_line) or ""
+    try:
+        return dialect_live.plan_live_call(
+            mode=agent.dialect_mode,
+            voice_setting=agent.dialect_voice,
+            agent_language=spec.language,
+            extra_languages=list(spec.extra_languages),
+            agent_voice_id=agent.voice_id,
+            voice=voice,
+            has_custom_opening=bool(custom.strip()),
+            direction=direction,
+            caller=caller,
+            business=spec.business_name,
+        )
+    except Exception:  # a broken pack must not stop the call: speak plainly
+        logger.exception("Dialect plan failed for agent %s", agent.id)
+        return None
 
 
 def _stock_block(speaker: str, model: str, language: str | None, pace: float) -> dict[str, Any]:
@@ -192,7 +274,8 @@ async def run_tool(
         result = await _dispatch(session, call, agent, name, arguments)
     except Exception:
         logger.exception("Tool %s failed on call %s", name, call.id)
-        result = {"status": "failed", "say": L.line(L.CONFIRM_LATER, agent.language), "data": {}, "action": None}
+        result = {"status": "failed", "say": L.line(L.CONFIRM_LATER, call.language or agent.language),
+                  "data": {}, "action": None}
     result.setdefault("data", {})
     result.setdefault("action", None)
     result.setdefault("say", "")
@@ -216,7 +299,7 @@ async def run_tool(
 async def _dispatch(
     session: AsyncSession, call: AgentCall, agent: Agent, name: str, args: dict[str, Any]
 ) -> dict[str, Any]:
-    lang = agent.language
+    lang = call.language or agent.language  # the call may have moved to the caller's language
     if name == TRANSFER:
         reason = str(args.get("reason", ""))[:200]
         if agent.transfer_number:
@@ -357,6 +440,8 @@ async def apply_events(session: AsyncSession, call: AgentCall, agent: Agent, eve
             handover.update({"to": event.get("to"), "result": event.get("result")})
             handover["connected"] = event.get("result") == "connected"
             call.handover = handover
+        elif kind == "dialect":
+            _apply_dialect_switch(call, event)
         elif kind == "recording":
             call.recording_url = (str(event.get("url") or "")[:500]) or None
             try:
@@ -392,9 +477,76 @@ async def apply_events(session: AsyncSession, call: AgentCall, agent: Agent, eve
         if not outcome.get("summary"):
             outcome["summary"] = _fallback_summary(call)
         call.outcome = outcome
+    if ended:
+        await _record_dialect_outcome(session, call)
     await session.commit()
     if ended:
         await _after_call(session, call, agent)
+
+
+MAX_DIALECT_SWITCHES = 20
+
+
+def _apply_dialect_switch(call: AgentCall, event: dict[str, Any]) -> None:
+    """The engine moved to the caller's language or dialect mid-call."""
+    language = str(event.get("language") or "")[:8]
+    if language not in L.LOCALES:
+        return
+    # Engine event: {kind, from, to, from_language, language, confidence, reason}.
+    dialect = event.get("to")
+    dialect = str(dialect)[:40] if dialect else None
+    record = dict(call.dialect or {})
+    switches = list(record.get("switches") or [])
+    if len(switches) >= MAX_DIALECT_SWITCHES:
+        return
+    switches.append({
+        "kind": "language" if event.get("kind") == "language" else "dialect",
+        "language": language,
+        "dialect": dialect,
+        "from_language": str(event.get("from_language") or "")[:8] or None,
+        "from_dialect": (str(event.get("from"))[:40] if event.get("from") else None),
+        "confidence": _number(event.get("confidence")),
+        "reason": str(event.get("reason") or "")[:120],
+        "at_seconds": _at(event),
+    })
+    record["switches"] = switches
+    record["final"] = {"language": language, "dialect": dialect}
+    call.dialect = record
+    call.language = language
+
+
+def _number(value: Any) -> float | None:
+    try:
+        return round(float(value), 3)
+    except (TypeError, ValueError):
+        return None
+
+
+async def _record_dialect_outcome(session: AsyncSession, call: AgentCall) -> None:
+    """Teach the next call to this person: what they spoke on this one.
+
+    Only an in-call dialect switch counts as a label (the engine made it on
+    strong evidence); otherwise the classifier reads the transcript, which
+    still needs its own confidence bar (tracking.detect)."""
+    if call.channel != "phone":
+        return
+    try:
+        switches = (call.dialect or {}).get("switches") or []
+        label = next((s.get("dialect") for s in reversed(switches) if s.get("kind") == "dialect" and s.get("dialect")),
+                     None)
+        turns = [{"role": "agent" if t.get("role") == "agent" else "user", "content": t.get("text") or ""}
+                 for t in call.transcript or []]
+        await dialect_tracking.record_outcome(
+            session,
+            call_id=uuid.UUID(call.id),
+            status=str(call.status),
+            succeeded=call.status == AgentCallStatus.COMPLETED,
+            duration=call.duration_seconds,
+            final_vars={"caller_dialect": label} if label else None,
+            turns=turns,
+        )
+    except Exception:  # learning must never break the call record
+        logger.exception("Dialect outcome failed for call %s", call.id)
 
 
 def _fallback_summary(call: AgentCall) -> str:
@@ -530,10 +682,21 @@ def _fixture_reply(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) 
 
 # ------------------------------------------------------------------ text test
 async def test_turn(
-    session: AsyncSession, agent: Agent, call: AgentCall, history: list[dict[str, str]], text: str
+    session: AsyncSession, agent: Agent, call: AgentCall, history: list[dict[str, str]], text: str,
+    caller: Any = None,
 ) -> dict[str, Any]:
-    """One caller turn of a text test: the same prompt, tools and checks as a call."""
-    runtime = await runtime_for(session, agent)
+    """One caller turn of a text test: the same prompt, tools and checks as a call.
+
+    With `caller` (where the test caller is), the test speaks that area's
+    dialect and follows the caller between dialects and languages the way a
+    phone call does (agent_brain/dialect.py)."""
+    runtime = await runtime_for(session, agent, caller=caller)
+    live = LiveDialect(runtime.get("dialect"), runtime["language"], runtime.get("extra_languages"))
+    for item in history[-20:]:
+        if item.get("role") in ("caller", "user"):
+            live.on_caller_turn(str(item.get("text") or "")[:1000])
+    switch = live.on_caller_turn(text)
+    reply_language = live.language if live.enabled else agent.language
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": runtime["system_prompt"]},
         {"role": "assistant", "content": runtime["opening_line"]},
@@ -545,7 +708,13 @@ async def test_turn(
         messages.append({"role": role, "content": content})
         if role == "user":
             context.append(content)
-    hint = L.reply_language_hint(text, [agent.language, *(agent.extra_languages or [])])
+    note = live.system_note()
+    if note:
+        messages.append({"role": "system", "content": note})
+    if live.enabled:
+        hint = live.reply_hint(text)
+    else:
+        hint = L.reply_language_hint(text, [agent.language, *(agent.extra_languages or [])])
     if hint:
         messages.append({"role": "system", "content": hint})
     messages.append({"role": "user", "content": text})
@@ -590,18 +759,22 @@ async def test_turn(
             action = result["action"]
             reply = result.get("say") or reply
         elif name == RECORD_OUTCOME:
-            reply = L.line(L.OPT_OUT_LINES, agent.language)
+            reply = L.line(L.OPT_OUT_LINES, reply_language)
 
     checked = guard_reply(
-        reply or L.line(L.CONFIRM_LATER, agent.language),
+        reply or L.line(L.CONFIRM_LATER, reply_language),
         runtime["facts"],
         context,
-        language=agent.language,
+        language=reply_language,
         max_sentences=runtime["turn"]["max_sentences"],
         max_words=runtime["turn"]["max_words"],
     )
     transcript.append({"role": "agent", "text": checked.text, "at_seconds": None})
     call.transcript = transcript
+    call.language = reply_language
+    if live.enabled:
+        call.dialect = {**(call.dialect or {}), "start": _dialect_start(runtime.get("dialect")),
+                        "final": live.summary()}
     if action == "end":
         call.status = AgentCallStatus.COMPLETED
         call.ended_at = utcnow_naive()
@@ -616,6 +789,8 @@ async def test_turn(
         "call_id": call.id,
         "checks": {"changed": checked.changed, "unverified_numbers": checked.unverified,
                    "shortened": checked.shortened},
+        "dialect": {"language": live.language, "id": live.dialect,
+                    "switched": switch.event() if switch else None} if live.enabled else None,
     }
 
 

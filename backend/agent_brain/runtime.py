@@ -89,9 +89,12 @@ def _says_ai(text: str) -> bool:
     return " ai" in f" {low}" or "एआई" in text or "artificial" in low
 
 
-def opening_line(spec: AgentSpec, direction: str) -> str:
+def opening_line(spec: AgentSpec, direction: str, default: str | None = None) -> str:
     """The first thing said on a call, always with the AI disclosure and, when
-    recording, the recording notice. Spoken as is, never through the LLM."""
+    recording, the recording notice. Spoken as is, never through the LLM.
+
+    `default` replaces the stock line when the business wrote none (the
+    caller's dialect's opener, app/core/dialects/live.py)."""
     custom = (spec.greeting if direction == "inbound" else spec.first_line) or ""
     custom = custom.strip()
     business = spec.business_name
@@ -99,6 +102,8 @@ def opening_line(spec: AgentSpec, direction: str) -> str:
         text = custom.replace("{business}", business)
         if not _says_ai(text):
             text = f"{L.line(L.AI_DISCLOSURE, spec.language, business=business)} {text}"
+    elif default and default.strip() and _says_ai(default):
+        text = default.strip().replace("{business}", business)
     else:
         table = L.INBOUND_GREETINGS if direction == "inbound" else L.OUTBOUND_OPENERS
         text = L.line(table, spec.language, business=business)
@@ -115,7 +120,9 @@ def facts_block(facts: list[dict[str, str]]) -> str:
     return "\n".join(rows) if rows else "- (none given: do not state any price or number unless a tool or the caller gives it)"
 
 
-def system_prompt(spec: AgentSpec, direction: str, opener: str, has_search: bool) -> str:
+def system_prompt(
+    spec: AgentSpec, direction: str, opener: str, has_search: bool, dialect_section: str = ""
+) -> str:
     role = "answering phone calls for" if direction == "inbound" else "calling on behalf of"
     langs = ", ".join(L.NAMES[x] for x in [spec.language, *spec.extra_languages])
     parts = [
@@ -128,6 +135,8 @@ def system_prompt(spec: AgentSpec, direction: str, opener: str, has_search: bool
         f"\nBUSINESS FACTS (say these word for word):\n{facts_block(spec.facts)}",
         f"\nINSTRUCTIONS FROM THE BUSINESS:\n{(spec.instructions or '').replace('{business}', spec.business_name).strip()}",
     ]
+    if dialect_section.strip():
+        parts.append(dialect_section)
     if spec.handover_rules.strip():
         parts.append(f"\nHANDOVER RULES:\n{spec.handover_rules.strip()}")
     if not spec.transfer_number:
@@ -158,13 +167,18 @@ def build_runtime(
     direction: str,
     connector_tools: list[dict[str, Any]] | None = None,
     model: str = LLM_MODEL,
+    dialect: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The runtime document of docs/contracts/AGENT_API.md."""
+    """The runtime document of docs/contracts/AGENT_API.md.
+
+    `dialect` is {"section": prompt text, "opener": line or None} from the
+    backend's dialect plan for this caller (app/core/dialects/live.py)."""
     if direction not in ("inbound", "outbound"):
         direction = "inbound" if spec.direction == "inbound" else "outbound"
     knowledge = (spec.knowledge or "").strip()
     has_search = len(knowledge) > INLINE_KNOWLEDGE_CHARS or len(spec.facts) > 40
-    opener = opening_line(spec, direction)
+    dialect = dialect or {}
+    opener = opening_line(spec, direction, default=dialect.get("opener"))
     tools = builtin_tools(
         spec.language,
         outcomes=templates.outcomes_for(spec.template),
@@ -185,7 +199,7 @@ def build_runtime(
         "language": spec.language,
         "locale": L.LOCALES[spec.language],
         "extra_languages": spec.extra_languages,
-        "system_prompt": system_prompt(spec, direction, opener, has_search),
+        "system_prompt": system_prompt(spec, direction, opener, has_search, str(dialect.get("section") or "")),
         "opening_line": opener,
         "voice": {
             "voice_id": voice_id,

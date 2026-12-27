@@ -68,3 +68,29 @@ Without step 2 the variables are sent but the agent ignores them. The opener and
 - Bulbul's voices each have a fixed accent; matching a sub-regional accent closely needs a fine-tuned TTS voice, which is the later phase the corpus prepares for.
 - Samvaad's webhook transcript is often only an English rendering, which carries no dialect. The classifier then has nothing to read, and the agent's `caller_dialect` label is the signal. Calls opened in English are classified from the English text.
 - Mid-call switching on phone calls is done by the agent itself, following its prompt. The server cannot change the prompt during a call. App voice sessions also send a live `{"type":"dialect"}` reading to the app.
+
+## On our own call engine
+
+Calls placed through our engine (`backend/call_engine/`) do not need the
+Samvaad dashboard steps above: the backend plans each call
+(`app/core/dialects/live.py`) and the engine follows the caller
+(`agent_brain/dialect.py`). The contract is in `docs/contracts/AGENT_API.md`
+("Dialect"). What differs from the Samvaad path:
+
+- The area can choose the opening *language*, not just the dialect, among the
+  languages the agent speaks, and only on a strong signal (pincode, address,
+  landline code, number prefix or a learned prior; never the telecom circle
+  alone), and never over the contact's own language or the business's own first
+  line.
+- The voice follows the dialect only when the business chose no voice or set
+  `dialect_voice: match`, and only with Bulbul v4 Flash personas (v3 costs 50%
+  more and is slower). A cloned voice is never swapped.
+- Mid-call switches need strong evidence, because Saaras writes regional words
+  in their standard form: a language switch needs a full sentence or two turns,
+  Latin-letter text counts as Hindi only with two Hindi words and no words of
+  the call's own dialects, and a dialect switch needs two turns of strong cue
+  words well ahead of the current dialect.
+- Each switch is logged on `agent_calls.dialect`; at the end of a phone call the
+  last dialect switch labels the person's dialect log entry, so the next call to
+  them starts there.
+
