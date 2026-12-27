@@ -37,6 +37,7 @@ from app.api.lines import router as lines_router
 from app.api.lines import admin_router as plivo_numbers_router
 from app.api.lines import internal_router as internal_lines_router
 from app.api.calls import router as calls_router
+from app.api.voices import router as voices_router
 from app.core.health import collect_readiness
 from app.core.middleware import (
     RequestIDMiddleware,
@@ -224,6 +225,7 @@ app.include_router(lines_router)
 app.include_router(plivo_numbers_router)
 app.include_router(internal_lines_router)
 app.include_router(calls_router)
+app.include_router(voices_router)
 
 
 @app.get("/health")
