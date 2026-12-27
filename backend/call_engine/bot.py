@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import time
 import uuid
@@ -53,8 +54,10 @@ from pipecat.frames.frames import (
     OutputTransportMessageFrame,
     OutputTransportMessageUrgentFrame,
     TranscriptionFrame,
+    TTSSettings,
     TTSSpeakFrame,
     TTSTextFrame,
+    TTSUpdateSettingsFrame,
 )
 from pipecat.metrics.metrics import (
     LLMUsageMetricsData,
@@ -87,6 +90,7 @@ from call_engine.fast import wiring as fast_wiring
 from call_engine.fast.processors import LeadTrim, Warmup
 from call_engine.fast.tuning import Tuning
 from call_engine.runtime import LLM_MODEL, Runtime, TurnLimits, as_runtime
+from call_engine.runtime import SUPPORTED_LANGUAGES as _LOCALES
 from call_engine.tts import make_tts
 
 # The agent's brain (backend/agent_brain): reply guard, safety net, language
@@ -95,10 +99,12 @@ from call_engine.tts import make_tts
 try:
     from agent_brain import guard as brain_guard
     from agent_brain import languages as brain_languages
+    from agent_brain.dialect import LiveDialect
 except ImportError as _exc:  # pragma: no cover - the image always ships it
     logger.warning(f"agent_brain not importable ({_exc}); replies go unguarded")
     brain_guard = None  # type: ignore[assignment]
     brain_languages = None  # type: ignore[assignment]
+    LiveDialect = None  # type: ignore[assignment,misc]
 
 if TYPE_CHECKING:
     from agent_brain.guard import GuardResult
@@ -143,6 +149,8 @@ TransferFn = Callable[..., Awaitable[bool]]
 ToolRunner = Callable[[str, dict[str, Any], str, float], Awaitable[dict[str, Any]]]
 # Told about each finished turn: (role "caller"|"agent", text).
 TurnFn = Callable[[str, str], Awaitable[None]]
+# CallRecord.event(type, **fields): queues one event for the backend.
+EventFn = Callable[..., Any]
 # agent_brain.guard.guard_reply(text, facts, context, language=, max_sentences=,
 # max_words=) -> GuardResult.
 GuardFn = Callable[..., "GuardResult"]
@@ -226,12 +234,19 @@ class CallState:
     spoke_this_turn: bool = False
     # True from a new caller turn until the safety net has looked at it.
     net_pending: bool = False
+    # Follows the caller between dialects and languages (agent_brain/dialect.py).
+    live: Any = None
 
     @classmethod
     def for_runtime(cls, runtime: Runtime) -> CallState:
+        live = None
+        if LiveDialect is not None and runtime.dialect:
+            live = LiveDialect(runtime.dialect, runtime.language, list(runtime.extra_languages))
+            live = live if live.enabled else None
         return cls(
             facts=list(runtime.facts), language=runtime.language,
             extra_languages=list(runtime.extra_languages), opening_line=runtime.opening_line,
+            live=live,
         )
 
     @property
@@ -270,22 +285,56 @@ class TurnStart(FrameProcessor):
     turn in CallState for the guard and the safety net.
     """
 
-    def __init__(self, state: CallState, **kwargs: Any):
+    def __init__(
+        self, state: CallState, *, tts: Any = None, on_event: EventFn | None = None, **kwargs: Any
+    ):
         super().__init__(**kwargs)
         self.state = state
+        self.tts = tts
+        self.on_event = on_event
         self._hints: list[dict[str, Any]] = []
         self._last_user: Any = None
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
+        switch = None
         if direction == FrameDirection.DOWNSTREAM and isinstance(frame, LLMContextFrame):
             try:
-                self._prepare(frame.context)
+                switch = self._prepare(frame.context)
             except Exception as exc:  # noqa: BLE001 - a hint is never worth a dead turn
                 logger.warning(f"turn start failed ({exc.__class__.__name__}); turn goes on unhinted")
+        if switch is not None:
+            await self._switch(switch)
         await self.push_frame(frame, direction)
 
-    def _prepare(self, context: LLMContext) -> None:
+    async def _switch(self, switch: Any) -> None:
+        """The caller moved to another language or dialect: speak it from this reply on.
+
+        Only the words change for a dialect. For a language, the TTS language
+        changes too, and the voice only when the business let it match (a
+        cloned voice is never swapped: the block carries no voice for it).
+        """
+        logger.info(f"dialect switch: {switch.reason} -> {switch.language}/{switch.dialect}")
+        self.state.language = switch.language
+        if switch.kind == "language" and self.tts is not None:
+            try:
+                delta = TTSSettings(language=pipecat_language(_LOCALES.get(switch.language, "hi-IN")))
+                voice = switch.voice or {}
+                model = getattr(getattr(self.tts, "settings", None), "model", None)
+                # A persona belongs to one Bulbul model; on another model keep the voice.
+                if voice.get("engine") == "bulbul" and voice.get("voice_id") and voice.get("tts_model") == model:
+                    delta.voice = str(voice["voice_id"])
+                await self.push_frame(TTSUpdateSettingsFrame(delta=delta, service=self.tts))
+            except Exception as exc:  # noqa: BLE001 - the words still switch
+                logger.warning(f"tts switch failed ({exc.__class__.__name__}); voice language unchanged")
+        if self.on_event is not None:
+            try:
+                event = switch.event()
+                self.on_event(event.pop("type"), **event)
+            except Exception as exc:  # noqa: BLE001 - reporting is never worth a dead turn
+                logger.warning(f"dialect event failed ({exc.__class__.__name__})")
+
+    def _prepare(self, context: LLMContext) -> Any:
         # Plain dicts at run time; typed as OpenAI params by Pipecat.
         messages: list[Any] = [m for m in context.get_messages() if not any(m is h for h in self._hints)]
         self._hints = []
@@ -299,19 +348,33 @@ class TurnStart(FrameProcessor):
             return
         user = messages[index]
         caller_text = _message_text(user)
+        live = self.state.live
+        switch = None
         if user is not self._last_user:
             # A context pushed again for the same message is not a new turn.
             self._last_user = user
             self.state.start_turn(caller_text)
-        hint = (
-            brain_languages.reply_language_hint(caller_text, self.state.languages)
-            if brain_languages is not None and caller_text else None
-        )
+            if live is not None and caller_text:
+                switch = live.on_caller_turn(caller_text)
+        notes: list[str] = []
+        if live is not None:
+            note = live.system_note()  # how to speak since the last switch
+            if note:
+                notes.append(note)
+            hint = live.reply_hint(caller_text) if caller_text else None
+        else:
+            hint = (
+                brain_languages.reply_language_hint(caller_text, self.state.languages)
+                if brain_languages is not None and caller_text else None
+            )
         if hint:
-            message: dict[str, Any] = {"role": "system", "content": hint}
+            notes.append(hint)
+        for text in reversed(notes):
+            message: dict[str, Any] = {"role": "system", "content": text}
             self._hints.append(message)
             messages.insert(index, message)
         context.set_messages(messages)
+        return switch
 
 
 # A sentence ends at . ! ? or the danda, then a space. "2.5" and "Rs.500" do not split.
@@ -953,7 +1016,10 @@ def sarvam_services(runtime: Runtime, sarvam_api_key: str) -> tuple[Any, Any, An
     """Hearing, thinking and speaking for one call: Saaras, the agent's LLM, Bulbul."""
     language = pipecat_language(runtime.bcp47)
     # The fast path's realtime, VAD-gated recogniser unless CALL_FAST_STT=streaming.
-    stt = fast_wiring.make_stt(Tuning.from_env(), api_key=sarvam_api_key, model=STT_MODEL, language=language)
+    # A call that may move between languages hears in auto-detect, or the
+    # caller's other language would come back written in the first one's script.
+    stt_language = None if stt_auto_language(runtime) else language
+    stt = fast_wiring.make_stt(Tuning.from_env(), api_key=sarvam_api_key, model=STT_MODEL, language=stt_language)
     llm_kw: dict[str, Any] = {"model": runtime.llm.model or LLM_MODEL}
     if runtime.llm.temperature is not None:
         llm_kw["temperature"] = runtime.llm.temperature
@@ -962,6 +1028,18 @@ def sarvam_services(runtime: Runtime, sarvam_api_key: str) -> tuple[Any, Any, An
     llm = SarvamLLMService(api_key=sarvam_api_key, settings=SarvamLLMService.Settings(**llm_kw))
     tts = make_tts(runtime, None, sarvam_api_key, language=language)
     return stt, llm, tts
+
+
+def stt_auto_language(runtime: Runtime) -> bool:
+    """Auto-detect the caller's language: only for a call that can switch language.
+
+    CALL_STT_AUTO_LANGUAGE=0 keeps every call on the agent's language."""
+    if os.environ.get("CALL_STT_AUTO_LANGUAGE", "1").strip().lower() in ("0", "false", "no", "off"):
+        return False
+    block = runtime.dialect or {}
+    return bool(block) and block.get("mode") != "off" and bool(
+        [x for x in runtime.extra_languages if x and x != runtime.language]
+    )
 
 
 # What build_worker gets its services from. Only the local SIP end-to-end run
@@ -1029,7 +1107,8 @@ def build_worker(
         runtime=runtime, state=state, tools=None if runtime.inline else tools, handover=handover,
     )
     guard = ReplyGuard(state, load_guard(), runtime.turn, on_response_end=net.after_response)
-    turn_start = TurnStart(state)
+    # turn_reporter gives on_turn the call record's event sink (server.py).
+    turn_start = TurnStart(state, tts=tts, on_event=getattr(on_turn, "event", None))
 
     pipeline = Pipeline(
         [

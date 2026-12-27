@@ -56,6 +56,12 @@ class Agent(Base):
     greeting: Mapped[str | None] = mapped_column(String(400), nullable=True)
     voice_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
     voice_settings: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    # Speak the caller's local dialect (app/core/dialects/live.py): "auto"
+    # (from where the call goes), "off", or a dialect pack id. Null = auto.
+    dialect_mode: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # Whether the voice follows the dialect: "auto" (only when no voice was
+    # chosen), "match" or "keep". A cloned voice is always kept. Null = auto.
+    dialect_voice: Mapped[str | None] = mapped_column(String(8), nullable=True)
     # [{label, value}]: said word for word, and the only prices or numbers the
     # agent may state.
     facts: Mapped[list[dict[str, str]]] = mapped_column(JSON, nullable=False, default=list)
@@ -122,6 +128,8 @@ class AgentCall(Base):
     usage: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     cost_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
     cost_breakdown: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # {"start": {id, language, confidence, sources}, "switches": [...], "final": {...}}
+    dialect: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, index=True, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=utcnow_naive, onupdate=utcnow_naive, nullable=False

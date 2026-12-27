@@ -26,6 +26,7 @@ from __future__ import annotations
 import hmac
 import logging
 import re
+import uuid
 from datetime import datetime
 from typing import Any, Literal
 
@@ -42,11 +43,12 @@ from app.api.onboarding import resolve_tenant
 from app.config import settings
 from app.core import agent_service as svc
 from app.core import campaign_engine
+from app.core.dialects import live as dialect_live
 from app.core.rate_limit import _memory as _rate_window
 from app.db.session import get_session
 from app.models.actor import Actor
 from app.models.agent import Agent, AgentCall, AgentStatus
-from app.models.campaign import DoNotCallEntry
+from app.models.campaign import CallCampaign, CampaignContact, DoNotCallEntry
 from app.models.sangamitra_release import utcnow_naive
 
 router = APIRouter(prefix="/agents", tags=["agents"])
@@ -103,6 +105,20 @@ class AgentFields(BaseModel):
     handover_rules: str | None = Field(None, max_length=1000)
     record_calls: bool | None = None
     max_call_seconds: int | None = Field(None, ge=30, le=1800)
+    # Local dialect: "auto" (from where the call goes), "off", or a pack id
+    # from GET /dialects. dialect_voice: "auto" | "match" | "keep".
+    dialect_mode: str | None = Field(None, max_length=40)
+    dialect_voice: Literal["auto", "match", "keep"] | None = None
+
+    @field_validator("dialect_mode")
+    @classmethod
+    def _v_dialect(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip().lower()
+        if not dialect_live.valid_mode(v):
+            raise ValueError("dialect_mode must be auto, off or a dialect id from GET /dialects")
+        return v
 
     @field_validator("language")
     @classmethod
@@ -183,10 +199,26 @@ class ChatLine(BaseModel):
     text: str = Field(..., max_length=2000)
 
 
+class CallerLocation(BaseModel):
+    """Where a test caller is, to try the dialect an agent would speak there."""
+
+    phone: str | None = Field(None, max_length=20)
+    pincode: str | None = Field(None, max_length=12)
+    address: str | None = Field(None, max_length=200)
+    dialect: str | None = Field(None, max_length=40)
+
+    def as_caller(self) -> dialect_live.Caller:
+        variables = {k: v for k, v in (("pincode", self.pincode), ("address", self.address),
+                                       ("dialect", self.dialect)) if v}
+        return dialect_live.Caller(phone=campaign_engine.normalize_phone(self.phone or "") or None,
+                                   variables=variables)
+
+
 class TestChatRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=1000)
     messages: list[ChatLine] = Field(default_factory=list, max_length=40)
     call_id: str | None = None
+    location: CallerLocation | None = None
 
 
 class RedraftRequest(BaseModel):
@@ -221,6 +253,8 @@ def agent_out(agent: Agent) -> dict[str, Any]:
         "handover_rules": agent.handover_rules or "",
         "record_calls": bool(agent.record_calls),
         "max_call_seconds": agent.max_call_seconds,
+        "dialect_mode": agent.dialect_mode or "auto",
+        "dialect_voice": agent.dialect_voice or "auto",
         "status": agent.status,
         "version": agent.version,
         "created_at": agent.created_at,
@@ -458,15 +492,26 @@ async def publish_agent(
 async def agent_prompt(
     agent_id: str,
     direction: Literal["inbound", "outbound"] | None = None,
+    phone: str | None = Query(None, max_length=20),
+    pincode: str | None = Query(None, max_length=12),
+    address: str | None = Query(None, max_length=200),
+    dialect: str | None = Query(None, max_length=40),
     actor: Actor = Depends(get_current_actor),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
+    """What the AI is told. With phone, pincode, address or dialect: for a caller from there."""
     agent = await _own_agent(session, actor, agent_id)
-    runtime = await svc.runtime_for(session, agent, direction)
+    where = CallerLocation(phone=phone, pincode=pincode, address=address, dialect=dialect)
+    runtime = await svc.runtime_for(session, agent, direction, caller=where.as_caller())
+    block = runtime.get("dialect") or {}
     return {
         "system_prompt": runtime["system_prompt"],
         "opening_line": runtime["opening_line"],
         "tools": [t["function"]["name"] for t in runtime["tools"]],
+        "language": runtime["language"],
+        "voice": runtime["voice"],
+        "dialect": {k: block.get(k) for k in ("id", "name", "language", "confidence", "sources", "voice_policy")}
+        if block else None,
     }
 
 
@@ -488,7 +533,8 @@ async def test_chat(
             session, agent, {"direction": "test", "channel": "text_test", "engine": "text"}
         )
     history = [line.model_dump() for line in body.messages]
-    return await svc.test_turn(session, agent, call, history, body.text)
+    caller = body.location.as_caller() if body.location else None
+    return await svc.test_turn(session, agent, call, history, body.text, caller=caller)
 
 
 @router.post("/{agent_id}/call-me")
@@ -563,6 +609,8 @@ class StartCallRequest(BaseModel):
     engine_call_id: str | None = Field(None, max_length=100)
     campaign_contact_id: str | None = Field(None, max_length=36)
     channel: Literal["phone", "web_test"] = "phone"
+    # A voice test's chosen place, so the owner hears that area's dialect.
+    location: CallerLocation | None = None
 
 
 class ToolRequest(BaseModel):
@@ -585,9 +633,47 @@ async def engine_start_call(body: StartCallRequest, session: AsyncSession = Depe
     agent = await _agent_for_engine(session, body.agent_id)
     if body.tenant_id and body.tenant_id != agent.tenant_id:
         raise HTTPException(status_code=404, detail="Agent not found")
-    call = await svc.start_call(session, agent, body.model_dump())
+    call = await svc.start_call(session, agent, body.model_dump(exclude={"location"}))
     direction = "outbound" if call.direction == "outbound" else "inbound"
-    return {"call_id": call.id, "runtime": await svc.runtime_for(session, agent, direction)}
+    caller, contact = await _caller_for(session, agent, call, body)
+    runtime = await svc.runtime_for(session, agent, direction, caller=caller)
+    await svc.note_dialect_start(session, call, runtime, caller, contact)
+    return {"call_id": call.id, "runtime": runtime}
+
+
+async def _caller_for(
+    session: AsyncSession, agent: Agent, call: AgentCall, body: StartCallRequest
+) -> tuple[dialect_live.Caller, CampaignContact | None]:
+    """What is known about the other person before the call: their number, and
+    for a campaign their row (pincode, address, own language, dialect)."""
+    phone = call.from_number if call.direction == "inbound" else call.to_number
+    caller = body.location.as_caller() if body.location else dialect_live.Caller()
+    caller.phone = caller.phone or phone
+    contact = None
+    if body.campaign_contact_id:
+        try:
+            contact = await session.get(CampaignContact, uuid.UUID(body.campaign_contact_id))
+        except ValueError:
+            contact = None
+        if contact is not None:
+            campaign = await session.get(CallCampaign, contact.campaign_id)
+            if campaign is None or campaign.tenant_id != agent.tenant_id:
+                contact = None
+            else:
+                caller.variables = {**dict(contact.variables or {}), **caller.variables}
+                caller.name = contact.name or None
+                caller.mode = campaign.dialect_mode or None
+                code = campaign_engine._ENGINE_LANGUAGES.get(contact.language or "")
+                caller.language = code or _code(contact.language)
+                caller.phone = caller.phone or contact.phone
+    return caller, contact
+
+
+def _code(language: str | None) -> str | None:
+    try:
+        return L.normalize(language) if language else None
+    except ValueError:
+        return None
 
 
 async def _engine_call(session: AsyncSession, call_id: str) -> tuple[AgentCall, Agent]:

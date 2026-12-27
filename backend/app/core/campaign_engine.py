@@ -1219,16 +1219,36 @@ def engine_call_payload(campaign: CallCampaign, contact: CampaignContact) -> dic
     if agent_id:
         payload["agent_id"] = str(agent_id)
         return payload
+    # The contact's dialect, from their area (the inline agent has no stored
+    # dialect settings, so the campaign's dialect_mode decides).
+    plan = dialects.plan_call(
+        mode=getattr(campaign, "dialect_mode", None) or "auto", variables=contact.variables,
+        phone=contact.phone, contact_language=contact.language, default_language=campaign.language,
+        learned=None, owner_opener=campaign.opening_line, name=contact.name, business=campaign.business_name,
+    )
+    language = plan.language if plan else (contact.language or campaign.language or "")
+    instructions = _engine_instructions(campaign, contact)
+    if plan is not None and plan.choice.pack is not None and plan.choice.pack.language == language:
+        pack = plan.choice.pack
+        instructions = (
+            f"{instructions}\nHOW TO SPEAK: the person is most likely from {pack.region}, so speak "
+            f"{pack.name}. Sound like a local, natural and respectful, never a caricature; if they talk "
+            f"differently, follow how they talk.\n{dialects.prompt.style_guide(pack)}"
+        )[:8000]
     agent: dict[str, Any] = {
         "business": (campaign.business_name or "").strip()[:120] or "our business",
-        "language": _ENGINE_LANGUAGES.get(contact.language or campaign.language or "", "en"),
-        "instructions": _engine_instructions(campaign, contact),
+        "language": _ENGINE_LANGUAGES.get(language, "en"),
+        "instructions": instructions,
     }
     opener = disclosed_opener(
         (campaign.opening_line or "").replace("{name}", contact.name or ""), campaign.business_name
     )
+    if not opener and plan is not None and plan.opener and plan.language == language:
+        opener = disclosed_opener(plan.opener, campaign.business_name)
     if opener:
         agent["first_line"] = opener[:400]
+    if plan is not None and plan.choice.dialect_id:
+        contact.dialect = plan.choice.dialect_id
     payload["agent"] = agent
     return payload
 

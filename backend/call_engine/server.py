@@ -736,6 +736,8 @@ def create_app(
             if also is not None:
                 await also(role, text)
 
+        # Other events of the conversation (a dialect switch) go the same way.
+        report.event = rec.event  # type: ignore[attr-defined]
         return report
 
     # ---- the app's voice test ------------------------------------------------
@@ -746,8 +748,13 @@ def create_app(
         agent_id: str,
         token: str | None = Query(None),
         direction: str | None = Query(None),
+        pincode: str | None = Query(None, max_length=12),
+        dialect: str | None = Query(None, max_length=40),
     ) -> None:
         """In-app voice test: the real pipeline over 16 kHz PCM16, no phone line.
+
+        `pincode` or `dialect` play the call as if the caller were there, so the
+        owner hears the local dialect their agent would speak.
 
         The token is the app user's Firebase ID token. The engine does not
         check it: it registers the test with the backend (channel app_test)
@@ -778,6 +785,7 @@ def create_app(
                 engine_call_id=rec.call_id,
                 channel="app_test",
                 auth_token=token,
+                extra=_test_location(pincode, dialect),
             )
             adopt(rec, registered)
         except (BackendError, ValueError) as exc:
@@ -1185,6 +1193,16 @@ def call_time_limit(agent: AgentConfig | Runtime) -> int:
 def speak_locale(agent: AgentConfig | Runtime) -> str:
     """Plivo's own <Speak> voice for the apology: Hindi or Indian English."""
     return "hi-IN" if agent.language == "hi" else "en-IN"
+
+
+def _test_location(pincode: str | None, dialect: str | None) -> dict[str, Any] | None:
+    """The app test's chosen place, for the backend's dialect plan."""
+    where: dict[str, str] = {}
+    if pincode and pincode.strip().isdigit() and len(pincode.strip()) == 6:
+        where["pincode"] = pincode.strip()
+    if dialect and all(c.isalnum() or c in "_-" for c in dialect.strip()):
+        where["dialect"] = dialect.strip().lower()
+    return {"location": where} if where else None
 
 
 def _placeholder_runtime(direction: str = "outbound") -> Runtime:

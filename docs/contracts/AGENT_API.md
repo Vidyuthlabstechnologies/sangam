@@ -60,6 +60,8 @@ in `app/main.py`.
   "handover_rules": "Hand over for complaints and anything about refunds.",
   "record_calls": false,
   "max_call_seconds": 300,
+  "dialect_mode": "auto",              // auto | off | a dialect id from GET /dialects
+  "dialect_voice": "auto",             // auto | match | keep (a cloned voice is always kept)
   "status": "draft",                   // draft | live | archived
   "version": 3,                        // bumps on every saved change
   "created_at": "2026-12-26T20:40:00",
@@ -170,6 +172,42 @@ Returns `{"call_id": "...", "runtime": {...same as above...}}`, so a call needs
 one round trip to start. Repeating the same `engine_call_id` returns the same
 call.
 
+Optional `"location": {"pincode", "address", "dialect"}` (a voice test's chosen
+place). For a phone call the backend also reads the other person's number and,
+for a campaign, the contact's row.
+
+### Dialect (the caller's local way of speaking)
+
+The runtime from `POST /internal/calls` is planned for the person on the line
+(`app/core/dialects/live.py`): from their pincode, address, landline code or
+number, and what earlier calls to them learned, the call may open in another of
+the agent's languages (`language`, `extra_languages` change), the prompt gets a
+"HOW TO SPEAK" part, an outbound call without its own first line opens with the
+dialect's line (still says AI and names the business), and `voice` may be a
+voice for that language. A cloned voice stays; only its `language` changes.
+
+`runtime.dialect` (null when off):
+
+```json
+{"mode": "auto", "id": "andhra-telugu", "name": "Andhra Telugu", "language": "te",
+ "confidence": 1.0, "sources": [{"source": "pincode", "value": "520001"}],
+ "voice_policy": "match",                       // match | keep
+ "area_pick": {"te": "andhra-telugu", "hi": "hyd-dakhni"},
+ "candidates": [{"id", "name", "language", "style", "cues": {"strong": [], "weak": []}}],
+ "voices": {"hi": {...voice block...}},          // only when voice_policy is match
+ "switch_dialect": true}                         // false when the agent forces one dialect
+```
+
+The engine runs `agent_brain.dialect.LiveDialect` on each caller turn. It
+moves to another language only after a full sentence (3+ words) or two turns
+in it, and to another dialect of the same language only after two turns and
+strong dialect words well ahead of the current one; then it changes the TTS
+language (and the voice, for `match`), tells the model how to speak from then
+on, and posts a `dialect` event. With more than one language the engine's
+speech-to-text listens in auto-detect (`CALL_STT_AUTO_LANGUAGE=0` turns that
+off). `GET /agents/{id}/prompt` and `POST /agents/{id}/test/chat` take the same
+place (`?pincode=`, `"location"`) so an owner can try it.
+
 ### `POST /internal/calls/{call_id}/events`
 
 One event or `{"events": [...]}`. Each event has `type` and `at` (seconds into
@@ -181,6 +219,7 @@ the call, optional):
 | `turn` | `role` (`caller`\|`agent`), `text` |
 | `transfer` | `to`, `result` (`connected`\|`failed`\|`no_answer`) |
 | `recording` | `url`, `seconds` |
+| `dialect` | `kind` (`language`\|`dialect`), `from`, `to` (dialect ids or null), `from_language`, `language`, `confidence`, `reason` |
 | `ended` | `billed_phone_seconds`, `hangup_cause`, `usage` `{stt_seconds, tts_chars, llm_in, llm_out, llm_cached}`, `cost_inr` `{phone, stt, tts, llm, total}` |
 
 On `ended` the backend works out the outcome, saves the call, adds an opt-out
