@@ -125,6 +125,7 @@ class TenantService:
             "caller_id": tenant.caller_id,
             "retention_days": tenant.retention_days or 90,
             "call_provider": tenant.call_provider or "samvaad",
+            "dialect_training_opt_in": bool(tenant.dialect_training_opt_in),
         }
 
     async def record_usage(self, tenant_id: str, duration_seconds: int) -> None:

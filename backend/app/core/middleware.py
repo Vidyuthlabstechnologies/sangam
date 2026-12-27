@@ -69,6 +69,9 @@ AI_PATHS = {
 def is_ai_path(path: str) -> bool:
     if path.startswith(AI_PATH_PREFIXES) or path in AI_PATHS:
         return True
+    # Dialect voice preview runs paid TTS.
+    if path.startswith("/dialects/") and path.endswith("/preview"):
+        return True
     # Document upload: /vendors/{id}/documents runs paid extraction.
     return path.startswith("/vendors/") and path.endswith("/documents")
 

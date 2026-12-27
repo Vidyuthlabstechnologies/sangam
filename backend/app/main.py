@@ -38,6 +38,7 @@ from app.api.lines import admin_router as plivo_numbers_router
 from app.api.lines import internal_router as internal_lines_router
 from app.api.calls import router as calls_router
 from app.api.voices import router as voices_router
+from app.api.dialects import router as dialects_router
 from app.core.health import collect_readiness
 from app.core.middleware import (
     RequestIDMiddleware,
@@ -84,6 +85,11 @@ async def _ensure_added_columns() -> None:
         ("tenant_wallets", "call_provider", "VARCHAR(16) NOT NULL DEFAULT 'samvaad'"),
         ("agents", "business_name", "VARCHAR(120)"),
         ("agents", "business_description", "TEXT"),
+        ("samvaad_call_attempts", "dialect", "VARCHAR(40)"),
+        ("samvaad_agent_bindings", "dialect_variants", "JSON"),
+        ("campaign_contacts", "dialect", "VARCHAR(40)"),
+        ("call_campaigns", "dialect_mode", "VARCHAR(40) NOT NULL DEFAULT 'auto'"),
+        ("tenant_wallets", "dialect_training_opt_in", "BOOLEAN"),
     )
     try:
         async with engine.begin() as conn:
@@ -226,6 +232,7 @@ app.include_router(plivo_numbers_router)
 app.include_router(internal_lines_router)
 app.include_router(calls_router)
 app.include_router(voices_router)
+app.include_router(dialects_router)
 
 
 @app.get("/health")

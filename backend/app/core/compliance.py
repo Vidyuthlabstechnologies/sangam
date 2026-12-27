@@ -167,6 +167,9 @@ async def erase_number(session: AsyncSession, tenant_id: str, phone: str) -> int
         .values(transcript=[], outcome={}, from_number=None, to_number=None, recording_url=None)
     )
     erased_single += getattr(own, "rowcount", 0) or 0
+    from app.core.dialects.tracking import erase_person
+
+    await erase_person(session, tenant_id, phone)
     existing = await session.scalar(
         select(DoNotCallEntry.id).where(DoNotCallEntry.tenant_id == tenant_id, DoNotCallEntry.phone == phone)
     )
