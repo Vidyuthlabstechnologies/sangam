@@ -172,6 +172,12 @@ Returns `{"call_id": "...", "runtime": {...same as above...}}`, so a call needs
 one round trip to start. Repeating the same `engine_call_id` returns the same
 call.
 
+`channel` is `phone`, `web_test` or `app_test`. `app_test` (the in-app voice
+test) must also carry the app user's Firebase ID token as
+`Authorization: Bearer`; the backend checks it and that the user owns the
+agent's business: 401 without a valid token, 404 for another business's agent.
+`direction` may be null (the agent's default).
+
 Optional `"location": {"pincode", "address", "dialect"}` (a voice test's chosen
 place). For a phone call the backend also reads the other person's number and,
 for a campaign, the contact's row.
