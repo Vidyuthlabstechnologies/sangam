@@ -32,7 +32,7 @@ from typing import Any, Literal
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agent_brain import languages as L
@@ -85,6 +85,8 @@ def _number(v: str | None) -> str | None:
 
 class AgentFields(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=120)
+    business_name: str | None = Field(None, max_length=120)
+    business_description: str | None = Field(None, max_length=8000)
     template: str | None = Field(None, max_length=40)
     direction: Direction | None = None
     language: str | None = None
@@ -106,6 +108,14 @@ class AgentFields(BaseModel):
     @classmethod
     def _v_lang(cls, v: str | None) -> str | None:
         return _lang(v)
+
+    @field_validator("voice_id")
+    @classmethod
+    def _v_voice(cls, v: str | None) -> str | None:
+        v = (v or "").strip()
+        if not v:
+            return None
+        return v if ":" in v else f"bulbul:{v}"  # bare speaker names from before
 
     @field_validator("transfer_number")
     @classmethod
@@ -179,6 +189,11 @@ class TestChatRequest(BaseModel):
     call_id: str | None = None
 
 
+class RedraftRequest(BaseModel):
+    description: str | None = Field(None, min_length=10, max_length=8000)
+    template: str | None = None
+
+
 class CallMeRequest(BaseModel):
     phone: str = Field(..., max_length=20)
 
@@ -188,6 +203,8 @@ def agent_out(agent: Agent) -> dict[str, Any]:
         "id": agent.id,
         "tenant_id": agent.tenant_id,
         "name": agent.name,
+        "business_name": agent.business_name,
+        "business_description": agent.business_description,
         "template": agent.template,
         "direction": agent.direction,
         "language": agent.language,
@@ -211,12 +228,60 @@ def agent_out(agent: Agent) -> dict[str, Any]:
     }
 
 
-async def _own_agent(session: AsyncSession, actor: Actor, agent_id: str) -> Agent:
+async def _own_agent(
+    session: AsyncSession, actor: Actor, agent_id: str, *, archived_ok: bool = False
+) -> Agent:
     agent = await session.get(Agent, agent_id) if _ID.match(agent_id or "") else None
-    if agent is None or agent.status == AgentStatus.ARCHIVED:
+    if agent is None or (agent.status == AgentStatus.ARCHIVED and not archived_ok):
         raise HTTPException(status_code=404, detail="Agent not found")
     await resolve_tenant(session, actor, agent.tenant_id)  # 404 for someone else's
     return agent
+
+
+async def _check_agent_limit(session: AsyncSession, tenant_id: str) -> None:
+    """Refuse one agent more than the plan allows, only while billing is enforced."""
+    try:
+        from app.core.billing.service import (
+            BillingService,  # type: ignore[import-not-found]
+        )
+    except ImportError:  # the billing module lands in a parallel PR
+        return
+    try:
+        ent = await BillingService(session).entitlements(tenant_id)
+    except Exception:
+        logger.exception("Plan check failed for tenant %s; allowing", tenant_id)
+        return
+    if not ent.get("enforced"):
+        return
+    limit = int(ent.get("max_agents") or 0)
+    count = await session.scalar(
+        select(func.count()).select_from(Agent).where(
+            Agent.tenant_id == tenant_id, Agent.status != AgentStatus.ARCHIVED
+        )
+    ) or 0
+    if count >= limit:
+        raise HTTPException(
+            status_code=402,
+            detail={"code": "agent_limit", "max_agents": limit,
+                    "message": f"Your plan allows {limit} agent(s). Archive one or change plan."},
+        )
+
+
+async def _check_voice(session: AsyncSession, tenant_id: str, voice_id: str | None) -> None:
+    """voice_id is "bulbul:<speaker>" or "clone:<uuid>" (voices thread).
+
+    Refuses an unknown or revoked voice, or a clone owned by another business.
+    """
+    if not voice_id:
+        return
+    try:
+        from app.api.voices import resolve_voice  # type: ignore[import-not-found]
+    except ImportError:  # the voices module lands in a parallel PR
+        return
+    try:
+        await resolve_voice(session, tenant_id, voice_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=422, detail=f"Unknown voice: {voice_id}") from exc
 
 
 # -------------------------------------------------------------- public routes
@@ -228,14 +293,16 @@ async def list_templates(_: Actor = Depends(get_current_actor)) -> list[dict[str
 @router.get("")
 async def list_agents(
     tenant_id: str | None = Query(None, max_length=100),
+    archived: bool = Query(False, description="true lists only archived agents"),
     actor: Actor = Depends(get_current_actor),
     session: AsyncSession = Depends(get_session),
 ) -> list[dict[str, Any]]:
     tid = await resolve_tenant(session, actor, tenant_id)
+    status_filter = (
+        Agent.status == AgentStatus.ARCHIVED if archived else Agent.status != AgentStatus.ARCHIVED
+    )
     rows = await session.scalars(
-        select(Agent)
-        .where(Agent.tenant_id == tid, Agent.status != AgentStatus.ARCHIVED)
-        .order_by(Agent.created_at.desc())
+        select(Agent).where(Agent.tenant_id == tid, status_filter).order_by(Agent.created_at.desc())
     )
     return [agent_out(a) for a in rows]
 
@@ -247,6 +314,8 @@ async def create_agent(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     tid = await resolve_tenant(session, actor, body.tenant_id)
+    await _check_agent_limit(session, tid)
+    await _check_voice(session, tid, body.voice_id)
     values = body.model_dump(exclude_none=True, exclude={"tenant_id"})
     if "facts" in values:
         values["facts"] = [f.model_dump() if isinstance(f, Fact) else f for f in body.facts or []]
@@ -278,6 +347,51 @@ async def draft(
     )
 
 
+@router.post("/{agent_id}/redraft")
+async def redraft(
+    agent_id: str,
+    body: RedraftRequest | None = None,
+    actor: Actor = Depends(get_current_actor),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Write the agent again from the business description. Saves nothing.
+
+    Uses the description in the body, else the stored business_description,
+    else the agent's knowledge. The app shows the result and PATCHes the
+    fields the owner keeps.
+    """
+    agent = await _own_agent(session, actor, agent_id)
+    body = body or RedraftRequest(description=None, template=None)
+    description = (body.description or agent.business_description or agent.knowledge or "").strip()
+    if len(description) < 10:
+        raise HTTPException(status_code=422, detail="Describe the business first (business_description)")
+    template = body.template or (agent.template if agent.template != "custom" else None)
+    if template and template != "custom" and templates.get(template) is None:
+        raise HTTPException(status_code=422, detail="Unknown template")
+    direction = "outbound" if agent.direction == "outbound" else "inbound"
+    out = await svc.draft_agent(
+        session, agent.tenant_id, description, agent.language, direction, template, agent.business_name
+    )
+    out["id"] = agent.id
+    out["version"] = agent.version
+    return out
+
+
+@router.post("/{agent_id}/restore")
+async def restore_agent(
+    agent_id: str, actor: Actor = Depends(get_current_actor), session: AsyncSession = Depends(get_session)
+) -> dict[str, Any]:
+    """Bring an archived agent back as a draft. Publish it again to take calls."""
+    agent = await _own_agent(session, actor, agent_id, archived_ok=True)
+    if agent.status == AgentStatus.ARCHIVED:
+        await _check_agent_limit(session, agent.tenant_id)
+        agent.status = AgentStatus.DRAFT
+        agent.version += 1
+        await session.commit()
+        await session.refresh(agent)
+    return agent_out(agent)
+
+
 @router.get("/{agent_id}")
 async def get_agent(
     agent_id: str, actor: Actor = Depends(get_current_actor), session: AsyncSession = Depends(get_session)
@@ -294,6 +408,8 @@ async def update_agent(
 ) -> dict[str, Any]:
     agent = await _own_agent(session, actor, agent_id)
     changes = body.model_dump(exclude_unset=True)
+    if changes.get("voice_id"):
+        await _check_voice(session, agent.tenant_id, changes["voice_id"])
     if "facts" in changes:
         changes["facts"] = [f.model_dump() for f in body.facts or []]
     for required in ("name", "instructions"):

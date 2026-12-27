@@ -42,6 +42,8 @@ in `app/main.py`.
   "id": "5a0c...-uuid",
   "tenant_id": "my-clinic",
   "name": "Front desk",
+  "business_name": "Sri Eye Clinic",   // kept from step 1 of the builder
+  "business_description": "The owner's own words about the business.", // used by POST /agents/{id}/redraft
   "template": "receptionist",          // receptionist | lead_qualifier | appointment | collections | survey | order_status | custom
   "direction": "inbound",              // inbound | outbound | both
   "language": "hi",                    // hi en te ta kn ml mr gu bn pa od
@@ -49,11 +51,11 @@ in `app/main.py`.
   "instructions": "What the agent does, in plain words.",
   "first_line": null,                  // outbound opening; null = default in the language. Must say it is an AI, or the disclosure is added in front.
   "greeting": null,                    // inbound opening; same rule
-  "voice_id": "kavya_hi_conversational", // from GET /voices (voices thread); null = engine default
-  "voice_settings": {"pace": 1.0},
+  "voice_id": "bulbul:kavya_hi_conversational", // "bulbul:<speaker>" or "clone:<uuid>" from GET /voices (voices thread, PR #28); checked with resolve_voice on save (422 if unknown, revoked or another business's); null = engine default. The AI disclosure stays in the opening line with a cloned voice too
+  "voice_settings": {"pace": 1.0},     // pace 0.5-2.0 is the only setting the engine uses today; other keys are dropped
   "facts": [{"label": "Consultation fee", "value": "Rs 500"}],  // quoted word for word; the only prices/numbers the agent may say
   "knowledge": "Longer text: FAQs, policies, menu. Searched during calls.",
-  "connectors": ["googlecalendar"],    // slugs from GET /connectors, enabled for this agent
+  "connectors": ["googlecalendar"],    // apps this agent may use (slugs from GET /connectors). [] = no app tools
   "transfer_number": "+919812345678",  // E.164; where "talk to a person" goes. null = offer a callback instead
   "handover_rules": "Hand over for complaints and anything about refunds.",
   "record_calls": false,
@@ -70,21 +72,33 @@ in `app/main.py`.
 | Route | Body | Returns |
 |---|---|---|
 | `GET /agents/templates` | | `[Template]`: `{id, title, description, direction, instructions, outcome_fields, suggested_connectors}` |
-| `GET /agents?tenant_id=` | | `[Agent]` (archived left out) |
-| `POST /agents` | Agent fields (`name`, `instructions` required) | `Agent`, 201 |
+| `GET /agents?tenant_id=&archived=` | | `[Agent]`; archived left out, or only archived with `archived=true` |
+| `POST /agents` | Agent fields (`name`, `instructions` required) | `Agent`, 201; 402 `{detail: {code: "agent_limit", max_agents, message}}` when the plan's agent limit is reached and billing is enforced |
 | `POST /agents/draft` | `{description, language, direction, template?, business_name?}` | unsaved `Agent` (no `id`): AI-written `instructions`, `first_line`/`greeting`, `facts` pulled from the description |
+| `POST /agents/{id}/redraft` | `{description?, template?}` (both optional) | unsaved draft with the agent's `id`, written again from `description`, else the stored `business_description`, else `knowledge`. Saves nothing: PATCH the fields the owner keeps. 422 if there is no description |
+| `POST /agents/{id}/restore` | | archived `Agent` back as `draft` (version + 1); publish again to take calls. Same 402 as create |
 | `GET /agents/{id}` | | `Agent` |
 | `PATCH /agents/{id}` | any Agent fields | `Agent` (version + 1) |
 | `DELETE /agents/{id}` | | 204 (archives; call history stays) |
 | `POST /agents/{id}/publish` | | `Agent` with `status: "live"` |
 | `GET /agents/{id}/prompt` | | `{system_prompt, opening_line, tools}`: what the AI is told, for the "see how it thinks" view |
 | `POST /agents/{id}/test/chat` | `{messages: [{role: "caller"\|"agent", text}], text}` | `{reply, tool_calls: [{name, arguments, result}], action: null\|"transfer"\|"end", call_id}` |
-| `POST /agents/{id}/call-me` | `{phone}` | `{call_id}`; 503 until the call engine is configured |
+| `POST /agents/{id}/call-me` | `{phone}` | `{call_id}`; 503 until the call engine is configured. Follow it with `GET /calls/{call_id}` (telephone thread) |
 
 The 3-step builder is: (1) describe the business (`POST /agents/draft`, or the
 existing onboarding ingest routes), (2) pick job template, language and voice
 (`PATCH`), (3) test by text (`/test/chat`), by voice in the app, or with
 `call-me`, then `publish`.
+
+Which number an agent answers on: `GET /lines` (telephone thread) returns each
+line with its `agent_id`; filter by that. The Agent record does not carry lines.
+
+Voices: the voices thread owns `GET /voices` and its shape; `voice_id` is
+whatever id that route returns.
+
+Apps: `Agent.connectors` picks the apps, and `/connectors/agents/{id}/actions`
+picks the actions within them. Both must agree: a tool is offered only when its
+app is in `Agent.connectors`, the action is enabled and the app is connected.
 
 The in-app voice test (`WS /agents/{id}/test`, 16 kHz PCM16 both ways plus JSON
 transcript frames, as in the mobile contract) runs the real call pipeline, so
@@ -105,7 +119,12 @@ engine's pipeline; the backend is asked only for tools.
   "language": "hi", "locale": "hi-IN", "extra_languages": ["en"],
   "system_prompt": "...style rules + business facts + instructions + handover rules...",
   "opening_line": "नमस्ते, ... मैं AI सहायक हूँ ... यह कॉल रिकॉर्ड हो रही है ...",
-  "voice": {"voice_id": "kavya_hi_conversational", "tts_model": "bulbul:v4-flash", "pace": 1.0},
+  // Resolved by the backend (resolve_voice), so the engine never reads the voices module.
+  // bulbul: voice_id is the speaker, provider_voice_id null. sarvam_ivc: provider_voice_id "svc-...", tts_model "sarvam-ivc".
+  // A voice revoked after saving falls back to the language's first stock voice (never another business's clone);
+  // a language with no v4 voice gets {voice_id: null, tts_model: "bulbul:v3"} = engine default.
+  "voice": {"engine": "bulbul", "voice_id": "kavya_hi_conversational", "provider_voice_id": null,
+            "tts_model": "bulbul:v4-flash", "pace": 1.0, "language": "hi"},
   "llm": {"model": "sarvam-105b-conversations", "temperature": 0.3, "max_tokens": 300},
   "tools": [ {"type": "function", "function": {"name": "transfer_to_human", "description": "...", "parameters": {...}},
               "x_sangam": {"filler": "एक पल, मैं आपको जोड़ रही हूँ।", "timeout_s": 3, "kind": "builtin"}} ],
@@ -194,11 +213,13 @@ Built-in tools (defined in `backend/agent_brain/tools.py`):
 Connector tools (backend/app/core/connectors/, connectors thread, PR #24) are
 merged into `tools` for the connectors the business enabled with an active
 connection (`connector_tool_schemas(..., enabled_slugs=agent.connectors)`), and
-run through the same route (`run_connector_tool`). The caller's number is
+run through the same route (`run_connector_tool(..., enabled_slugs=agent.connectors)`;
+a tool not offered on this agent returns `not_allowed`). The caller's number is
 passed from the `agent_calls` row as `call_context`, never from the model, so
 a WhatsApp reply or order lookup reaches only the person on the line.
 
-On `ended`, the backend calls `run_after_call_actions` (connectors) and, for a
+On `ended`, the backend calls `run_after_call_actions(..., enabled_slugs=agent.connectors)`
+(connectors; skipped for an agent with no apps) and, for a
 call with `campaign_contact_id`, `campaign_engine.on_engine_call_ended`
 (telephone engine, PR #22) with `{status, transcript, final_vars,
 billed_seconds}`. Both are looked up at run time, so either PR can merge first.

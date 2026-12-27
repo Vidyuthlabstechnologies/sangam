@@ -258,3 +258,115 @@ async def test_erasure_wipes_own_engine_calls(client, auth_headers, business, en
     call = await db_session.get(AgentCall, call_id)
     await db_session.refresh(call)
     assert call.transcript == [] and call.from_number is None
+
+
+async def test_restore_archived_agent(client, auth_headers, business):
+    agent = await make_agent(client, auth_headers)
+    await client.delete(f"/agents/{agent['id']}", headers=auth_headers)
+    r = await client.get("/agents?archived=true", headers=auth_headers)
+    assert [a["id"] for a in r.json()] == [agent["id"]]
+    r = await client.post(f"/agents/{agent['id']}/restore", headers=auth_headers)
+    assert r.status_code == 200 and r.json()["status"] == "draft"
+    assert [a["id"] for a in (await client.get("/agents", headers=auth_headers)).json()] == [agent["id"]]
+
+
+async def test_business_description_kept_and_redraft(client, auth_headers, business):
+    words = "Sri Clinic, eye hospital in Hyderabad. Consultation Rs 500. Open 9 to 7."
+    r = await client.post("/agents/draft", json={"description": words, "language": "en"}, headers=auth_headers)
+    draft = r.json()
+    assert draft["business_description"] == words and draft["business_name"] == "Sri Clinic"
+    agent = await make_agent(client, auth_headers, business_name="Sri Clinic", business_description=words)
+    assert agent["business_description"] == words
+
+    r = await client.post(f"/agents/{agent['id']}/redraft", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["id"] == agent["id"] and out["business_description"] == words
+    assert out["knowledge"] == words and "Sri Clinic" in out["instructions"]
+    # Nothing was saved.
+    assert (await client.get(f"/agents/{agent['id']}", headers=auth_headers)).json()["version"] == 1
+
+
+async def test_plan_limit_only_when_enforced(client, auth_headers, business, monkeypatch):
+    import sys
+    import types
+
+    calls = {"enforced": False}
+
+    class FakeBilling:
+        def __init__(self, session):
+            pass
+
+        async def entitlements(self, tenant_id):
+            return {"max_agents": 1, "enforced": calls["enforced"]}
+
+    mod = types.ModuleType("app.core.billing.service")
+    mod.BillingService = FakeBilling  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "app.core.billing", types.ModuleType("app.core.billing"))
+    monkeypatch.setitem(sys.modules, "app.core.billing.service", mod)
+
+    await make_agent(client, auth_headers)
+    await make_agent(client, auth_headers)  # not enforced: allowed
+    calls["enforced"] = True
+    r = await client.post("/agents", json=AGENT, headers=auth_headers)
+    assert r.status_code == 402 and r.json()["detail"]["code"] == "agent_limit"
+
+
+async def test_voice_checked_when_voices_module_present(client, auth_headers, business, monkeypatch):
+    import sys
+    import types
+
+    async def resolve_voice(session, tenant_id, voice_id):
+        if voice_id != "bulbul:kavya_hi_conversational":
+            raise LookupError(voice_id)
+        return {"engine": "bulbul", "speaker": "kavya_hi_conversational"}
+
+    mod = types.ModuleType("app.api.voices")
+    mod.resolve_voice = resolve_voice  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "app.api.voices", mod)
+    agent = await make_agent(client, auth_headers, voice_id="bulbul:kavya_hi_conversational")
+    r = await client.patch(f"/agents/{agent['id']}", json={"voice_id": "clone:someone-elses"}, headers=auth_headers)
+    assert r.status_code == 422
+
+
+async def test_runtime_carries_resolved_voice(client, auth_headers, business, engine_headers, monkeypatch):
+    import sys
+    import types
+    from dataclasses import dataclass
+
+    @dataclass
+    class Stock:
+        speaker: str
+        language: str
+
+    async def resolve_voice(session, tenant_id, voice_id):
+        if voice_id == "clone:mine":
+            return {"engine": "sarvam_ivc", "provider_voice_id": "svc-1", "language": "en"}
+        if voice_id == "bulbul:dev_en_conversational":
+            return {"engine": "bulbul", "model": "bulbul:v4-flash", "speaker": "dev_en_conversational", "language": "en"}
+        raise LookupError(voice_id)
+
+    api = types.ModuleType("app.api.voices")
+    api.resolve_voice = resolve_voice  # type: ignore[attr-defined]
+    cat = types.ModuleType("app.core.voices.catalog")
+    cat.TTS_MODEL = "bulbul:v4-flash"  # type: ignore[attr-defined]
+    cat.stock_voices = lambda lang=None: [Stock("zarina_en_conversation", "en")]  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "app.api.voices", api)
+    monkeypatch.setitem(sys.modules, "app.core.voices", types.ModuleType("app.core.voices"))
+    monkeypatch.setitem(sys.modules, "app.core.voices.catalog", cat)
+
+    agent = await make_agent(client, auth_headers, voice_id="clone:mine", voice_settings={"pace": 1.2})
+    v = (await client.get(f"/internal/agents/{agent['id']}/runtime", headers=engine_headers)).json()["voice"]
+    assert v == {"engine": "sarvam_ivc", "voice_id": "clone:mine", "provider_voice_id": "svc-1",
+                 "tts_model": "sarvam-ivc", "pace": 1.2, "language": "en"}
+
+    agent2 = await make_agent(client, auth_headers, voice_id="bulbul:dev_en_conversational")
+    v = (await client.get(f"/internal/agents/{agent2['id']}/runtime", headers=engine_headers)).json()["voice"]
+    assert v["engine"] == "bulbul" and v["voice_id"] == "dev_en_conversational" and v["provider_voice_id"] is None
+
+    # Revoked after saving: falls back to the language's stock voice.
+    async def revoked(session, tenant_id, voice_id):
+        raise LookupError(voice_id)
+    api.resolve_voice = revoked  # type: ignore[attr-defined]
+    v = (await client.get(f"/internal/agents/{agent['id']}/runtime", headers=engine_headers)).json()["voice"]
+    assert v["engine"] == "bulbul" and v["voice_id"] == "zarina_en_conversation"
