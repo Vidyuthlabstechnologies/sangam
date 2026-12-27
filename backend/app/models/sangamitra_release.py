@@ -85,6 +85,9 @@ class TenantWalletModel(Base):
     call_provider: Mapped[str] = mapped_column(
         String(16), nullable=False, default="samvaad", server_default="samvaad"
     )
+    # Keep redacted transcripts of dialect-matched calls to train regional
+    # models later. Off unless the business turns it on.
+    dialect_training_opt_in: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True, default=False)
     plan_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     plan_valid_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, nullable=False)

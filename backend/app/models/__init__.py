@@ -25,6 +25,7 @@ from app.models.campaign import CallCampaign, CampaignContact, DoNotCallEntry
 from app.models.agent import Agent, AgentCall, AgentToolCall
 from app.models.phone_line import PhoneLine, PlivoNumber
 from app.models.voice import VoiceClone, VoiceConsentChallenge
+from app.models.dialect import DialectCorpusSample, DialectObservation
 
 __all__ = [
     "Workflow", "WorkflowPhase", "WorkflowState", "WaitingEvent",
@@ -50,4 +51,5 @@ __all__ = [
     "Agent", "AgentCall", "AgentToolCall",
     "PhoneLine", "PlivoNumber",
     "VoiceClone", "VoiceConsentChallenge",
+    "DialectObservation", "DialectCorpusSample",
 ]
