@@ -43,6 +43,10 @@ class Agent(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     tenant_id: Mapped[str] = mapped_column(String(100), index=True, nullable=False)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
+    # What the owner told the builder about the business, kept so the builder
+    # can write the agent again later from the same words.
+    business_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    business_description: Mapped[str | None] = mapped_column(Text, nullable=True)
     template: Mapped[str] = mapped_column(String(40), nullable=False, default="custom")
     direction: Mapped[str] = mapped_column(String(10), nullable=False, default="both")
     language: Mapped[str] = mapped_column(String(8), nullable=False, default="hi")

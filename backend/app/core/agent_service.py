@@ -9,6 +9,7 @@ callers get. Contract: docs/contracts/AGENT_API.md.
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 import logging
 import re
@@ -88,6 +89,9 @@ async def spec_for(session: AsyncSession, agent: Agent) -> AgentSpec:
 
 
 async def _connector_tools(session: AsyncSession, agent: Agent) -> list[dict[str, Any]]:
+    # Agent.connectors is the list of apps this agent may use; the connectors
+    # module also requires each action switched on and the app connected.
+    # No apps listed means no app tools at all.
     if _connectors is None or not agent.connectors:
         return []
     try:
@@ -107,12 +111,56 @@ def default_direction(agent: Agent) -> str:
 
 async def runtime_for(session: AsyncSession, agent: Agent, direction: str | None = None) -> dict[str, Any]:
     spec = await spec_for(session, agent)
-    return build_runtime(
+    runtime = build_runtime(
         spec,
         direction or default_direction(agent),
         connector_tools=await _connector_tools(session, agent),
         model=settings.agent_llm_model,
     )
+    runtime["voice"] = await resolved_voice(session, agent)
+    return runtime
+
+
+def _stock_block(speaker: str, model: str, language: str | None, pace: float) -> dict[str, Any]:
+    return {"engine": "bulbul", "voice_id": speaker, "provider_voice_id": None,
+            "tts_model": model, "pace": pace, "language": language}
+
+
+async def resolved_voice(session: AsyncSession, agent: Agent) -> dict[str, Any]:
+    """The voice the engine speaks, so it never needs the voices module.
+
+    {engine: bulbul|sarvam_ivc, voice_id, provider_voice_id, tts_model, pace,
+    language}. A voice revoked after the agent was saved falls back to the
+    language's first stock voice, never to another business's clone.
+    """
+    pace = float((agent.voice_settings or {}).get("pace", 1.0))
+    language = agent.language
+    voice_id = agent.voice_id
+    try:
+        from app.api.voices import resolve_voice  # type: ignore[import-not-found]
+        from app.core.voices.catalog import TTS_MODEL, stock_voices  # type: ignore[import-not-found]
+    except ImportError:  # voices module not merged yet: pass the id through
+        if voice_id and voice_id.startswith("bulbul:"):
+            voice_id = voice_id.split(":", 1)[1]
+        model = "bulbul:v4-flash" if voice_id else "bulbul:v3"
+        return _stock_block(voice_id or "", model, language, pace) | {"voice_id": voice_id}
+    if voice_id and ":" not in voice_id:
+        voice_id = f"bulbul:{voice_id}"  # bare speaker names from before
+    try:
+        got = await resolve_voice(session, agent.tenant_id, voice_id)
+    except LookupError:
+        if voice_id:
+            logger.warning("Voice %s for agent %s is not available; using the default", voice_id, agent.id)
+        # No v4 voice for this language: the engine's v3 default speaks it.
+        defaults = stock_voices(language)
+        if not defaults:
+            return _stock_block("", "bulbul:v3", language, pace) | {"voice_id": None}
+        return _stock_block(defaults[0].speaker, TTS_MODEL, defaults[0].language, pace)
+    if got.get("engine") == "sarvam_ivc":
+        return {"engine": "sarvam_ivc", "voice_id": voice_id, "provider_voice_id": got.get("provider_voice_id"),
+                "tts_model": "sarvam-ivc", "pace": pace, "language": got.get("language") or language}
+    return _stock_block(str(got.get("speaker")), str(got.get("model") or TTS_MODEL),
+                        got.get("language") or language, pace)
 
 
 # ----------------------------------------------------------------------- tools
@@ -197,11 +245,22 @@ async def _dispatch(
         return {"status": "done", "say": "" if found else "No matching information.",
                 "data": {"passages": found}}
     if _connectors is not None and _connectors.is_connector_tool(name):
+        # Run only a tool this agent was offered: its app must be in
+        # Agent.connectors and the action enabled right now.
+        offered = {str((t.get("function") or {}).get("name") or t.get("name") or "")
+                   for t in await _connector_tools(session, agent)}
+        if name not in offered:
+            return {"status": "not_allowed", "say": "", "data": {"error": f"{name} is not enabled for this agent"}}
         # The caller's number comes from the call record, never from the model,
         # so a tool can only message or look up the person on the line.
-        out = await _connectors.run_connector_tool(
+        run = _connectors.run_connector_tool
+        extra: dict[str, Any] = {}
+        if "enabled_slugs" in inspect.signature(run).parameters:
+            extra["enabled_slugs"] = list(agent.connectors or [])
+        out = await run(
             session, agent.tenant_id, agent.id, call.id, name, args, lang,
             call_context={"caller_number": caller_number(call), "direction": call.direction},
+            **extra,
         )
         return dict(out)
     return {"status": "not_allowed", "say": "", "data": {"error": f"unknown tool {name}"}}
@@ -352,7 +411,7 @@ def _fallback_summary(call: AgentCall) -> str:
 async def _after_call(session: AsyncSession, call: AgentCall, agent: Agent) -> None:
     if call.campaign_contact_id:
         await _settle_campaign_contact(session, call)
-    if _connectors is None:
+    if _connectors is None or not agent.connectors:
         return
     outcome = {
         **(call.outcome or {}),
@@ -362,7 +421,12 @@ async def _after_call(session: AsyncSession, call: AgentCall, agent: Agent) -> N
         "duration_seconds": call.duration_seconds,
     }
     try:
-        await _connectors.run_after_call_actions(session, call.tenant_id, agent.id, call.id, outcome)
+        run_after = _connectors.run_after_call_actions
+        if "enabled_slugs" in inspect.signature(run_after).parameters:
+            await run_after(session, call.tenant_id, agent.id, call.id, outcome,
+                            enabled_slugs=list(agent.connectors))
+        else:
+            await run_after(session, call.tenant_id, agent.id, call.id, outcome)
     except Exception:
         logger.exception("After-call actions failed for call %s", call.id)
 
@@ -628,6 +692,8 @@ async def draft_agent(
         "id": None,
         "tenant_id": tenant_id,
         "name": str(draft["name"])[:120],
+        "business_name": business[:120],
+        "business_description": description.strip()[:8000],
         "template": template_id,
         "direction": direction,
         "language": lang,
