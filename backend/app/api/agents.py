@@ -32,6 +32,7 @@ from typing import Any, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -602,13 +603,15 @@ async def _agent_for_engine(session: AsyncSession, agent_id: str) -> Agent:
 class StartCallRequest(BaseModel):
     agent_id: str = Field(..., max_length=36)
     tenant_id: str | None = Field(None, max_length=100)
-    direction: Literal["inbound", "outbound", "test"] = "inbound"
+    direction: Literal["inbound", "outbound", "test"] | None = None
     from_number: str | None = Field(None, max_length=24)
     to_number: str | None = Field(None, max_length=24)
     engine: str = Field("own", max_length=16)
     engine_call_id: str | None = Field(None, max_length=100)
     campaign_contact_id: str | None = Field(None, max_length=36)
-    channel: Literal["phone", "web_test"] = "phone"
+    # app_test is the in-app voice test; it must carry the user's Firebase
+    # token as Authorization: Bearer, and that user must own the agent.
+    channel: Literal["phone", "web_test", "app_test"] = "phone"
     # A voice test's chosen place, so the owner hears that area's dialect.
     location: CallerLocation | None = None
 
@@ -629,10 +632,16 @@ async def engine_runtime(
 
 
 @internal_router.post("/calls", dependencies=[Depends(require_engine)])
-async def engine_start_call(body: StartCallRequest, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+async def engine_start_call(
+    body: StartCallRequest,
+    authorization: str | None = Header(None),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
     agent = await _agent_for_engine(session, body.agent_id)
     if body.tenant_id and body.tenant_id != agent.tenant_id:
         raise HTTPException(status_code=404, detail="Agent not found")
+    if body.channel == "app_test":
+        await _check_app_user(session, authorization, agent)
     call = await svc.start_call(session, agent, body.model_dump(exclude={"location"}))
     direction = "outbound" if call.direction == "outbound" else "inbound"
     caller, contact = await _caller_for(session, agent, call, body)
@@ -674,6 +683,17 @@ def _code(language: str | None) -> str | None:
         return L.normalize(language) if language else None
     except ValueError:
         return None
+
+
+async def _check_app_user(session: AsyncSession, authorization: str | None, agent: Agent) -> None:
+    """The engine never trusts the app's token itself; the backend checks it here."""
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise HTTPException(status_code=401, detail="Sign in to test this agent")
+    actor = await get_current_actor(
+        HTTPAuthorizationCredentials(scheme="Bearer", credentials=token.strip()), session
+    )
+    await resolve_tenant(session, actor, agent.tenant_id)  # 404 for another business's agent
 
 
 async def _engine_call(session: AsyncSession, call_id: str) -> tuple[AgentCall, Agent]:
