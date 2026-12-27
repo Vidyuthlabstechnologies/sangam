@@ -370,3 +370,40 @@ async def test_runtime_carries_resolved_voice(client, auth_headers, business, en
     api.resolve_voice = revoked  # type: ignore[attr-defined]
     v = (await client.get(f"/internal/agents/{agent['id']}/runtime", headers=engine_headers)).json()["voice"]
     assert v["engine"] == "bulbul" and v["voice_id"] == "zarina_en_conversation"
+
+
+async def test_app_voice_test_checks_the_user(client, auth_headers, business, engine_headers, monkeypatch, db_session):
+    import uuid as _uuid
+
+    from fastapi import HTTPException
+
+    from app.api import agents as agents_api
+    from app.models.actor import Actor, ActorType
+
+    agent = await make_agent(client, auth_headers)
+    owner = (await db_session.get(Actor, _uuid.UUID(business)))
+    stranger = Actor(id=_uuid.uuid4(), type=ActorType.HUMAN, name="Other", email="o@example.test",
+                     roles=[], permissions=[])
+    db_session.add(stranger)
+    await db_session.commit()
+    who = {"actor": owner}
+
+    async def fake_actor(credentials, session):
+        if credentials.credentials != "good":
+            raise HTTPException(status_code=401, detail="Invalid or expired token")
+        return who["actor"]
+
+    monkeypatch.setattr(agents_api, "get_current_actor", fake_actor)
+    body = {"agent_id": agent["id"], "channel": "app_test", "direction": None, "engine_call_id": "t-1"}
+
+    r = await client.post("/internal/calls", json=body, headers=engine_headers)
+    assert r.status_code == 401
+    r = await client.post("/internal/calls", json=body, headers={**engine_headers, "Authorization": "Bearer bad"})
+    assert r.status_code == 401
+    who["actor"] = stranger
+    r = await client.post("/internal/calls", json=body, headers={**engine_headers, "Authorization": "Bearer good"})
+    assert r.status_code in (403, 404)
+    who["actor"] = owner
+    r = await client.post("/internal/calls", json=body, headers={**engine_headers, "Authorization": "Bearer good"})
+    assert r.status_code == 200, r.text
+    assert r.json()["runtime"]["voice"]
