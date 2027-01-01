@@ -45,6 +45,7 @@ from app.api.dependencies import get_current_actor
 from app.api.onboarding import resolve_tenant
 from app.config import settings
 from app.core import agent_service as svc
+from app.core import agent_versions as versions
 from app.core import campaign_engine, phone_verification
 from app.core.dialects import live as dialect_live
 from app.core.plan_access import require_tenant_plan
@@ -368,6 +369,10 @@ async def create_agent(
         **{**defaults, **values},
     )
     session.add(agent)
+    await session.flush()
+    await session.refresh(agent)  # column defaults, so the saved version is complete
+    versions.add(session, agent, number=1, config=versions.snapshot(agent), source="created",
+                 note="Created", by=str(actor.id), applied=True)
     await session.commit()
     await session.refresh(agent)
     return agent_out(agent)
@@ -428,7 +433,11 @@ async def restore_agent(
     if agent.status == AgentStatus.ARCHIVED:
         await _check_agent_limit(session, agent.tenant_id)
         agent.status = AgentStatus.DRAFT
-        agent.version += 1
+        await versions.ensure_baseline(session, agent)
+        number = await versions.next_number(session, agent)
+        versions.add(session, agent, number=number, config=versions.snapshot(agent), source="edit",
+                     note="Restored", by=str(actor.id), applied=True)
+        agent.version = number
         await session.commit()
         await session.refresh(agent)
     return agent_out(agent)
@@ -457,6 +466,9 @@ async def update_agent(
     for required in ("name", "instructions"):
         if required in changes and not changes[required]:
             raise HTTPException(status_code=422, detail=f"{required} cannot be empty")
+    if changes:
+        await versions.ensure_baseline(session, agent)
+        number = await versions.next_number(session, agent)
     for key, value in changes.items():
         if key in ("extra_languages", "facts", "connectors") and value is None:
             value = []
@@ -466,7 +478,11 @@ async def update_agent(
             value = ""
         setattr(agent, key, value)
     if changes:
-        agent.version += 1
+        # A saved edit reaches callers straight away, as before; the version
+        # kept here is what lets the business undo it.
+        versions.add(session, agent, number=number, config=versions.snapshot(agent), source="edit",
+                     note="Edited " + ", ".join(sorted(changes)), by=str(actor.id), applied=True)
+        agent.version = number
     await session.commit()
     await session.refresh(agent)
     return agent_out(agent)
@@ -491,6 +507,7 @@ async def publish_agent(
         raise HTTPException(status_code=422, detail="Add instructions before going live")
     agent.status = AgentStatus.LIVE
     agent.published_at = utcnow_naive()
+    await versions.mark_live(session, agent)
     await session.commit()
     await session.refresh(agent)
     return agent_out(agent)

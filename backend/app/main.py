@@ -33,6 +33,7 @@ from app.api.voice_agents import router as voice_agents_router
 from app.api.voice_agents import webhook_router as voice_agents_webhook_router
 from app.api.campaigns import router as campaigns_router
 from app.api.agents import router as agents_router, internal_router as agents_internal_router
+from app.api.agent_setup import router as agent_setup_router
 from app.api.lines import router as lines_router
 from app.api.lines import admin_router as plivo_numbers_router
 from app.api.lines import internal_router as internal_lines_router
@@ -229,6 +230,7 @@ app.include_router(voice_agents_router)
 app.include_router(voice_agents_webhook_router)
 app.include_router(campaigns_router)
 app.include_router(agents_router)
+app.include_router(agent_setup_router)
 app.include_router(agents_internal_router)
 app.include_router(lines_router)
 app.include_router(plivo_numbers_router)

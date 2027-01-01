@@ -849,7 +849,7 @@ async def draft_agent(
                 [{"role": "system", "content": prompt}, {"role": "user", "content": description[:6000]}],
                 [], settings.agent_llm_model, temperature=0.2, max_tokens=2000,
             )
-            parsed = _parse_json(message.get("content") or "")
+            parsed = parse_json(message.get("content") or "")
             if parsed:
                 draft.update({k: parsed[k] for k in ("name", "instructions", "handover_rules", "opening")
                               if isinstance(parsed.get(k), str) and parsed[k].strip()})
@@ -858,7 +858,7 @@ async def draft_agent(
                     for f in parsed.get("facts") or [] if isinstance(f, dict) and f.get("value")
                 ]
                 # Keep only facts whose numbers really are in the description.
-                draft["facts"] = _merge_facts(facts, [f for f in ai_facts if _grounded(f, description)])
+                draft["facts"] = merge_facts(facts, [f for f in ai_facts if _grounded(f, description)])
         except Exception:
             logger.exception("AI draft failed; returning the template draft")
     opening = draft.pop("opening")
@@ -894,7 +894,7 @@ async def draft_agent(
     }
 
 
-def _parse_json(text: str) -> dict[str, Any] | None:
+def parse_json(text: str) -> dict[str, Any] | None:
     match = re.search(r"\{.*\}", text or "", re.DOTALL)
     if not match:
         return None
@@ -912,7 +912,7 @@ def _grounded(fact: dict[str, str], description: str) -> bool:
     return not nums or nums <= numbers_in(description)
 
 
-def _merge_facts(first: list[dict[str, str]], more: list[dict[str, str]]) -> list[dict[str, str]]:
+def merge_facts(first: list[dict[str, str]], more: list[dict[str, str]]) -> list[dict[str, str]]:
     seen = {f["value"] for f in first}
     out = list(first)
     for f in more:
