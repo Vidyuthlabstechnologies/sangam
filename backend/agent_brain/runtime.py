@@ -69,6 +69,7 @@ class AgentSpec(BaseModel):
     connectors: list[str] = Field(default_factory=list)
     transfer_number: str | None = None
     handover_rules: str = ""
+    handover_mode: str = "any"
     record_calls: bool = False
     max_call_seconds: int = 300
     version: int = 1
@@ -183,6 +184,7 @@ def build_runtime(
         spec.language,
         outcomes=templates.outcomes_for(spec.template),
         has_knowledge=has_search,
+        emergency_only=spec.handover_mode == "emergency_only",
     )
     names = {t["function"]["name"] for t in tools}
     for tool in connector_tools or []:

@@ -69,6 +69,9 @@ class Agent(Base):
     connectors: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     transfer_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
     handover_rules: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # "emergency_only": a caller is put through only in an emergency, anything
+    # else is taken as a message. Null or "any": whenever they ask for a person.
+    handover_mode: Mapped[str | None] = mapped_column(String(16), nullable=True)
     record_calls: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     max_call_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
     status: Mapped[str] = mapped_column(String(10), nullable=False, default=AgentStatus.DRAFT)
