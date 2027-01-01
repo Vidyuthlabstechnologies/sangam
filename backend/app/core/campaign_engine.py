@@ -429,6 +429,7 @@ _ENGINE_STATUS = {
     "no-answer": ContactStatus.NO_ANSWER,
     "unanswered": ContactStatus.NO_ANSWER,
     "busy": ContactStatus.BUSY,
+    "transferred": ContactStatus.CONNECTED,
 }
 
 
@@ -481,7 +482,14 @@ async def on_engine_call_ended(
     if campaign is None:
         return False
     await session.refresh(contact)
+    final_vars = outcome.get("final_vars")
+    final_vars = dict(final_vars) if isinstance(final_vars, Mapping) else None
+    opted_out = bool(final_vars) and _truthy(final_vars.get("opt_out", ""))
     if campaign.mode != "live" or contact.status != ContactStatus.DIALING:
+        # A late report (the call was already written off) must not lose "stop calling".
+        if opted_out and campaign.mode == "live":
+            contact.opted_out = True
+            await _add_dnc(session, campaign.tenant_id, contact.phone, "opted_out")
         await session.commit()
         return True
     raw_status = str(outcome.get("status") or "").strip().lower()
@@ -491,8 +499,12 @@ async def on_engine_call_ended(
         duration = float(billed) if billed is not None else None
     except (TypeError, ValueError):
         duration = None
-    final_vars = outcome.get("final_vars")
-    final_vars = dict(final_vars) if isinstance(final_vars, Mapping) else None
+    if opted_out:
+        # Nobody can ask not to be called without having picked up.
+        status = ContactStatus.CONNECTED
+    # Our engine's campaign agent reports the goal as goal_achieved, whatever the campaign calls it.
+    if final_vars and str(final_vars.get("goal_achieved", "")).strip().lower() in _TRUTHY:
+        final_vars[campaign.success_variable] = (campaign.success_values or ["true"])[0]
     await apply_outcome(
         session,
         campaign,

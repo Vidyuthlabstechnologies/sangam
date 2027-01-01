@@ -25,10 +25,16 @@ from app.core import campaign_engine as engine
 from app.core.call_engine_client import CallEngineClient
 from app.core.samvaad import SamvaadClient
 from app.core.tenants import TenantService
+from app.main import app as backend_app
 from app.models.actor import Role
 from app.models.campaign import CampaignContact, DoNotCallEntry
 from app.models.samvaad import SamvaadAgentBinding
 from app.models.voice_callback import VoiceCallback
+from call_engine import campaign as call_campaign
+from call_engine import plivo
+from call_engine import server as engine_server
+from call_engine.agent import AgentConfig
+from call_engine.backend_client import BackendClient
 
 pytestmark = pytest.mark.asyncio
 
@@ -399,3 +405,72 @@ async def test_stale_engine_calls_are_written_off(client, auth_headers, own_tena
     a = await _contact(db_session, c, "+919876500000")
     await db_session.refresh(a)
     assert a.status == "failed" and "No outcome" in a.summary
+
+
+# ------------------------------------------------------- engine and backend together
+
+
+def test_campaign_runtime_records_the_outcome_and_an_opt_out_sticks():
+    agent = AgentConfig(business="Sri Sai", language="en", instructions="Book a site visit.")
+    runtime = call_campaign.runtime_for_campaign(agent)
+    assert not runtime.inline
+    assert [t["name"] for t in runtime.llm_tools()] == ["record_outcome"]
+    assert "record_outcome" in runtime.system_prompt
+
+    outcome: dict = {}
+    call_campaign.run_tool(outcome, "record_outcome", {"summary": "Stop calling", "opt_out": True})
+    call_campaign.run_tool(outcome, "record_outcome", {"summary": "Bye", "opt_out": False, "goal_achieved": "no"})
+    assert outcome["opt_out"] is True and outcome["goal_achieved"] is False
+    body = call_campaign.report(
+        campaign_contact_id="c", status="not_answered", hangup_cause="Busy Line", stream_started=False,
+        transcript=[], outcome=outcome, billed_seconds=0,
+    )
+    assert body["status"] == "busy" and "_opted_out" not in body["final_vars"]
+
+
+async def test_own_engine_campaign_call_reports_back_to_the_backend(
+    client, auth_headers, own_tenant, clock, db_session, monkeypatch
+):
+    """Backend dials the real engine app, Plivo hangs up, and the result lands on the contact."""
+    placed: list[dict] = []
+
+    async def fake_start_call(**kw):
+        placed.append(kw)
+        return f"req-{len(placed)}"
+
+    monkeypatch.setattr(plivo, "start_call", fake_start_call)
+    monkeypatch.setattr(engine_server, "within_call_window", lambda now=None: True)
+    monkeypatch.setattr(settings, "call_engine_url", "http://engine.test")
+    monkeypatch.setattr(settings, "call_engine_secret", ENGINE_SECRET)
+    backend = BackendClient("http://test", ENGINE_SECRET, transport=httpx.ASGITransport(app=backend_app))
+    engine_app = engine_server.create_app(
+        engine_server.Settings(
+            plivo_auth_id="MA1", plivo_auth_token="tok", plivo_from_number="918000000000",
+            sarvam_api_key="sk", public_url="https://engine.example.in", secret=ENGINE_SECRET,
+        ),
+        backend=backend,
+    )
+    monkeypatch.setattr(CallEngineClient, "transport", httpx.ASGITransport(app=engine_app))
+
+    c = await _started(client, auth_headers, n=2)
+    assert c["counts"] == {"dialing": 2}
+
+    rec = next(r for r in engine_app.state.calls.values() if r.to == "+919876500000")
+    # What the media stream and the model would have left behind.
+    rec.stream_started = rec.stream_done = True
+    rec.transcript.extend([{"role": "agent", "text": "Shall I book?"}, {"role": "caller", "text": "Yes. Then stop calling."}])
+    call_campaign.run_tool(rec.outcome, "record_outcome", {"summary": "Booked", "goal_achieved": True, "opt_out": True})
+
+    token = plivo.call_token(ENGINE_SECRET, rec.call_id)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=engine_app), base_url="http://engine.test") as eng:
+        r = await eng.post(f"/plivo/hangup?call={rec.call_id}&t={token}", data={"BillDuration": "60"})
+        assert r.status_code == 200, r.text
+    await engine_app.state.drain_events()
+
+    contact = await _contact(db_session, c, "+919876500000")
+    await db_session.refresh(contact)
+    assert contact.status == "connected" and contact.succeeded and contact.opted_out
+    assert contact.summary == "Booked" and contact.duration_seconds == 60
+    assert contact.transcript[1] == {"role": "user", "content": "Yes. Then stop calling."}
+    dnc = await db_session.scalar(select(DoNotCallEntry.phone).where(DoNotCallEntry.tenant_id == own_tenant))
+    assert dnc == "+919876500000"

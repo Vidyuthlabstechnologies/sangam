@@ -58,7 +58,7 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request, WebSocket, s
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, model_validator
 
-from call_engine import plivo
+from call_engine import campaign, plivo
 from call_engine.agent import INDIAN_E164, AgentConfig
 from call_engine.backend_client import BackendClient, BackendError, EventQueue
 from call_engine.costs import CallUsage, Rates, phone_billed_seconds, price
@@ -213,6 +213,10 @@ class CallRecord:
     channel: str = "phone"
     # Set when the call is registered with the backend: call_id is then the backend's id.
     registered: bool = False
+    # A campaign call on an inline agent: reported to the backend when it ends,
+    # with what the model recorded.
+    campaign_contact_id: str | None = None
+    outcome: dict[str, Any] = field(default_factory=dict)
     events: EventQueue | None = None
     started_at: float = field(default_factory=time.monotonic)
     stream_done: bool = False
@@ -349,8 +353,30 @@ def create_app(
 
     # ---- the end of a call ---------------------------------------------------
 
+    def report_campaign(rec: CallRecord) -> None:
+        rec.ended_sent = True
+        if not backend.configured:
+            log.warning("campaign call %s not reported: BACKEND_URL is not set", rec.call_id)
+            return
+        body = campaign.report(
+            campaign_contact_id=str(rec.campaign_contact_id),
+            status=rec.status,
+            hangup_cause=rec.hangup_cause,
+            stream_started=rec.stream_started,
+            transcript=list(rec.transcript),
+            outcome=rec.outcome,
+            billed_seconds=rec.usage.billed_phone_seconds,
+        )
+        task = asyncio.create_task(backend.report_campaign_call(body))
+        timers.add(task)
+        task.add_done_callback(timers.discard)
+
     def send_ended(rec: CallRecord) -> None:
-        if rec.ended_sent or not rec.registered:
+        if rec.ended_sent:
+            return
+        if not rec.registered:
+            if rec.campaign_contact_id:
+                report_campaign(rec)
             return
         rec.ended_sent = True
         cost = price(rec.usage, rates)
@@ -448,7 +474,13 @@ def create_app(
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "all call slots are busy, try again shortly")
 
         if body.agent is not None:
-            rec = CallRecord(call_id=uuid.uuid4().hex, to=body.to, agent=body.agent)
+            rec = CallRecord(
+                call_id=uuid.uuid4().hex,
+                to=body.to,
+                agent=body.agent,
+                runtime=campaign.runtime_for_campaign(body.agent) if body.campaign_contact_id else None,
+                campaign_contact_id=body.campaign_contact_id,
+            )
             remember(rec)
         else:
             # The slot is held while the backend registers the call. The
@@ -506,6 +538,7 @@ def create_app(
                 rec.status = "failed"
                 log.warning("SIP gateway refused call %s: %s", rec.call_id, exc)
                 rec.hangup_cause = "dial_failed"
+                rec.campaign_contact_id = None
                 send_ended(rec)
                 raise HTTPException(status.HTTP_502_BAD_GATEWAY, "the SIP trunk refused the call") from exc
             return {"call_id": rec.call_id, "status": rec.status, "carrier": carrier}
@@ -523,6 +556,7 @@ def create_app(
             rec.status = "failed"
             log.warning("plivo call failed for %s: %s", rec.call_id, exc)
             rec.hangup_cause = "dial_failed"
+            rec.campaign_contact_id = None
             send_ended(rec)
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, "the phone line refused the call") from exc
         return {"call_id": rec.call_id, "status": rec.status, "carrier": carrier}
@@ -719,7 +753,13 @@ def create_app(
             stream_ended(rec)
 
     def tool_runner(rec: CallRecord) -> Any:
-        """Backend tools for a registered call; None for an inline agent."""
+        """Backend tools for a registered call, local ones for a campaign call, else None."""
+        if rec.campaign_contact_id and not rec.registered:
+
+            async def local(name: str, arguments: dict, tool_call_id: str, timeout_s: float) -> dict:
+                return campaign.run_tool(rec.outcome, name, arguments)
+
+            return local
         if not rec.registered:
             return None
 
