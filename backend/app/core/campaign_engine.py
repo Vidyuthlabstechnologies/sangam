@@ -72,6 +72,7 @@ from app.models.samvaad import (
 from app.core import dialects
 from app.core.compliance import ai_identity_variables, disclosed_opener
 from app.core.dialects import tracking as dialect_tracking
+from app.core.plan_access import tenant_has_plan
 from app.models.voice_callback import VoiceCallback
 from app.models.sangamitra_release import TenantWalletModel, utcnow_naive
 
@@ -888,6 +889,8 @@ async def _hold(campaign: CallCampaign, session: AsyncSession, now: datetime) ->
     """Why this campaign may not dial right now, or None."""
     if campaign.mode == "simulation":
         return None
+    if not await tenant_has_plan(session, campaign.tenant_id):
+        return "Waiting for an approved plan"
     if not in_calling_window(campaign, now):
         start = max(campaign.window_start_hour, LEGAL_START_HOUR)
         end = min(campaign.window_end_hour, LEGAL_END_HOUR)

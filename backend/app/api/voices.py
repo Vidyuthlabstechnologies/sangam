@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_actor
 from app.api.onboarding import resolve_tenant
+from app.api.plan_access import require_actor_plan
 from app.config import settings
 from app.core import object_store as store
 from app.core.rate_limit import request_limiter
@@ -203,7 +204,7 @@ async def consent_script(
     )
 
 
-@router.post("/clone", response_model=VoiceOut, status_code=201)
+@router.post("/clone", response_model=VoiceOut, status_code=201, dependencies=[Depends(require_actor_plan)])
 async def clone_voice(
     name: str = Form(..., min_length=1, max_length=80),
     language: str = Form(..., max_length=8),
@@ -303,7 +304,7 @@ async def clone_voice(
     return _clone_out(clone)
 
 
-@router.post("/preview")
+@router.post("/preview", dependencies=[Depends(require_actor_plan)])
 async def preview_voice(
     body: PreviewIn,
     session: AsyncSession = Depends(get_session),

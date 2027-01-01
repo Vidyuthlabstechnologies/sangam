@@ -26,6 +26,7 @@ from app.models.agent import Agent, AgentCall, AgentToolCall
 from app.models.phone_line import PhoneLine, PlivoNumber
 from app.models.voice import VoiceClone, VoiceConsentChallenge
 from app.models.dialect import DialectCorpusSample, DialectObservation
+from app.models.phone_verification import PhoneVerification
 
 __all__ = [
     "Workflow", "WorkflowPhase", "WorkflowState", "WaitingEvent",
@@ -52,4 +53,5 @@ __all__ = [
     "PhoneLine", "PlivoNumber",
     "VoiceClone", "VoiceConsentChallenge",
     "DialectObservation", "DialectCorpusSample",
+    "PhoneVerification",
 ]

@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     call_engine_url: Optional[str] = None
     call_engine_secret: Optional[str] = None
     call_engine_timeout_seconds: float = 10.0
+    # Calls, phone numbers and paid AI only for a business with an approved plan
+    # (app/core/plan_access.py).
+    require_approved_plan: bool = True
     # Model the agent builder and the text test use; the engine reads the
     # model from the agent runtime.
     agent_llm_model: str = "sarvam-105b-conversations"
