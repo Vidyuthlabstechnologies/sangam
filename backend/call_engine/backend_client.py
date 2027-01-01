@@ -6,6 +6,8 @@ after the call is best effort and never raises into the call:
 
 - `register_call`: POST /internal/calls -> {call_id, runtime}. Raises BackendError.
 - `post_events`:   POST /internal/calls/{id}/events, retried a couple of times.
+- `report_campaign_call`: POST /campaigns/engine-events, for a campaign call on
+                   an inline agent (no call record to post events to).
 - `run_tool`:      POST /internal/calls/{id}/tools/{name}; on any failure a short
                    fallback line with status "failed".
 - `lookup_line`:   GET /internal/lines/by-number/{digits} -> line or None.
@@ -169,6 +171,26 @@ class BackendClient:
             if attempt < len(EVENT_RETRY_DELAYS):
                 await asyncio.sleep(EVENT_RETRY_DELAYS[attempt])
         log.warning("gave up posting %d events for %s", len(events), call_id)
+        return False
+
+    async def report_campaign_call(self, body: dict[str, Any]) -> bool:
+        """Tell the backend how a campaign call ended. Best effort, like post_events."""
+        if not self.configured:
+            return False
+        contact = body.get("campaign_contact_id")
+        for attempt in range(len(EVENT_RETRY_DELAYS) + 1):
+            try:
+                resp = await self._http().post("/campaigns/engine-events", json=body, timeout=10.0)
+                if resp.status_code < 400:
+                    return True
+                if resp.status_code < 500:
+                    log.warning("backend refused the result for contact %s: %s", contact, resp.status_code)
+                    return False
+            except Exception as exc:  # noqa: BLE001 - best effort
+                log.info("reporting contact %s failed (%s)", contact, exc.__class__.__name__)
+            if attempt < len(EVENT_RETRY_DELAYS):
+                await asyncio.sleep(EVENT_RETRY_DELAYS[attempt])
+        log.warning("gave up reporting the result for contact %s", contact)
         return False
 
     async def run_tool(
