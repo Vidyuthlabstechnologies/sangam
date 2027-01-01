@@ -288,3 +288,28 @@ billed_seconds}`. Both are looked up at run time, so either PR can merge first.
 | `CALL_ENGINE_SECRET` | `sangam-call-engine-secret` / `sangam-staging-call-engine-secret` | for live calls | backend and call engine (same value) |
 | `CALL_ENGINE_URL` | plain env | for `call-me` | backend |
 | `AGENT_LLM_MODEL` | plain env, default `sarvam-105b-conversations` | no | backend (draft writer, text test) |
+
+## Setting up by voice, and versions
+
+`agents` is always what callers get. `agent_versions` keeps a full copy of each
+version (unique on `(agent_id, number)`). A version with no `applied_at` is a
+draft. Saved `PATCH` edits still reach callers at once, and are recorded so they
+can be undone. `version` numbers only go up and may skip (drafts take numbers).
+
+All bodies below are `multipart/form-data` (or form-encoded) with `audio` (16-bit
+WAV from the app, up to 5 minutes; other formats up to 30 seconds) or `text`,
+and `language` (`unknown` to detect).
+
+| Route | Body | Returns |
+|---|---|---|
+| `POST /agents/setup` | words, `direction?`, `business_name?`, `template?`, `publish?` (default true) | `{agent, published, checks, transcript, timings_ms}`, 201. Live only if every check passes |
+| `POST /agents/{id}/changes` | words | `{version, summary, used_ai, checks, ready, transcript, timings_ms}`, 201. A draft; builds on the newest unpublished draft |
+| `GET /agents/{id}/versions` | | `[Version]`: `{number, source, note, said, live, current, draft, outdated, created_at, applied_at}` |
+| `GET /agents/{id}/versions/{n}` | | `Version` plus `config` and `changes: [{field, before, after}]` against what is live |
+| `POST /agents/{id}/versions/{n}/test/chat` | as `/test/chat` | as `/test/chat`, using that version |
+| `POST /agents/{id}/versions/{n}/publish` | | `{agent, version}`. An earlier version is copied to a new number (go back). 409 if a draft is outdated; 422 `{detail: {message, checks}}` |
+| `DELETE /agents/{id}/versions/{n}` | | 204; drafts only |
+
+A check is `{id, ok, detail}`: `instructions`, `says_it_is_ai` (detail is the
+opening line), `only_your_numbers` (no price or number the owner never gave) and
+`test_conversation` (one text turn with app actions switched off).

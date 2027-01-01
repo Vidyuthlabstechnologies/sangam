@@ -116,7 +116,7 @@ def shorten(text: str, max_sentences: int = 2, max_words: int = 35) -> tuple[str
     return " ".join(kept), True
 
 
-def _sentence_unverified(sentence: str, allowed: set[str]) -> list[str]:
+def _sentence_unverified(sentence: str, allowed: set[str], free_up_to: int = FREE_UP_TO) -> list[str]:
     plain = to_ascii_digits(sentence)
     bad = []
     for m in _NUMBER.finditer(plain):
@@ -124,7 +124,7 @@ def _sentence_unverified(sentence: str, allowed: set[str]) -> list[str]:
         if value in allowed:
             continue
         try:
-            small = float(value) <= FREE_UP_TO
+            small = float(value) <= free_up_to
         except ValueError:
             small = False
         # A money word right next to the number ("Rs 5", "5 रुपये", "5%").
@@ -133,6 +133,14 @@ def _sentence_unverified(sentence: str, allowed: set[str]) -> list[str]:
             continue
         bad.append(value)
     return bad
+
+
+def unverified_numbers(text: str, sources: Iterable[str], free_up_to: int = FREE_UP_TO) -> list[str]:
+    """Numbers in `text` that appear in none of `sources`, by the same rule replies are held to."""
+    allowed: set[str] = set()
+    for piece in sources:
+        allowed |= numbers_in(piece)
+    return _sentence_unverified(text or "", allowed, free_up_to)
 
 
 def guard_reply(
