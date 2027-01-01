@@ -11,7 +11,9 @@ Public (Firebase user, tenant through resolve_tenant):
   POST   /agents/{id}/publish         draft -> live
   GET    /agents/{id}/prompt          what the AI is told
   POST   /agents/{id}/test/chat       step 3: a text test turn
-  POST   /agents/{id}/call-me         the agent rings the owner (call engine)
+  POST   /agents/{id}/call-me/code    call a phone and read it a code
+  POST   /agents/{id}/call-me/verify  type the code back to prove the phone
+  POST   /agents/{id}/call-me         the agent rings a verified phone (call engine)
 
 Internal (call engine, X-Call-Engine-Secret):
   GET    /internal/agents/{id}/runtime
@@ -43,8 +45,9 @@ from app.api.dependencies import get_current_actor
 from app.api.onboarding import resolve_tenant
 from app.config import settings
 from app.core import agent_service as svc
-from app.core import campaign_engine
+from app.core import campaign_engine, phone_verification
 from app.core.dialects import live as dialect_live
+from app.core.plan_access import require_tenant_plan
 from app.core.rate_limit import _memory as _rate_window
 from app.db.session import get_session
 from app.models.actor import Actor
@@ -60,6 +63,8 @@ Direction = Literal["inbound", "outbound", "both"]
 _E164 = re.compile(r"^\+[1-9]\d{7,14}$")
 _ID = re.compile(r"^[0-9a-f-]{36}$")
 CALL_ME_PER_HOUR = 5
+# Code calls to one phone, across every business, so nobody can be pestered.
+CODE_CALLS_PER_PHONE_HOUR = 3
 
 
 # ------------------------------------------------------------------- schemas
@@ -375,6 +380,7 @@ async def draft(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     tid = await resolve_tenant(session, actor, body.tenant_id)
+    await require_tenant_plan(session, tid)
     if body.template and body.template != "custom" and templates.get(body.template) is None:
         raise HTTPException(status_code=422, detail="Unknown template")
     return await svc.draft_agent(
@@ -396,6 +402,7 @@ async def redraft(
     fields the owner keeps.
     """
     agent = await _own_agent(session, actor, agent_id)
+    await require_tenant_plan(session, agent.tenant_id)
     body = body or RedraftRequest(description=None, template=None)
     description = (body.description or agent.business_description or agent.knowledge or "").strip()
     if len(description) < 10:
@@ -524,6 +531,7 @@ async def test_chat(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     agent = await _own_agent(session, actor, agent_id)
+    await require_tenant_plan(session, agent.tenant_id)
     call = None
     if body.call_id:
         call = await session.get(AgentCall, body.call_id)
@@ -538,20 +546,16 @@ async def test_chat(
     return await svc.test_turn(session, agent, call, history, body.text, caller=caller)
 
 
-@router.post("/{agent_id}/call-me")
-async def call_me(
-    agent_id: str,
-    body: CallMeRequest,
-    actor: Actor = Depends(get_current_actor),
-    session: AsyncSession = Depends(get_session),
-) -> dict[str, Any]:
+async def _test_phone(
+    session: AsyncSession, actor: Actor, agent_id: str, raw: str
+) -> tuple[Agent, str]:
+    """The checks every call to the owner's phone must pass: plan, setup, hours, do-not-call."""
     agent = await _own_agent(session, actor, agent_id)
-    phone = campaign_engine.normalize_phone(body.phone)
+    await require_tenant_plan(session, agent.tenant_id)
+    phone = campaign_engine.normalize_phone(raw)
     if not phone:
         raise HTTPException(status_code=422, detail="Enter a phone number like 9812345678")
-    base = (settings.call_engine_url or "").rstrip("/")
-    secret = (settings.call_engine_secret or "").strip()
-    if not base or not secret:
+    if not (settings.call_engine_url or "").strip() or not (settings.call_engine_secret or "").strip():
         raise HTTPException(status_code=503, detail="Test calls are not set up yet")
     hour = campaign_engine.ist_now(campaign_engine.now()).hour
     if not campaign_engine.LEGAL_START_HOUR <= hour < campaign_engine.LEGAL_END_HOUR:
@@ -561,18 +565,15 @@ async def call_me(
     )
     if blocked is not None:
         raise HTTPException(status_code=409, detail="This number is on your do-not-call list")
-    # A test call rings a phone the owner holds; the cap keeps it from being
-    # used to ring strangers in bulk.
-    if not _rate_window.allow(f"agents:call-me:{agent.tenant_id}", CALL_ME_PER_HOUR, 3600):
-        raise HTTPException(status_code=429, detail="Too many test calls, try again in an hour")
+    return agent, phone
+
+
+async def _place_engine_call(payload: dict[str, Any]) -> str | None:
+    base = (settings.call_engine_url or "").rstrip("/")
+    secret = (settings.call_engine_secret or "").strip()
     try:
         async with httpx.AsyncClient(timeout=15) as client:
-            r = await client.post(
-                f"{base}/calls",
-                headers={"X-Call-Engine-Secret": secret},
-                json={"agent_id": agent.id, "tenant_id": agent.tenant_id, "to": phone,
-                      "direction": "outbound", "purpose": "test"},
-            )
+            r = await client.post(f"{base}/calls", headers={"X-Call-Engine-Secret": secret}, json=payload)
     except httpx.HTTPError:
         logger.exception("Call engine unreachable")
         raise HTTPException(status_code=502, detail="Could not reach the call engine")
@@ -581,7 +582,65 @@ async def call_me(
                   else None) or "The call engine refused the call"
         raise HTTPException(status_code=502 if r.status_code >= 500 else r.status_code, detail=str(detail)[:200])
     data = r.json()
-    return {"call_id": data.get("call_id") or data.get("id")}
+    return data.get("call_id") or data.get("id")
+
+
+class VerifyPhoneRequest(BaseModel):
+    phone: str = Field(..., max_length=20)
+    code: str = Field(..., pattern=r"^\d{6}$")
+
+
+@router.post("/{agent_id}/call-me/code", status_code=202)
+async def call_me_code(
+    agent_id: str,
+    body: CallMeRequest,
+    actor: Actor = Depends(get_current_actor),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Ring the phone and read it a code, before any agent script may ring it."""
+    agent, phone = await _test_phone(session, actor, agent_id, body.phone)
+    if not (
+        _rate_window.allow(f"agents:call-me-code:{agent.tenant_id}", CALL_ME_PER_HOUR, 3600)
+        and _rate_window.allow(f"agents:call-me-code-phone:{phone}", CODE_CALLS_PER_PHONE_HOUR, 3600)
+    ):
+        raise HTTPException(status_code=429, detail="Too many code calls, try again in an hour")
+    code = await phone_verification.new_code(session, agent.tenant_id, phone)
+    await _place_engine_call(phone_verification.code_call(phone, code))
+    return {"sent": True}
+
+
+@router.post("/{agent_id}/call-me/verify")
+async def call_me_verify(
+    agent_id: str,
+    body: VerifyPhoneRequest,
+    actor: Actor = Depends(get_current_actor),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    agent = await _own_agent(session, actor, agent_id)
+    phone = campaign_engine.normalize_phone(body.phone)
+    if not phone or not await phone_verification.check_code(session, agent.tenant_id, phone, body.code):
+        raise HTTPException(status_code=422, detail="Wrong or expired code. Ask for a new one.")
+    return {"verified": True}
+
+
+@router.post("/{agent_id}/call-me")
+async def call_me(
+    agent_id: str,
+    body: CallMeRequest,
+    actor: Actor = Depends(get_current_actor),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    agent, phone = await _test_phone(session, actor, agent_id, body.phone)
+    if not await phone_verification.is_verified(session, agent.tenant_id, phone):
+        raise HTTPException(status_code=403, detail="Verify this number first: ask for a code call.")
+    # The cap keeps a verified phone from being rung over and over.
+    if not _rate_window.allow(f"agents:call-me:{agent.tenant_id}", CALL_ME_PER_HOUR, 3600):
+        raise HTTPException(status_code=429, detail="Too many test calls, try again in an hour")
+    call_id = await _place_engine_call(
+        {"agent_id": agent.id, "tenant_id": agent.tenant_id, "to": phone,
+         "direction": "outbound", "purpose": "test"}
+    )
+    return {"call_id": call_id}
 
 
 # ------------------------------------------------------------ internal routes
@@ -638,6 +697,8 @@ async def engine_start_call(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     agent = await _agent_for_engine(session, body.agent_id)
+    # No new call, in or out, and no voice test without an approved plan.
+    await require_tenant_plan(session, agent.tenant_id)
     if body.tenant_id and body.tenant_id != agent.tenant_id:
         raise HTTPException(status_code=404, detail="Agent not found")
     if body.channel == "app_test":

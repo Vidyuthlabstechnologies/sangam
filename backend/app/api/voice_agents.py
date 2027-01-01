@@ -65,6 +65,7 @@ from app.core.dialects.classifier import MIN_USEFUL_CONFIDENCE, classify_text
 from app.core.compliance import ai_identity_variables, disclosed_opener
 from app.core.campaign_engine import LEGAL_END_HOUR, LEGAL_START_HOUR, normalize_phone
 from app.core.call_engine_client import engine_configured
+from app.core.plan_access import plan_is_approved, require_tenant_plan
 from app.core.tenants import TenantService
 from app.core.oidc import InvalidAccessToken, link_actor, verify_access_token_async, websocket_token
 from app.core.samvaad import (
@@ -373,6 +374,20 @@ class CallProviderIn(BaseModel):
     call_provider: Literal["samvaad", "own"]
 
 
+class PlanIn(BaseModel):
+    tenant_id: str = Field(..., min_length=1, max_length=100)
+    # None switches calls, numbers and AI off for this business.
+    plan_id: Literal["starter", "growth", "business"] | None
+    valid_until: datetime | None = None
+
+
+class PlanOut(BaseModel):
+    tenant_id: str
+    plan_id: str | None
+    valid_until: datetime | None
+    approved: bool
+
+
 class CallProviderOut(BaseModel):
     tenant_id: str
     call_provider: str
@@ -415,6 +430,25 @@ async def set_call_provider(
     await session.commit()
     logger.info("Tenant %s call provider set to %s by %s", tid, body.call_provider, current_actor.id)
     return CallProviderOut(tenant_id=tid, call_provider=body.call_provider, own_engine_available=engine_configured())
+
+
+@router.put("/plan", response_model=PlanOut)
+async def set_plan(
+    body: PlanIn,
+    session: AsyncSession = Depends(get_session),
+    current_actor: Actor = Depends(get_current_actor),
+):
+    """Approve a business's plan (or withdraw it). Admin only."""
+    _require_admin(current_actor)
+    tid = body.tenant_id.strip().lower()
+    tenant = await TenantService(session).get_or_create(tid, lock=True)
+    until = body.valid_until
+    if until is not None and until.tzinfo is not None:
+        until = until.astimezone(UTC).replace(tzinfo=None)  # stored as naive UTC
+    tenant.plan_id, tenant.plan_valid_until = body.plan_id, until
+    await session.commit()
+    logger.info("Tenant %s plan set to %s by %s", tid, body.plan_id, current_actor.id)
+    return PlanOut(tenant_id=tid, plan_id=body.plan_id, valid_until=until, approved=plan_is_approved(tenant))
 
 
 @router.delete("/bindings/{binding_id}", status_code=204)
@@ -544,6 +578,7 @@ async def place_outbound_call(
     arrive on the webhook and show up on GET /voice-agents/calls/{id}.
     """
     tid = await resolve_tenant(session, current_actor, body.tenant_id)
+    await require_tenant_plan(session, tid)
     binding = await _binding_for(session, tid, body.app_id)
     if not (binding.connection_id and binding.agent_phone_number and binding.app_version):
         raise HTTPException(status_code=409, detail="This agent has no outbound phone number")
@@ -814,6 +849,7 @@ async def voice_session_proxy(
         if dialect and dialects.get_pack(dialect) is None:
             raise HTTPException(status_code=422, detail="Unknown dialect")
         tid = await resolve_tenant(session, actor, tenant_id)
+        await require_tenant_plan(session, tid)
         binding = await _binding_for(session, tid, app_id)
     except HTTPException as exc:
         await session.close()

@@ -43,6 +43,7 @@ from app.api.voice_agents import (
 from app.core import campaign_engine as engine
 from app.core import dialects
 from app.core import compliance
+from app.core.plan_access import require_tenant_plan
 from app.core.tenants import TenantService
 from app.core.samvaad import LANGUAGE_NAMES
 from app.config import settings
@@ -448,6 +449,7 @@ async def start_campaign(
     if by_status.get(ContactStatus.PENDING, 0) == 0:
         raise HTTPException(status_code=409, detail="Upload contacts first")
     if campaign.mode == "live":
+        await require_tenant_plan(session, campaign.tenant_id)
         if not campaign.consent_confirmed:
             raise HTTPException(
                 status_code=409,

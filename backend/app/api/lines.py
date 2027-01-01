@@ -30,6 +30,7 @@ from app.api.dependencies import get_current_actor
 from app.api.internal_auth import require_call_engine_secret
 from app.api.onboarding import _is_admin, resolve_tenant
 from app.core.campaign_engine import normalize_phone
+from app.core.plan_access import require_tenant_plan
 from app.db.session import get_session
 from app.models.actor import Actor
 from app.models.agent import Agent, AgentStatus
@@ -175,6 +176,7 @@ async def create_line(
     current_actor: Actor = Depends(get_current_actor),
 ):
     tid = await resolve_tenant(session, current_actor, body.tenant_id)
+    await require_tenant_plan(session, tid)
     business_number = _indian_number(body.business_number)
     if not business_number:
         raise HTTPException(status_code=422, detail="Enter the business's Indian number, such as 9876543210")

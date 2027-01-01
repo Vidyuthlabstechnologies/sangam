@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_actor
 from app.api.onboarding import _is_admin, resolve_tenant
+from app.api.plan_access import require_actor_plan
 from app.core.campaign_engine import normalize_language, normalize_phone
 from app.core.dialects import get_pack, load_catalog, plan_call, prompt
 from app.core.dialects.classifier import classify_text
@@ -260,7 +261,7 @@ async def get_dialect(pack_id: str, current_actor: Actor = Depends(get_current_a
     return {**pack.model_dump(), "style_guide": prompt.style_guide(pack)}
 
 
-@router.post("/{pack_id}/preview")
+@router.post("/{pack_id}/preview", dependencies=[Depends(require_actor_plan)])
 async def preview_voice(
     pack_id: str,
     gender: str | None = Query(None, pattern="^(female|male)$"),

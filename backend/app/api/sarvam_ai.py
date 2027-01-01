@@ -37,8 +37,9 @@ async def _read_upload(file: UploadFile) -> bytes:
         raise HTTPException(status_code=413, detail="File exceeds the 25 MB limit")
     return data
 from app.api.dependencies import get_current_actor
+from app.api.plan_access import require_actor_plan
 
-router = APIRouter(prefix="/ai", tags=["sarvam-ai"])
+router = APIRouter(prefix="/ai", tags=["sarvam-ai"], dependencies=[Depends(require_actor_plan)])
 
 
 class TTSRequest(BaseModel):
