@@ -86,6 +86,7 @@ async def spec_for(session: AsyncSession, agent: Agent) -> AgentSpec:
         connectors=list(agent.connectors or []),
         transfer_number=agent.transfer_number,
         handover_rules=agent.handover_rules or "",
+        handover_mode=agent.handover_mode or "any",
         record_calls=bool(agent.record_calls),
         max_call_seconds=agent.max_call_seconds,
         version=agent.version,
@@ -302,7 +303,8 @@ async def _dispatch(
     lang = call.language or agent.language  # the call may have moved to the caller's language
     if name == TRANSFER:
         reason = str(args.get("reason", ""))[:200]
-        if agent.transfer_number:
+        urgent = str(args.get("emergency", "")).lower() == "true"
+        if agent.transfer_number and (agent.handover_mode != "emergency_only" or urgent):
             call.handover = {"requested": True, "to": agent.transfer_number, "reason": reason}
             return {
                 "status": "done",

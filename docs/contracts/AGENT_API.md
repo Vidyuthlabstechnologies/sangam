@@ -313,3 +313,17 @@ and `language` (`unknown` to detect).
 A check is `{id, ok, detail}`: `instructions`, `says_it_is_ai` (detail is the
 opening line), `only_your_numbers` (no price or number the owner never gave) and
 `test_conversation` (one text turn with app actions switched off).
+
+## Signup details and handover
+
+| Route | Body | Returns |
+|---|---|---|
+| `GET /onboarding/setup?tenant_id=` | | `{details, legal, handoff, documents, missing, warnings}` |
+| `PUT /onboarding/setup` | `{details?, legal?, handoff?}` | the same. Fields left out stay; empty clears |
+| `POST /onboarding/documents` | multipart `file` (PDF, JPG or PNG, up to 10 MB) | `{kind, read, filled, setup}`. Fills blanks only. The file and its text are not kept; Aadhaar numbers are removed; a PAN is kept masked |
+
+`handoff` is `{forward_emergencies, people: [{name, phone, handles, hours}], emergency_examples: []}`.
+`POST /agents/setup` uses these details and this choice. It sets the agent's
+`handover_mode` to `emergency_only`: `transfer_to_human` then connects only when
+called with `emergency: true`; any other request becomes a message for a
+callback. `handover_mode: "any"` (the default) keeps the old behaviour.

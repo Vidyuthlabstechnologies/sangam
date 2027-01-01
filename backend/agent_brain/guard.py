@@ -34,6 +34,8 @@ _EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]")
 # Small counts ("two minutes", "2 BHK") are fine without a source, unless a
 # money word is next to them.
 FREE_UP_TO = 10
+# India's emergency numbers. A caller in danger must hear them.
+EMERGENCY_NUMBERS = frozenset({"112", "108"})
 
 
 def to_ascii_digits(text: str) -> str:
@@ -129,7 +131,7 @@ def _sentence_unverified(sentence: str, allowed: set[str], free_up_to: int = FRE
             small = False
         # A money word right next to the number ("Rs 5", "5 रुपये", "5%").
         money = bool(_MONEY.search(plain[max(0, m.start() - 6): m.end() + 10]))
-        if small and not money:
+        if (small or value in EMERGENCY_NUMBERS) and not money:
             continue
         bad.append(value)
     return bad

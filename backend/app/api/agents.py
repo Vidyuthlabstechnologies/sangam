@@ -110,6 +110,7 @@ class AgentFields(BaseModel):
     connectors: list[str] | None = Field(None, max_length=30)
     transfer_number: str | None = None
     handover_rules: str | None = Field(None, max_length=1000)
+    handover_mode: Literal["any", "emergency_only"] | None = None
     record_calls: bool | None = None
     max_call_seconds: int | None = Field(None, ge=30, le=1800)
     # Local dialect: "auto" (from where the call goes), "off", or a pack id
@@ -258,6 +259,7 @@ def agent_out(agent: Agent) -> dict[str, Any]:
         "connectors": list(agent.connectors or []),
         "transfer_number": agent.transfer_number,
         "handover_rules": agent.handover_rules or "",
+        "handover_mode": agent.handover_mode or "any",
         "record_calls": bool(agent.record_calls),
         "max_call_seconds": agent.max_call_seconds,
         "dialect_mode": agent.dialect_mode or "auto",

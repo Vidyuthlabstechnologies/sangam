@@ -29,7 +29,7 @@ logger = logging.getLogger("sangam.agents")
 FIELDS: tuple[str, ...] = (
     "name", "business_name", "business_description", "template", "direction", "language",
     "extra_languages", "instructions", "first_line", "greeting", "voice_id", "voice_settings",
-    "facts", "knowledge", "connectors", "transfer_number", "handover_rules", "record_calls",
+    "facts", "knowledge", "connectors", "transfer_number", "handover_rules", "handover_mode", "record_calls",
     "max_call_seconds", "dialect_mode", "dialect_voice",
 )
 

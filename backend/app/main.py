@@ -28,6 +28,7 @@ from app.api.voice import router as voice_router
 from app.api.agent_callbacks import router as agent_callbacks_router
 from app.api.agent_callbacks import webhook_router as agent_webhook_router
 from app.api.onboarding import router as onboarding_router
+from app.api.business_setup import router as business_setup_router
 from app.api.legal import router as legal_router
 from app.api.voice_agents import router as voice_agents_router
 from app.api.voice_agents import webhook_router as voice_agents_webhook_router
@@ -88,6 +89,7 @@ async def _ensure_added_columns() -> None:
         ("agents", "business_description", "TEXT"),
         ("agents", "dialect_mode", "VARCHAR(40)"),
         ("agents", "dialect_voice", "VARCHAR(8)"),
+        ("agents", "handover_mode", "VARCHAR(16)"),
         ("agent_calls", "dialect", "JSON"),
         ("samvaad_call_attempts", "dialect", "VARCHAR(40)"),
         ("samvaad_agent_bindings", "dialect_variants", "JSON"),
@@ -225,6 +227,7 @@ app.include_router(voice_router)
 app.include_router(agent_callbacks_router)
 app.include_router(agent_webhook_router)
 app.include_router(onboarding_router)
+app.include_router(business_setup_router)
 app.include_router(legal_router)
 app.include_router(voice_agents_router)
 app.include_router(voice_agents_webhook_router)

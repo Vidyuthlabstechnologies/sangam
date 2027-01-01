@@ -28,6 +28,7 @@ from app.api.dependencies import get_current_actor
 from app.api.onboarding import resolve_tenant
 from app.core import agent_service as svc
 from app.core import agent_versions as versions
+from app.core import business_setup
 from app.core import spoken_input
 from app.core.plan_access import require_tenant_plan
 from app.db.session import get_session
@@ -141,21 +142,29 @@ async def set_up(
         raise HTTPException(status_code=422, detail="Say a little more about your business")
     transcribed = _ms(started)
 
+    # What was typed or scanned at signup is part of what the owner has told us.
+    signup = await business_setup.get(session, tid)
+    known = business_setup.context(signup)
+    described = f"{said}\n\n{known}".strip()[:8000]
+    business_name = business_name or ((signup.details or {}).get("business_name") if signup else None)
+
     draft = await svc.draft_agent(
-        session, tid, said, _agent_language(language, heard), direction, template, business_name
+        session, tid, described, _agent_language(language, heard), direction, template, business_name
     )
     written = _ms(started)
     values = {k: draft[k] for k in versions.FIELDS if k in draft}
+    if signup and signup.handoff:
+        values.update(business_setup.handover_for(signup.handoff))
     agent = Agent(tenant_id=tid, created_by=str(actor.id), status=AgentStatus.DRAFT, version=1, **values)
     session.add(agent)
     await session.flush()
     await session.refresh(agent)
     versions.add(session, agent, number=1, config=versions.snapshot(agent),
                  source="voice" if audio is not None else "created", note="Created",
-                 said=said, by=str(actor.id), applied=True)
+                 said="\n".join([described, agent.handover_rules]), by=str(actor.id), applied=True)
     await session.commit()
 
-    checks = await versions.check(session, agent, versions.snapshot(agent), said=said)
+    checks = await versions.check(session, agent, versions.snapshot(agent))
     live = publish and versions.passed(checks)
     if live:
         agent.status = AgentStatus.LIVE

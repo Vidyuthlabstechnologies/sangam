@@ -34,7 +34,9 @@ def _fn(name: str, description: str, properties: dict[str, Any], required: list[
     }
 
 
-def builtin_tools(language: str, *, outcomes: list[str], has_knowledge: bool) -> list[dict[str, Any]]:
+def builtin_tools(
+    language: str, *, outcomes: list[str], has_knowledge: bool, emergency_only: bool = False
+) -> list[dict[str, Any]]:
     tools = [
         _fn(
             TRANSFER,
@@ -74,7 +76,19 @@ def builtin_tools(language: str, *, outcomes: list[str], has_knowledge: bool) ->
             ["summary", "outcome"],
         ),
     ]
-    tools[0]["x_sangam"] = {"kind": "builtin", "filler": line(TRANSFER_LINES, language), "timeout_s": 3}
+    if emergency_only:
+        tools[0] = _fn(
+            TRANSFER,
+            "Connect the caller to a person ONLY for an emergency, as the handover rules describe, or "
+            "when you cannot tell whether it is one. For anything else do not call this: take their "
+            "message and say the team will call back. Say nothing else first.",
+            {"reason": {"type": "string", "description": "Why, in a few words."},
+             "emergency": {"type": "boolean", "description": "True only for an emergency."}},
+            ["reason", "emergency"],
+        )
+    # No "connecting you" filler when the call may turn out to be a message.
+    filler = "" if emergency_only else line(TRANSFER_LINES, language)
+    tools[0]["x_sangam"] = {"kind": "builtin", "filler": filler, "timeout_s": 3}
     tools[1]["x_sangam"] = {"kind": "builtin", "filler": "", "timeout_s": 2}
     tools[2]["x_sangam"] = {"kind": "builtin", "filler": "", "timeout_s": 2}
     if has_knowledge:
