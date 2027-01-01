@@ -485,7 +485,7 @@ async def on_engine_call_ended(
     await session.refresh(contact)
     final_vars = outcome.get("final_vars")
     final_vars = dict(final_vars) if isinstance(final_vars, Mapping) else None
-    opted_out = bool(final_vars) and _truthy(final_vars.get("opt_out", ""))
+    opted_out = final_vars is not None and _truthy(final_vars.get("opt_out", ""))
     if campaign.mode != "live" or contact.status != ContactStatus.DIALING:
         # A late report (the call was already written off) must not lose "stop calling".
         if opted_out and campaign.mode == "live":
