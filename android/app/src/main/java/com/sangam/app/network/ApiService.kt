@@ -318,6 +318,7 @@ data class VoiceNarrationRequestDto(
     val transcript: String,
     val language_code: String = "kn-IN",
     val mascot_id: String = "v1",
+    val category_id: String? = null,
 )
 
 data class ComposioConnectRequestDto(
@@ -360,6 +361,9 @@ interface SangamOnboardingApi {
     /** The caller's business profile (name, number, language). No money fields. */
     @GET("/onboarding/business/me")
     suspend fun getMyBusiness(): Map<String, Any>
+
+    @GET("/onboarding/agent/me")
+    suspend fun getMyAgent(): Map<String, Any>
 
     @GET("/onboarding/viral-kit/{tenantId}")
     suspend fun getViralKit(@Path("tenantId") tenantId: String): Map<String, Any>

@@ -214,6 +214,7 @@ fun OnboardingWizardScreen(
     var targetUrl by remember { mutableStateOf("") }
     var urlError by remember { mutableStateOf<String?>(null) }
     var description by remember { mutableStateOf("") }
+    var boardText by remember { mutableStateOf("") }
     var statusBanner by remember {
         mutableStateOf(str(R.string.paste_your_website_or_google_maps))
     }
@@ -236,6 +237,15 @@ fun OnboardingWizardScreen(
             (w["primary_language"] as? String)?.takeIf { it.isNotBlank() }?.let { code ->
                 defaultLanguage = code
                 if (pickedLanguage == null && AGENT_LANGUAGES.any { it.first == code }) selectedLanguage = code
+            }
+            try {
+                val agent = ApiClient.onboardingApi.getMyAgent()
+                (agent["business_name"] as? String)?.takeIf { it.isNotBlank() }?.let { name ->
+                    deployedBusiness = name
+                    statusBanner = str(R.string.saved_agent_ready, name)
+                }
+            } catch (_: Exception) {
+                // First visit: no compiled agent yet.
             }
         } catch (e: Exception) {
             statusBanner = friendlyError(e, str(R.string.load_your_agent))
@@ -336,10 +346,44 @@ fun OnboardingWizardScreen(
                         transcript = text,
                         language_code = selectedLanguage,
                         mascot_id = selectedMascot,
+                        category_id = selectedPack,
                     )
                 )
                 currentPose = "celebration"
                 // A business that already has its number is live; say so instead of promising setup.
+                statusBanner = deployedPhone?.let { str(R.string.agent_updated_calls_use_it, displayPhone(it)) }
+                    ?: str(R.string.your_agent_ready_number_next)
+            } catch (e: Exception) {
+                currentPose = "guidance"
+                statusBanner = friendlyError(e, str(R.string.build_your_agent))
+            }
+            isBusy = false
+        }
+    }
+
+    fun buildFromBoard() {
+        val text = boardText.trim()
+        if (text.length < 8) {
+            statusBanner = str(R.string.paste_the_shop_board_text)
+            return
+        }
+        scope.launch {
+            isBusy = true
+            currentPose = "scanning"
+            statusBanner = str(R.string.building_your_agent_from_your_description)
+            try {
+                val res = ApiClient.onboardingApi.ingestImageOcr(
+                    mapOf(
+                        "extracted_text" to text,
+                        "filename" to "shop_board.jpg",
+                        "languages" to listOf(selectedLanguage, "en-IN").distinct(),
+                        "mascot_id" to selectedMascot,
+                        "category_id" to (selectedPack ?: ""),
+                    )
+                )
+                currentPose = "celebration"
+                val biz = res["business_name"]?.toString()?.takeIf { it.isNotBlank() }
+                if (biz != null) deployedBusiness = biz
                 statusBanner = deployedPhone?.let { str(R.string.agent_updated_calls_use_it, displayPhone(it)) }
                     ?: str(R.string.your_agent_ready_number_next)
             } catch (e: Exception) {
@@ -565,6 +609,29 @@ fun OnboardingWizardScreen(
                             .heightIn(min = 48.dp),
                     ) {
                         Text(str(R.string.build_from_my_description))
+                    }
+
+                    Text(
+                        str(R.string.or_paste_shop_board_text),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SangamZinc,
+                    )
+                    OutlinedTextField(
+                        value = boardText,
+                        onValueChange = { boardText = it },
+                        label = { Text(str(R.string.shop_board_or_menu_text)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    )
+                    SecondaryButton(
+                        onClick = { buildFromBoard() },
+                        enabled = !isBusy,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                    ) {
+                        Text(str(R.string.build_from_shop_board))
                     }
 
                     Text(str(R.string.type_of_business_optional), style = MaterialTheme.typography.labelLarge, color = SangamZinc)

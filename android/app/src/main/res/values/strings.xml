@@ -163,6 +163,11 @@
     <string name="website_or_google_maps_link">Website or Google Maps link</string>
     <string name="build_my_agent_from_this_link">Build my agent from this link</string>
     <string name="no_website_describe_your_business_instead">No website? Describe your business instead.</string>
+    <string name="or_paste_shop_board_text">Or paste the shop board, menu, or brochure text.</string>
+    <string name="shop_board_or_menu_text">Shop board or menu text</string>
+    <string name="build_from_shop_board">Build from shop board text</string>
+    <string name="paste_the_shop_board_text">Paste the name, phone, and services from the board.</string>
+    <string name="saved_agent_ready">Your saved agent for %1$s is ready.</string>
     <string name="what_you_sell_timings_area">What you sell, timings, area</string>
     <string name="build_from_my_description">Build from my description</string>
     <string name="type_of_business_optional">Type of business (optional)</string>

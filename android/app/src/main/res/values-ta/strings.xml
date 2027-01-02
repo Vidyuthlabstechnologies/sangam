@@ -163,6 +163,11 @@
     <string name="no_website_describe_your_business_instead">இணையதளம் இல்லையா? உங்கள் தொழிலை விவரியுங்கள்.</string>
     <string name="what_you_sell_timings_area">என்ன விற்கிறீர்கள், நேரம், பகுதி</string>
     <string name="build_from_my_description">என் விவரத்திலிருந்து உருவாக்கு</string>
+    <string name="or_paste_shop_board_text">அல்லது கடை பலகை, மெனு அல்லது சிற்றேட்டின் உரையை ஒட்டவும்.</string>
+    <string name="shop_board_or_menu_text">கடை பலகை அல்லது மெனு உரை</string>
+    <string name="build_from_shop_board">பலகை உரையிலிருந்து உருவாக்கு</string>
+    <string name="paste_the_shop_board_text">பலகையிலிருந்து பெயர், தொலைபேசி மற்றும் சேவைகளை ஒட்டவும்.</string>
+    <string name="saved_agent_ready">%1$s க்கான உங்கள் சேமித்த முகவர் தயார்.</string>
     <string name="type_of_business_optional">தொழில் வகை (விருப்பம்)</string>
     <string name="step_2">படி 2</string>
     <string name="choose_how_your_agent_looks">உங்கள் ஏஜெண்ட் எப்படித் தோன்ற வேண்டும் எனத் தேர்ந்தெடுங்கள்</string>

@@ -163,6 +163,11 @@
     <string name="no_website_describe_your_business_instead">ୱେବସାଇଟ ନାହିଁ? ତା\' ବଦଳରେ ବ୍ୟବସାୟ ବର୍ଣ୍ଣନା କରନ୍ତୁ।</string>
     <string name="what_you_sell_timings_area">ଆପଣ କ\'ଣ ବିକ୍ରି କରନ୍ତି, ସମୟ, ଅଞ୍ଚଳ</string>
     <string name="build_from_my_description">ମୋ ବର୍ଣ୍ଣନାରୁ ତିଆରି କରନ୍ତୁ</string>
+    <string name="or_paste_shop_board_text">କିମ୍ବା ଦୋକାନ ବୋର୍ଡ, ମେନୁ କିମ୍ବା ବ୍ରୋଚରର ଲେଖା ପେଷ୍ଟ କରନ୍ତୁ।</string>
+    <string name="shop_board_or_menu_text">ଦୋକାନ ବୋର୍ଡ କିମ୍ବା ମେନୁ ଲେଖା</string>
+    <string name="build_from_shop_board">ବୋର୍ଡ ଲେଖାରୁ ତିଆରି କରନ୍ତୁ</string>
+    <string name="paste_the_shop_board_text">ବୋର୍ଡରୁ ନାମ, ଫୋନ ଏବଂ ସେବା ପେଷ୍ଟ କରନ୍ତୁ।</string>
+    <string name="saved_agent_ready">%1$s ପାଇଁ ଆପଣଙ୍କ ସଞ୍ଚିତ ଏଜେଣ୍ଟ ପ୍ରସ୍ତୁତ।</string>
     <string name="type_of_business_optional">ବ୍ୟବସାୟର ପ୍ରକାର (ଇଚ୍ଛାଧୀନ)</string>
     <string name="step_2">ପଦକ୍ଷେପ 2</string>
     <string name="choose_how_your_agent_looks">ଆପଣଙ୍କ ଏଜେଣ୍ଟ କିପରି ଦେଖାଯିବ ବାଛନ୍ତୁ</string>
