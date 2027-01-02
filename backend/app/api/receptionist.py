@@ -65,6 +65,27 @@ def unsafe(value: str) -> bool:
     )
 
 
+_HOSPITAL = re.compile(
+    r"(?i)(?<!\w)(?:hospital|अस्पताल|ಆಸ್ಪತ್ರೆ|ఆసుపత్రి|மருத்துவமனை)(?!\w)"
+)
+_CLINICAL = re.compile(
+    r"(?i)(?<!\w)(?:emergency|icu|surgery|surgical|treatment|diagnose|diagnosis|"
+    r"casualty|trauma|ventilator|available doctors?|doctors? available)(?!\w)"
+)
+_HOSPITAL_WARNING = (
+    "Hospital reception keeps administrative answers. "
+    "Treatment, emergency capability and doctor availability stay off this desk."
+)
+
+
+def hospital_desk(name: str, *parts: str) -> bool:
+    return bool(_HOSPITAL.search(" ".join((name, *parts))))
+
+
+def clinical_claim(label: str, value: str) -> bool:
+    return bool(_CLINICAL.search(f"{label} {value}"))
+
+
 class Review(BaseModel):
     business_name: str = Field(min_length=1, max_length=120)
     language: str = Field(max_length=12)
@@ -281,6 +302,11 @@ async def preview(
             suggest("Contact", profile.primary_phone, "Website")
             for faq in profile.faqs:
                 suggest(faq["question"], faq["answer"], "Website FAQ")
+    if hospital_desk(name, words, url, *(h["label"] + " " + h["value"] for h in hints)):
+        kept = [h for h in hints if not clinical_claim(h["label"], h["value"])]
+        if len(kept) != len(hints):
+            warnings.append(_HOSPITAL_WARNING)
+        hints = kept
     missing = []
     if not name or unsafe(name):
         name = ""
@@ -343,6 +369,10 @@ async def approve(
         raise HTTPException(
             422, "Check the name and keep just one answer per question."
         )
+    if hospital_desk(name, *(f"{f.label} {f.value}" for f in body.facts)) and any(
+        clinical_claim(f.label, f.value) for f in body.facts
+    ):
+        raise HTTPException(422, _HOSPITAL_WARNING)
     if body.version:
         desk, agent = await current(session, tid, lock=True)
         if agent.version != body.version:

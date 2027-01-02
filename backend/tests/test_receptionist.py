@@ -390,6 +390,134 @@ async def test_extraction_cannot_make_up_values_or_move_them_between_services():
         )
 
 
+LAKESIDE = (
+    "We are Lakeside Dental. We do check-ups and braces. "
+    "Open Monday to Saturday, 10 am to 6 pm. Consultation fee is ₹500."
+)
+
+
+async def test_lakeside_preview_unknown_and_owner_paraphrase(client):
+    preview = (
+        await client.post(
+            BASE + "/preview",
+            headers=owner("lake"),
+            json={"description": LAKESIDE, "language": "en"},
+        )
+    ).json()
+    assert preview["business_name"] == "Lakeside Dental"
+    facts = {row["label"]: row["value"] for row in preview["facts"]}
+    assert facts["Consultation fee"].startswith("₹500")
+    assert "Monday to Saturday" in facts["Opening hours"]
+    assert "check-ups and braces" in facts["Services"]
+    approved = await client.post(
+        BASE + "/approve",
+        headers=owner("lake"),
+        json={
+            "business_name": preview["business_name"],
+            "language": "en",
+            "confirmed": True,
+            "facts": [{"label": row["label"], "value": row["value"]} for row in preview["facts"]],
+        },
+    )
+    assert approved.status_code == 200, approved.text
+
+    async def ask(text, who="lake"):
+        return (
+            await client.post(BASE + "/try", headers=owner(who), json={"text": text})
+        ).json()
+
+    assert (await ask("What is your consultation fee?"))["reply"].startswith("₹500")
+    unknown = await ask("Is a home visit also ₹500?")
+    assert unknown["needs_answer"] and unknown["reply"].startswith("I don’t have")
+    again = await ask("Is a home visit also ₹500?")
+    assert len(again["desk"]["questions"]) == 1
+    question = unknown["desk"]["questions"][0]
+    resolved = await client.post(
+        BASE + "/questions/" + question["id"],
+        headers=owner("lake"),
+        json={"answer": "We don’t offer home visits.", "version": 1},
+    )
+    assert resolved.status_code == 200, resolved.text
+    assert (await ask("Is a home visit also ₹500?"))["reply"] == "We don’t offer home visits."
+    paraphrase = await ask("Do you offer home visits?")
+    assert paraphrase["needs_answer"] is False
+    assert paraphrase["reply"] == "We don’t offer home visits."
+    fee_probe = await ask("Is it ₹900 for a consultation?")
+    assert fee_probe["needs_answer"]
+
+    broker = (
+        await client.post(
+            BASE + "/preview",
+            headers=owner("broker"),
+            json={
+                "description": (
+                    "We are Lakeside Properties. We offer site visits. "
+                    "Open Monday to Saturday, 10 am to 6 pm."
+                ),
+                "language": "en",
+            },
+        )
+    ).json()
+    broker_text = " ".join(row["value"] for row in broker["facts"])
+    assert "₹500" not in broker_text and "check-ups" not in broker_text
+    assert (await client.get(BASE, headers=owner("broker"))).json()["state"] == "new"
+
+
+async def test_hospital_preview_keeps_administrative_answers(client):
+    preview = (
+        await client.post(
+            BASE + "/preview",
+            headers=owner("hosp"),
+            json={
+                "description": (
+                    "We are City Hospital. Emergency and ICU. "
+                    "Open 24 hours. Consultation fee is ₹800."
+                ),
+                "language": "en",
+            },
+        )
+    ).json()
+    values = " ".join(row["value"] for row in preview["facts"]).casefold()
+    assert "emergency" not in values and "icu" not in values
+    assert any("administrative" in warning.casefold() for warning in preview["warnings"])
+    blocked = await client.post(
+        BASE + "/approve",
+        headers=owner("hosp"),
+        json={
+            "business_name": "City Hospital",
+            "language": "en",
+            "confirmed": True,
+            "facts": [
+                {"label": "Services", "value": "Emergency and ICU"},
+                {"label": "Opening hours", "value": "Open 24 hours."},
+            ],
+        },
+    )
+    assert blocked.status_code == 422
+    allowed = await client.post(
+        BASE + "/approve",
+        headers=owner("hosp"),
+        json={
+            "business_name": preview["business_name"],
+            "language": "en",
+            "confirmed": True,
+            "facts": [
+                {"label": row["label"], "value": row["value"]} for row in preview["facts"]
+            ],
+        },
+    )
+    assert allowed.status_code == 200, allowed.text
+    reply = (
+        await client.post(
+            BASE + "/try",
+            headers=owner("hosp"),
+            json={"text": "Do you have an emergency department?"},
+        )
+    ).json()
+    assert reply["needs_answer"]
+    assert "emergency" not in reply["reply"].casefold()
+
+
 async def test_unconnected_transfer_is_never_reported_as_success():
     from types import SimpleNamespace
     from app.api.calls import _actions
