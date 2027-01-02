@@ -99,6 +99,20 @@ On a mobile number, forwarding is set from the phone (`**21*<line>#` for all
 calls, `**67*` busy, `**61*` unanswered, `**62*` unreachable; `##002#` cancels).
 Forwarded minutes may be charged by the business's own operator.
 
+## Vobiz
+
+A business that passed its identity check has its own Vobiz sub-account and
+number. Before each call the engine asks the backend
+(`GET /internal/phone-number?tenant_id=`) and then dials, hands over and hangs
+up with that sub-account's keys, on the `/vobiz/*` routes. A business whose
+number is not ready gets a 409 and is not dialled.
+
+The engine needs `VOBIZ_AUTH_ID` and `VOBIZ_AUTH_TOKEN` (the main account,
+which signs every webhook). `VOBIZ_FROM_NUMBER` is optional, for calls that are
+not from a business's own number. The backend points each number at
+`<engine>/vobiz/inbound`, so its `CALL_ENGINE_URL` must be the engine's
+`CALL_ENGINE_PUBLIC_URL`.
+
 ## Handing a call to a person
 
 Give the agent a `handover_number` (Indian, `+91XXXXXXXXXX`). The model then

@@ -289,6 +289,18 @@ billed_seconds}`. Both are looked up at run time, so either PR can merge first.
 | `CALL_ENGINE_URL` | plain env | for `call-me` | backend |
 | `AGENT_LLM_MODEL` | plain env, default `sarvam-105b-conversations` | no | backend (draft writer, text test) |
 
+## A business's own number
+
+| Route | Who | What |
+|---|---|---|
+| `GET /onboarding/phone` | app | `status` (`not_started`, `identity_check_pending`, `identity_check_failed`, `payment_needed`, `setting_up`, `ready`), `message`, `number` |
+| `POST /onboarding/phone` | app | `{business_type?, email?}`; returns `verification_url`, the Vobiz identity check |
+| `POST /onboarding/phone/retry` | app | a new identity check page |
+| `GET /internal/phone-number?tenant_id=` | call engine | `{status: "none"}`, `{status: "blocked", reason}` or `{status: "ready", caller_id, auth_id, auth_token}` |
+
+The number is rented only after the check has passed and a plan is paid. The
+campaign tick re-reads checks still open, in case Vobiz's webhook is missed.
+
 ## Setting up by voice, and versions
 
 `agents` is always what callers get. `agent_versions` keeps a full copy of each

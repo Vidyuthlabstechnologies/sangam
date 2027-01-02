@@ -413,10 +413,10 @@
     <string name="go_live">લાઇવ કરો</string>
     <string name="your_business_number_is_live">તમારો વ્યવસાય નંબર લાઇવ છે.</string>
     <string name="get_your_business_number">તમારો વ્યવસાય નંબર મેળવો</string>
-    <string name="team_assigns_your_number">પહેલા Google Playથી ચુકવણી કરો. Play ચુકવણીની પુષ્ટિ કરે પછી અમે Vobiz પાસેથી તમારો +91 નંબર ભાડે લઈએ છીએ અને લાઇવ કૉલ ચાલુ કરીએ છીએ. એજન્ટ બનાવવું મફત રહે છે.</string>
+    <string name="team_assigns_your_number">પહેલા તમારો વ્યવસાય ચકાસો, પછી Google Playથી ચુકવણી કરો. પછી અમે Vobiz પાસેથી તમારો પોતાનો +91 નંબર ભાડે લઈએ છીએ અને લાઇવ કૉલ ચાલુ કરીએ છીએ. એજન્ટ બનાવવું મફત રહે છે.</string>
     <string name="write_to_get_your_number">તમારો નંબર મેળવવા %1$s પર લખો.</string>
     <string name="email_us_to_go_live">લાઇવ થવા ઇમેઇલ કરો</string>
-    <string name="number_appears_once_set_up">Play ચુકવણીની પુષ્ટિ કરે પછી તમારો +91 નંબર અહીં દેખાશે.</string>
+    <string name="number_appears_once_set_up">તમારો વ્યવસાય ચકાસાય અને Play ચુકવણીની પુષ્ટિ કરે પછી તમારો +91 નંબર અહીં દેખાશે.</string>
     <string name="phone_number_hint">10 અંકનો મોબાઇલ નંબર, વિદેશ માટે +દેશ કોડ</string>
     <string name="phone_number_not_valid">આ સાચો નંબર લાગતો નથી</string>
     <string name="calling_not_switched_on">પહેલા Google Playથી ચુકવણી કરો. ચુકવણી પછી અમે નંબર લઈએ છીએ અને કૉલ શરૂ કરીએ છીએ.</string>
@@ -476,4 +476,24 @@
     <string name="bs_export_action">પરિણામ એક્સપોર્ટ ન થયા</string>
     <string name="bs_export_results">પરિણામ એક્સપોર્ટ કરો (CSV)</string>
     <string name="nav_workflows">વર્કફ્લો</string>
+    <string name="verify_your_business">તમારો વ્યવસાય ચકાસો</string>
+    <string name="verify_business_hint">અમારી ફોન કંપની Vobiz પોતાના પેજ પર તમારા દસ્તાવેજો ચકાસે છે: PAN, અને Aadhaar અથવા GST. Sangamitra તમારો Aadhaar નંબર ક્યારેય જોતું નથી.</string>
+    <string name="what_kind_of_business">આ કયા પ્રકારનો વ્યવસાય છે?</string>
+    <string name="email_for_the_check">ઇમેઇલ (ખાલી રાખો તો એકાઉન્ટનું)</string>
+    <string name="documents_being_checked">Vobiz તમારા દસ્તાવેજો ચકાસી રહ્યું છે.</string>
+    <string name="identity_check_failed">ચકાસણી સફળ ન થઈ. ફરી ખોલો અને દસ્તાવેજો ફરીથી અપલોડ કરો.</string>
+    <string name="identity_check_failed_for">આની ચકાસણી સફળ ન થઈ: %1$s. ફરી ખોલીને પ્રયાસ કરો.</string>
+    <string name="open_the_check_again">ચકાસણી ફરી ખોલો</string>
+    <string name="verified_choose_a_plan">તમારો વ્યવસાય ચકાસાઈ ગયો છે. નંબર મેળવવા પ્લાન પસંદ કરો.</string>
+    <string name="number_being_set_up">તમારો નંબર સેટ થઈ રહ્યો છે. થોડી મિનિટ લાગશે.</string>
+    <string name="business_individual">વ્યક્તિગત</string>
+    <string name="business_proprietorship">એકમાત્ર માલિકી</string>
+    <string name="business_private_limited">Private limited company</string>
+    <string name="business_llp">LLP</string>
+    <string name="business_partnership">ભાગીદારી</string>
+    <string name="business_public_limited">Public limited company</string>
+    <string name="business_trust">ટ્રસ્ટ</string>
+    <string name="business_society">સોસાયટી</string>
+    <string name="business_huf">Hindu undivided family (HUF)</string>
+    <string name="business_government">સરકારી</string>
 </resources>
