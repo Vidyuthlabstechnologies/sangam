@@ -11,7 +11,7 @@ import socket
 from dataclasses import dataclass, field, asdict
 
 from typing import Any, Dict, List, Optional
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin, urlparse, urlunparse
 
 import httpx
 
@@ -423,7 +423,14 @@ def validate_safe_public_url(raw_url: str) -> str:
 
     try:
         ip = ipaddress.ip_address(host)
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+        if (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_reserved
+            or ip.is_multicast
+            or not ip.is_global
+        ):
             raise ValueError("SSRF guard: private or reserved IP ranges are not permitted")
     except ValueError as exc:
         if "SSRF guard" in str(exc):
@@ -449,12 +456,15 @@ def _is_public_ip(value: str) -> bool:
     return ip.is_global and not (ip.is_multicast or ip.is_reserved or ip.is_loopback or ip.is_link_local)
 
 
-async def _assert_resolves_public(host: str, port: int) -> None:
-    """Every address the name resolves to must be public.
+async def _assert_resolves_public(host: str, port: int) -> str:
+    """Every address the name resolves to must be public. Returns one of them.
 
     The hostname check in validate_safe_public_url cannot see a DNS name that
     points at 10.x, 127.x or the metadata server (169.254.169.254), nor a
     numeric form such as 2130706433. Resolving catches all of those.
+
+    The returned address is the one the fetch connects to, so a later DNS
+    answer cannot swap in a private address after this check.
     """
     loop = asyncio.get_running_loop()
     try:
@@ -464,6 +474,22 @@ async def _assert_resolves_public(host: str, port: int) -> None:
     addresses = {str(info[4][0]) for info in infos}
     if not addresses or not all(_is_public_ip(a) for a in addresses):
         raise ValueError("SSRF guard: private or reserved IP ranges are not permitted")
+    return sorted(addresses)[0]
+
+
+def _pin_url_to_ip(url: str, ip: str) -> str:
+    parsed = urlparse(url)
+    host = f"[{ip}]" if ":" in ip else ip
+    netloc = host if parsed.port is None else f"{host}:{parsed.port}"
+    return urlunparse((parsed.scheme, netloc, parsed.path or "/", parsed.params, parsed.query, parsed.fragment))
+
+
+def _host_header(parsed) -> str:
+    host = parsed.hostname or ""
+    default_port = 443 if parsed.scheme == "https" else 80
+    if parsed.port and parsed.port != default_port:
+        return f"{host}:{parsed.port}"
+    return host
 
 
 async def fetch_public_page(url: str) -> str:
@@ -471,14 +497,24 @@ async def fetch_public_page(url: str) -> str:
 
     Redirects are followed by hand so a public page cannot bounce the fetch to
     an internal address, and the body is streamed so a huge or endless response
-    cannot exhaust memory.
+    cannot exhaust memory. Each hop connects to the address that just passed
+    the public-IP check, with Host and TLS set to the original name.
     """
     current = validate_safe_public_url(url)
     async with httpx.AsyncClient(follow_redirects=False, timeout=15.0) as client:
         for _ in range(_MAX_REDIRECTS + 1):
             parsed = urlparse(current)
-            await _assert_resolves_public(parsed.hostname or "", parsed.port or (443 if parsed.scheme == "https" else 80))
-            async with client.stream("GET", current, headers={"Accept": "text/html,*/*;q=0.5"}) as resp:
+            pinned_ip = await _assert_resolves_public(
+                parsed.hostname or "", parsed.port or (443 if parsed.scheme == "https" else 80)
+            )
+            request_url = _pin_url_to_ip(current, pinned_ip)
+            headers = {"Accept": "text/html,*/*;q=0.5", "Host": _host_header(parsed)}
+            async with client.stream(
+                "GET",
+                request_url,
+                headers=headers,
+                extensions={"sni_hostname": parsed.hostname},
+            ) as resp:
                 if resp.is_redirect:
                     location = resp.headers.get("location")
                     if not location:

@@ -10,6 +10,7 @@ import uuid
 import pytest
 from sqlalchemy import select
 
+from app.config import settings
 from app.core import onboarding_engine
 from app.core.middleware import is_ai_path
 from app.core.tenants import TenantService
@@ -293,7 +294,7 @@ async def test_url_fetch_rechecks_every_redirect(monkeypatch):
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (resolved[host], port))]
 
     def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.host == "public.example.com":
+        if request.headers.get("host") == "public.example.com":
             return httpx.Response(302, headers={"location": "http://evil-redirect.example.com/admin"})
         return httpx.Response(200, text="internal secrets")
 
@@ -332,6 +333,93 @@ async def test_url_fetch_caps_the_body(monkeypatch):
     )
     body = await onboarding_engine.fetch_public_page("https://big.example.com/")
     assert len(body) == onboarding_engine._MAX_PAGE_BYTES
+
+
+@pytest.mark.asyncio
+async def test_url_fetch_connects_to_the_address_that_passed_the_check(monkeypatch):
+    import asyncio
+    import socket
+
+    import httpx
+
+    lookups = {"n": 0}
+
+    async def fake_getaddrinfo(host, port, **kwargs):
+        lookups["n"] += 1
+        address = "93.184.216.34" if lookups["n"] == 1 else "10.1.2.3"
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, port))]
+
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["host"] = request.url.host
+        seen["header"] = request.headers.get("host")
+        return httpx.Response(200, text="ok")
+
+    monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", fake_getaddrinfo)
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        onboarding_engine.httpx,
+        "AsyncClient",
+        lambda *a, **k: real_client(*a, **{**k, "transport": httpx.MockTransport(handler)}),
+    )
+    body = await onboarding_engine.fetch_public_page("https://rebind.example.com/")
+    assert body == "ok"
+    assert seen["host"] == "93.184.216.34"
+    assert seen["header"] == "rebind.example.com"
+    assert lookups["n"] == 1
+
+
+def test_literal_cgnat_addresses_are_rejected():
+    with pytest.raises(ValueError, match="SSRF"):
+        onboarding_engine.validate_safe_public_url("https://100.64.0.1/")
+
+
+@pytest.mark.asyncio
+async def test_capability_register_refuses_a_private_endpoint(client):
+    headers, _ = await _user(client, "cap-owner")
+    resp = await client.post(
+        "/capabilities/register",
+        json={
+            "name": "Internal",
+            "description": "no",
+            "service_type": "http",
+            "endpoint_url": "http://127.0.0.1/admin",
+        },
+        headers=headers,
+    )
+    assert resp.status_code == 422
+
+
+def test_production_webhook_urls_ignore_the_request_host(monkeypatch):
+    from fastapi import HTTPException
+    from starlette.requests import Request
+
+    from app.core.public_url import public_api_base
+
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "public_base_url", None)
+    request = Request(
+        {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "https",
+            "path": "/voice-agents/calls",
+            "raw_path": b"/voice-agents/calls",
+            "query_string": b"",
+            "headers": [(b"host", b"evil.example")],
+            "client": ("203.0.113.10", 1234),
+            "server": ("evil.example", 443),
+        }
+    )
+    with pytest.raises(HTTPException) as raised:
+        public_api_base(request)
+    assert raised.value.status_code == 503
+
+    monkeypatch.setattr(settings, "public_base_url", "https://api.sangamitra.example")
+    assert public_api_base(request) == "https://api.sangamitra.example"
 
 
 # --------------------------------------------------------------- rate limits
