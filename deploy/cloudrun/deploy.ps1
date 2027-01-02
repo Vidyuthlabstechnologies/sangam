@@ -410,6 +410,15 @@ foreach ($envName in $ProviderSecrets.Keys) {
     }
     if (Test-Secret $secretName) { $providerRefs += $envName }
 }
+# The Play service account is a JSON file, stored by launch.ps1 -PlayServiceAccountFile.
+if (-not $Staging -and -not $DryRun) {
+    $playSecret = 'sangam-play-service-account'
+    if (-not (Test-Secret $playSecret)) {
+        throw "Missing $playSecret. Run deploy/launch/launch.ps1 -Keys -PlayServiceAccountFile <path to the JSON key>."
+    }
+    $ProviderSecrets['PLAY_SERVICE_ACCOUNT_JSON'] = $playSecret
+    $providerRefs += 'PLAY_SERVICE_ACCOUNT_JSON'
+}
 $missingProviders = @($ProviderSecrets.Keys | Where-Object { $_ -notin $providerRefs })
 $missingRequired = @($RequiredProviders | Where-Object { $_ -in $missingProviders })
 if ($missingRequired -and -not $DryRun) {

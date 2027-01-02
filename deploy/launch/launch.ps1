@@ -81,7 +81,9 @@ param(
     [string]$E2EEmail = '',
     [string]$SamvaadOrgId = '',
     [string]$SamvaadWorkspaceId = '',
-    [string]$PlivoFromNumber = ''
+    [string]$PlivoFromNumber = '',
+    # Path to the Google service account JSON that reads Play purchases. Stored once.
+    [string]$PlayServiceAccountFile = ''
 )
 
 Set-StrictMode -Version Latest
@@ -266,6 +268,17 @@ function Add-Keys {
         }
         if ($stage -eq 'staging') { $entered.Clear() }
     }
+    if ($PlayServiceAccountFile -and -not $DryRun) {
+        $json = Get-Content -Raw -LiteralPath $PlayServiceAccountFile
+        $account = $json | ConvertFrom-Json
+        if (-not ($account.PSObject.Properties['client_email'] -and $account.PSObject.Properties['private_key'])) {
+            throw 'That file is not a Google service account key.'
+        }
+        Set-SecretValue 'sangam-play-service-account' $json
+        Note 'stored sangam-play-service-account'
+        $json = $null
+        $account = $null
+    }
     if ($E2EEmail -and -not (Test-Secret $E2EPasswordSecret) -and -not $DryRun) {
         $pw = ConvertFrom-Secure (Read-Host -AsSecureString "  Password of the test account $E2EEmail (hidden, Enter to skip)")
         if ($pw) { Set-SecretValue $E2EPasswordSecret $pw; Note "stored $E2EPasswordSecret" }
@@ -278,7 +291,7 @@ function Get-MissingRequired([string]$Stage) {
     $enabled = @(Get-EnabledComponents | ForEach-Object { $_.name })
     $missing = @()
     foreach ($entry in $Manifest.secrets) {
-        if ($entry.kind -notin 'provider', 'generate') { continue }
+        if ($entry.kind -notin 'provider', 'generate', 'file') { continue }
         if (-not ($entry.PSObject.Properties['required'] -and $entry.required.$Stage)) { continue }
         $used = @($entry.services | Where-Object { $enabled -contains $_ })
         if ($used.Count -eq 0) { continue }

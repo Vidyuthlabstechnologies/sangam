@@ -44,9 +44,30 @@
     {
       "env": "SARVAM_SAMVAAD_API_KEY", "name": "sangam-sarvam-samvaad-api-key", "services": ["backend"],
       "kind": "provider", "format": "^[A-Za-z0-9_-]{20,}$",
-      "required": { "staging": false, "production": false },
+      "required": { "staging": false, "production": true },
       "what": "Sarvam Voice Agents (Samvaad), now the backup call path behind our own call engine. Different key from SARVAM_API_KEY. Needs -SamvaadOrgId and -SamvaadWorkspaceId too.",
       "getIt": "Sarvam dashboard > Voice Agents > Settings > API Key. Org and workspace ids are in the address bar: /orgs/<org>/workspaces/<workspace>"
+    },
+    {
+      "env": "VOBIZ_AUTH_ID", "name": "sangam-vobiz-auth-id", "services": ["backend"],
+      "kind": "provider", "format": "^[A-Za-z0-9_-]{8,}$",
+      "required": { "staging": false, "production": true },
+      "what": "Vobiz account id. A number is rented after a business pays. The backend will not start in production without it.",
+      "getIt": "Vobiz console, API credentials"
+    },
+    {
+      "env": "VOBIZ_AUTH_TOKEN", "name": "sangam-vobiz-auth-token", "services": ["backend"],
+      "kind": "provider", "format": "^\\S{16,}$",
+      "required": { "staging": false, "production": true },
+      "what": "Vobiz auth token, next to the account id.",
+      "getIt": "Vobiz console, API credentials"
+    },
+    {
+      "env": "PLAY_SERVICE_ACCOUNT_JSON", "name": "sangam-play-service-account", "services": ["backend"],
+      "kind": "file", "managedBy": "deploy/launch/launch.ps1 -PlayServiceAccountFile",
+      "required": { "staging": false, "production": true },
+      "what": "Google service account that may read Play purchases. The backend will not start in production without it.",
+      "getIt": "Play Console > API access, then download the account's JSON key from Google Cloud"
     },
     {
       "env": "PLIVO_AUTH_ID", "name": "sangam-plivo-auth-id", "services": ["call-engine"],
@@ -109,8 +130,8 @@
   ],
 
   "plainSettings": [
-    { "env": "SAMVAAD_ORG_ID", "service": "backend", "param": "-SamvaadOrgId", "required": false },
-    { "env": "SAMVAAD_WORKSPACE_ID", "service": "backend", "param": "-SamvaadWorkspaceId", "required": false },
+    { "env": "SAMVAAD_ORG_ID", "service": "backend", "param": "-SamvaadOrgId", "required": true },
+    { "env": "SAMVAAD_WORKSPACE_ID", "service": "backend", "param": "-SamvaadWorkspaceId", "required": true },
     { "env": "CALL_ENGINE_URL", "service": "backend", "from": "call-engine SERVICE_URL", "required": false },
     { "env": "PLIVO_FROM_NUMBER", "service": "call-engine", "param": "-PlivoFromNumber", "required": false },
     { "env": "COMPOSIO_AUTH_CONFIGS", "service": "backend", "required": false },
