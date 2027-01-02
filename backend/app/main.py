@@ -42,6 +42,7 @@ from app.api.lines import internal_router as internal_lines_router
 from app.api.calls import router as calls_router
 from app.api.voices import router as voices_router
 from app.api.dialects import router as dialects_router
+from app.api.connectors import router as connectors_router
 from app.core.health import collect_readiness
 from app.core.middleware import (
     RequestIDMiddleware,
@@ -243,6 +244,7 @@ app.include_router(internal_lines_router)
 app.include_router(calls_router)
 app.include_router(voices_router)
 app.include_router(dialects_router)
+app.include_router(connectors_router)
 
 
 @app.get("/health")
