@@ -38,9 +38,14 @@ export function Dashboard() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-        <Link to="/workflows/new">
-          <Button>New Workflow</Button>
-        </Link>
+        <div className="flex gap-2">
+          <Link to="/onboarding">
+            <Button>Set up agent</Button>
+          </Link>
+          <Link to="/workflows/new">
+            <Button variant="outline">New Workflow</Button>
+          </Link>
+        </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-4">

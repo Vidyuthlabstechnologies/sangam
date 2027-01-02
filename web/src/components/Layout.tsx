@@ -5,6 +5,7 @@ import { Button } from "./ui/button";
 
 const navItems = [
   { href: "/", label: "Dashboard", icon: "📊" },
+  { href: "/onboarding", label: "Set up agent", icon: "📞" },
   { href: "/workflows", label: "Workflows", icon: "⚡" },
   { href: "/workflows/new", label: "Builder", icon: "🔧" },
   { href: "/approvals", label: "Approvals", icon: "✅" },

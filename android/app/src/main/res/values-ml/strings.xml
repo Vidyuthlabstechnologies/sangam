@@ -163,6 +163,11 @@
     <string name="no_website_describe_your_business_instead">വെബ്സൈറ്റ് ഇല്ലേ? ബിസിനസിനെ വിവരിക്കുക.</string>
     <string name="what_you_sell_timings_area">എന്ത് വിൽക്കുന്നു, സമയം, പ്രദേശം</string>
     <string name="build_from_my_description">എന്റെ വിവരണത്തിൽ നിന്ന് ഉണ്ടാക്കുക</string>
+    <string name="or_paste_shop_board_text">അല്ലെങ്കിൽ കട ബോർഡ്, മെനു അല്ലെങ്കിൽ ലഘുലേഖയിലെ വാചകം ഒട്ടിക്കുക.</string>
+    <string name="shop_board_or_menu_text">കട ബോർഡ് അല്ലെങ്കിൽ മെനു വാചകം</string>
+    <string name="build_from_shop_board">ബോർഡ് വാചകത്തിൽ നിന്ന് ഉണ്ടാക്കുക</string>
+    <string name="paste_the_shop_board_text">ബോർഡിൽ നിന്ന് പേര്, ഫോൺ, സേവനങ്ങൾ ഒട്ടിക്കുക.</string>
+    <string name="saved_agent_ready">%1$s നുള്ള നിങ്ങളുടെ സംരക്ഷിച്ച ഏജന്റ് തയ്യാറാണ്.</string>
     <string name="type_of_business_optional">ബിസിനസ് തരം (ഓപ്ഷണൽ)</string>
     <string name="step_2">ഘട്ടം 2</string>
     <string name="choose_how_your_agent_looks">ഏജന്റ് എങ്ങനെ കാണണമെന്ന് തിരഞ്ഞെടുക്കുക</string>

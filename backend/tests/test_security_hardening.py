@@ -342,6 +342,7 @@ def test_every_paid_route_is_on_the_tight_rate_limit():
         "/ai/detect-boundaries",
         "/ai/text-analytics",
         "/onboarding/simulate-turn",
+        "/onboarding/preview-turn",
         "/onboarding/ingest-url",
         "/voice/interpret",
         f"/vendors/{uuid.uuid4()}/documents",

@@ -60,6 +60,7 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
 AI_PATH_PREFIXES = ("/ai/",)
 AI_PATHS = {
     "/onboarding/simulate-turn",
+    "/onboarding/preview-turn",
     "/onboarding/ingest-url",
     "/voice/interpret",
     "/voice/commit",
