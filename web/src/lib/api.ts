@@ -90,6 +90,14 @@ export const api = {
     plans: () => request<any>("/billing/plans"),
     me: () => request<any>("/billing/me"),
   },
+  templates: {
+    list: (category?: string | null) =>
+      request<any[]>(category ? `/templates?category=${encodeURIComponent(category)}` : "/templates"),
+  },
+  capabilities: {
+    search: (query: string, limit = 20) =>
+      request<any[]>(`/capabilities/search?q=${encodeURIComponent(query)}&limit=${limit}`),
+  },
   approvals: {
     get: (id: string) => request<any>(`/approvals/${id}`),
     approve: (id: string) =>

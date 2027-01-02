@@ -133,6 +133,60 @@ class ApprovalsAPI:
         return self._client._post(f"/approvals/{approval_id}/reject", json={"reason": reason})
 
 
+class OnboardingAPI:
+    def __init__(self, client: "SangamClient"):
+        self._client = client
+
+    def ingest_url(self, url: str, languages: Optional[List[str]] = None, category_id: Optional[str] = None) -> Dict[str, Any]:
+        return self._client._post(
+            "/onboarding/ingest-url",
+            json={"url": url, "languages": languages or ["en-IN"], "category_id": category_id},
+        )
+
+    def ingest_voice(self, transcript: str, language_code: str = "en-IN", category_id: Optional[str] = None) -> Dict[str, Any]:
+        return self._client._post(
+            "/onboarding/ingest-voice",
+            json={
+                "transcript": transcript,
+                "language_code": language_code,
+                "languages": [language_code, "en-IN"],
+                "category_id": category_id,
+            },
+        )
+
+    def my_agent(self) -> Dict[str, Any]:
+        return self._client._get("/onboarding/agent/me")
+
+    def preview_turn(self, caller_utterance: str, caller_language: str = "en-IN") -> Dict[str, Any]:
+        return self._client._post(
+            "/onboarding/preview-turn",
+            json={"caller_utterance": caller_utterance, "caller_language": caller_language},
+        )
+
+
+class BillingAPI:
+    def __init__(self, client: "SangamClient"):
+        self._client = client
+
+    def plans(self) -> Dict[str, Any]:
+        return self._client._get("/billing/plans")
+
+    def me(self) -> Dict[str, Any]:
+        return self._client._get("/billing/me")
+
+    def verify_play(self, product_id: str, purchase_token: str) -> Dict[str, Any]:
+        return self._client._post(
+            "/billing/play/verify",
+            json={"product_id": product_id, "purchase_token": purchase_token},
+        )
+
+    def verify_apple(self, product_id: str, transaction_id: str) -> Dict[str, Any]:
+        return self._client._post(
+            "/billing/apple/verify",
+            json={"product_id": product_id, "transaction_id": transaction_id},
+        )
+
+
 class SangamClient:
     def __init__(
         self,
@@ -157,6 +211,8 @@ class SangamClient:
         self.workflows = WorkflowsAPI(self)
         self.actors = ActorsAPI(self)
         self.approvals = ApprovalsAPI(self)
+        self.onboarding = OnboardingAPI(self)
+        self.billing = BillingAPI(self)
 
     def _request(self, method: str, path: str, **kwargs) -> Any:
         response = self._client.request(method, path, **kwargs)

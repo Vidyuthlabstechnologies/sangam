@@ -178,10 +178,70 @@ class ApprovalsAPI {
   }
 }
 
+class OnboardingAPI {
+  constructor(private client: SangamClient) {}
+
+  ingestUrl(url: string, languages: string[] = ["en-IN"], categoryId?: string | null) {
+    return this.client.post<Record<string, unknown>>("/onboarding/ingest-url", {
+      url,
+      languages,
+      category_id: categoryId ?? null,
+    });
+  }
+
+  ingestVoice(transcript: string, languageCode = "en-IN", categoryId?: string | null) {
+    return this.client.post<Record<string, unknown>>("/onboarding/ingest-voice", {
+      transcript,
+      language_code: languageCode,
+      languages: [languageCode, "en-IN"],
+      category_id: categoryId ?? null,
+    });
+  }
+
+  myAgent() {
+    return this.client.get<Record<string, unknown>>("/onboarding/agent/me");
+  }
+
+  previewTurn(callerUtterance: string, callerLanguage = "en-IN") {
+    return this.client.post<Record<string, unknown>>("/onboarding/preview-turn", {
+      caller_utterance: callerUtterance,
+      caller_language: callerLanguage,
+    });
+  }
+}
+
+class BillingAPI {
+  constructor(private client: SangamClient) {}
+
+  plans() {
+    return this.client.get<Record<string, unknown>>("/billing/plans");
+  }
+
+  me() {
+    return this.client.get<Record<string, unknown>>("/billing/me");
+  }
+
+  verifyPlay(productId: string, purchaseToken: string) {
+    return this.client.post<Record<string, unknown>>("/billing/play/verify", {
+      product_id: productId,
+      purchase_token: purchaseToken,
+    });
+  }
+
+  verifyApple(productId: string, transactionId: string) {
+    return this.client.post<Record<string, unknown>>("/billing/apple/verify", {
+      product_id: productId,
+      transaction_id: transactionId,
+    });
+  }
+}
+
 export class SangamClient {
   readonly workflows: WorkflowsAPI;
   readonly actors: ActorsAPI;
   readonly approvals: ApprovalsAPI;
+  readonly onboarding: OnboardingAPI;
+  readonly billing: BillingAPI;
   private baseUrl: string;
   private apiKey: string;
 
@@ -191,6 +251,8 @@ export class SangamClient {
     this.workflows = new WorkflowsAPI(this);
     this.actors = new ActorsAPI(this);
     this.approvals = new ApprovalsAPI(this);
+    this.onboarding = new OnboardingAPI(this);
+    this.billing = new BillingAPI(this);
   }
 
   private async request<T>(

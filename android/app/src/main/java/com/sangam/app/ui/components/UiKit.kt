@@ -52,6 +52,7 @@ fun friendlyError(e: Throwable?, action: String = str(R.string.load_this)): Stri
     is IOException -> str(R.string.no_connection_to_sangamitra_check_your)
     is HttpException -> when (e.code()) {
         401, 403 -> str(R.string.your_session_has_expired_sign_out)
+        402 -> str(R.string.calling_not_switched_on)
         404 -> str(R.string.could_not_it_may_have_been, action)
         429 -> str(R.string.too_many_requests_wait_a_minute)
         // The server says why it refused (wrong hours, missing field); that beats a code number.

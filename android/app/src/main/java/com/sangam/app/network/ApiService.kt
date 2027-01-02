@@ -332,6 +332,11 @@ data class SimForwardingRequestDto(
     val carrier: String = "jio",
 )
 
+data class PlayVerifyRequestDto(
+    val product_id: String,
+    val purchase_token: String,
+)
+
 data class AiReportRequestDto(
     val user_id: String,
     val call_id: String,
@@ -379,6 +384,18 @@ interface SangamOnboardingApi {
 
     @DELETE("/onboarding/compliance/account/{userId}")
     suspend fun deleteAccount(@Path("userId") userId: String): Map<String, Any>
+
+    @GET("/billing/plans")
+    suspend fun billingPlans(): Map<String, Any>
+
+    @GET("/billing/me")
+    suspend fun billingMe(): Map<String, Any>
+
+    @POST("/billing/play/verify")
+    suspend fun verifyPlayPurchase(@Body request: PlayVerifyRequestDto): Map<String, Any>
+
+    @POST("/billing/provision-number")
+    suspend fun provisionNumber(@Body request: Map<String, String> = emptyMap()): Map<String, Any>
 
     @GET("/agent-callbacks")
     suspend fun listCallbacks(
@@ -488,6 +505,8 @@ object ApiClient {
             .build()
             .create(SangamCampaignApi::class.java)
     }
+
+    val billingApi: SangamOnboardingApi by lazy { onboardingApi }
 
     val businessApi: SangamBusinessApi by lazy {
         Retrofit.Builder()

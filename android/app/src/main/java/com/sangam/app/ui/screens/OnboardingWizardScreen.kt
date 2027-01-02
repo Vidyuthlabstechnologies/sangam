@@ -6,6 +6,7 @@ import com.sangam.app.ui.components.FitText
 
 import com.sangam.app.ui.components.SecondaryButton
 import com.sangam.app.ui.components.PrimaryButton
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
@@ -55,6 +56,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sangam.app.ui.components.BackButton
 import com.sangam.app.ui.components.friendlyError
+import com.android.billingclient.api.BillingClient
+import com.android.billingclient.api.ProductDetails
+import com.sangam.app.BuildConfig
 import com.sangam.app.R
 import com.sangam.app.network.*
 import com.sangam.app.ui.theme.*
@@ -224,6 +228,9 @@ fun OnboardingWizardScreen(
     var deployedPhone by remember { mutableStateOf<String?>(null) }
     var deployedBusiness by remember { mutableStateOf<String?>(null) }
     var defaultLanguage by remember { mutableStateOf<String?>(null) }
+    var paidPlan by remember { mutableStateOf<String?>(null) }
+    var catalog by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
+    var playDetails by remember { mutableStateOf<List<ProductDetails>>(emptyList()) }
 
     var playingAudioAsset by remember { mutableStateOf<String?>(null) }
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
@@ -259,8 +266,77 @@ fun OnboardingWizardScreen(
     // Nothing is connected until the owner turns it on here.
     val connectedTools = remember { mutableStateMapOf<String, Boolean>() }
 
+    suspend fun activatePaidPlan(productId: String, token: String) {
+        val verified = ApiClient.onboardingApi.verifyPlayPurchase(
+            PlayVerifyRequestDto(product_id = productId, purchase_token = token)
+        )
+        paidPlan = (verified["plan_id"] as? String)?.takeIf { it.isNotBlank() } ?: productId
+        (verified["assigned_did"] as? String)?.takeIf { it.isNotBlank() }?.let { deployedPhone = it }
+        if (deployedPhone.isNullOrBlank()) {
+            try {
+                val rented = ApiClient.onboardingApi.provisionNumber()
+                (rented["assigned_did"] as? String)?.takeIf { it.isNotBlank() }?.let { deployedPhone = it }
+            } catch (_: Exception) {
+                // Payment is recorded. Number rental can be retried.
+            }
+        }
+        statusBanner = str(R.string.plan_active, paidPlan ?: productId)
+    }
+
+    val billingHolder = remember { arrayOfNulls<PlayBilling>(1) }
+    val playBilling = remember {
+        PlayBilling(context) { result, purchases ->
+            when (result.responseCode) {
+                BillingClient.BillingResponseCode.OK -> {
+                    purchases.orEmpty().forEach { purchase ->
+                        val productId = purchase.paidProductId()
+                        if (productId == null) {
+                            if (purchase.purchaseState == com.android.billingclient.api.Purchase.PurchaseState.PENDING) {
+                                statusBanner = str(R.string.play_purchase_pending)
+                            }
+                            return@forEach
+                        }
+                        scope.launch {
+                            try {
+                                activatePaidPlan(productId, purchase.purchaseToken)
+                                billingHolder[0]?.acknowledge(purchase.purchaseToken)
+                            } catch (e: Exception) {
+                                statusBanner = friendlyError(e, str(R.string.pay_with_play))
+                            }
+                        }
+                    }
+                }
+                BillingClient.BillingResponseCode.USER_CANCELED -> Unit
+                else -> statusBanner = result.debugMessage.ifBlank { str(R.string.pay_with_play) }
+            }
+        }.also { billingHolder[0] = it }
+    }
+
     DisposableEffect(Unit) {
-        onDispose { mediaPlayer?.release() }
+        onDispose {
+            mediaPlayer?.release()
+            playBilling.end()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        try {
+            val plansBody = ApiClient.onboardingApi.billingPlans()
+            @Suppress("UNCHECKED_CAST")
+            catalog = (plansBody["plans"] as? List<Map<String, Any>>).orEmpty()
+            val me = ApiClient.onboardingApi.billingMe()
+            if (me["paid"] == true) {
+                paidPlan = me["plan_id"] as? String
+                (me["assigned_did"] as? String)?.takeIf { it.isNotBlank() }?.let { deployedPhone = it }
+            }
+        } catch (_: Exception) {
+            // Billing status is optional on first paint; go-live still lists fallback plans.
+        }
+        try {
+            playDetails = playBilling.queryPlans()
+        } catch (_: Exception) {
+            playDetails = emptyList()
+        }
     }
 
     // Tablets and some work profiles have no dialer; that must not crash the app.
@@ -731,7 +807,7 @@ fun OnboardingWizardScreen(
                 }
             }
 
-            // 3. Going live (no in-app purchases; the team sets up the number)
+            // 3. Going live: Play payment first, then Vobiz rents the number.
             item {
                 SetupSection(step = str(R.string.step_3), title = str(R.string.go_live)) {
                     Text(
@@ -744,6 +820,70 @@ fun OnboardingWizardScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = SangamZinc,
                     )
+                    paidPlan?.let { plan ->
+                        Text(str(R.string.plan_active, plan), fontWeight = FontWeight.SemiBold)
+                    }
+                    val plans = catalog.ifEmpty {
+                        STORE_PLANS.map { plan ->
+                            mapOf(
+                                "product_id" to plan.productId,
+                                "name" to plan.productId,
+                                "price_inr" to "",
+                                "days" to "",
+                            )
+                        }
+                    }
+                    Text(str(R.string.choose_a_plan), style = MaterialTheme.typography.labelLarge)
+                    plans.forEach { plan ->
+                        val productId = plan["product_id"]?.toString().orEmpty()
+                        val name = plan["name"]?.toString().orEmpty().ifBlank { productId }
+                        val price = plan["price_inr"]?.toString()?.substringBefore(".") ?: ""
+                        val days = plan["days"]?.toString()?.substringBefore(".") ?: ""
+                        PrimaryButton(
+                            onClick = {
+                                val activity = context as? Activity
+                                val details = playDetails.firstOrNull { it.productId == productId }
+                                if (activity == null || details == null) {
+                                    statusBanner = str(R.string.pay_with_play)
+                                    return@PrimaryButton
+                                }
+                                val launched = playBilling.launch(activity, details)
+                                if (launched.responseCode != BillingClient.BillingResponseCode.OK) {
+                                    statusBanner = launched.debugMessage.ifBlank { str(R.string.pay_with_play) }
+                                }
+                            },
+                            enabled = !isBusy && productId.isNotBlank(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                if (price.isBlank()) name
+                                else str(R.string.plan_price_line, name, price, days)
+                            )
+                        }
+                    }
+                    if (BuildConfig.DEBUG) {
+                        SecondaryButton(
+                            onClick = {
+                                scope.launch {
+                                    isBusy = true
+                                    try {
+                                        activatePaidPlan("vyapar", "fixture:vyapar:debug-${System.currentTimeMillis()}")
+                                    } catch (e: Exception) {
+                                        statusBanner = friendlyError(e, str(R.string.activate_test_plan))
+                                    } finally {
+                                        isBusy = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Text(str(R.string.activate_test_plan))
+                        }
+                    }
                     SecondaryButton(
                         onClick = {
                             val subject = "Sangamitra: set up my business number"
