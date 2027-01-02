@@ -72,8 +72,15 @@
       "env": "PLAY_SERVICE_ACCOUNT_JSON", "name": "sangam-play-service-account", "services": ["backend"],
       "kind": "file", "managedBy": "deploy/launch/launch.ps1 -PlayServiceAccountFile",
       "required": { "staging": false, "production": true },
-      "what": "Google service account that may read Play purchases. The backend will not start in production without it.",
+      "what": "Google service account that may read Play purchases and voided purchases (needs View financial data permission). The backend will not start in production without it.",
       "getIt": "Play Console > API access, then download the account's JSON key from Google Cloud"
+    },
+    {
+      "env": "REDIS_URL", "name": "sangam-redis-url", "services": ["backend"],
+      "kind": "provider", "format": "^rediss?://\\S+$",
+      "required": { "staging": false, "production": false },
+      "what": "Optional shared Redis URL (rediss://...) so general HTTP flood limits are shared across Cloud Run instances (paid AI and call limits already share Postgres).",
+      "getIt": "Managed Redis (Upstash TLS URL or Cloud Memorystore over Serverless VPC Access)"
     },
     {
       "env": "PLIVO_AUTH_ID", "name": "sangam-plivo-auth-id", "services": ["call-engine"],

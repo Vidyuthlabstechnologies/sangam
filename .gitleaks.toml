@@ -1,0 +1,15 @@
+title = "Sangam Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Public Firebase Android client config (not a server secret), test fixtures, and example templates"
+paths = [
+  '''android/app/google-services\.json''',
+  '''backend/tests/.*''',
+  '''\.env\.example''',
+  '''backend/\.env\.example''',
+  '''docs/.*''',
+  '''README\.md''',
+]
