@@ -58,6 +58,7 @@ def test_production_accepts_firebase():
             environment="production",
             firebase_project_id="sangamitra-ai",
             database_url="postgresql+asyncpg://sangam:correct-horse@postgres:5432/sangam",
+            play_service_account_json='{"client_email":"play@example.test"}',
         )
     )
 
@@ -102,6 +103,7 @@ def test_production_accepts_an_https_issuer():
             zitadel_issuer="https://auth.example.test",
             zitadel_project_id="project",
             database_url="postgresql+asyncpg://sangam:correct-horse@postgres:5432/sangam",
+            play_service_account_json='{"client_email":"play@example.test"}',
         )
     )
 

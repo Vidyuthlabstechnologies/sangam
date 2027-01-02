@@ -34,6 +34,8 @@ def _force_fixture_mode(monkeypatch):
     call Redis, MinIO, SMTP, or a local model.
     """
     monkeypatch.setattr(settings, "use_fixtures", True)
+    # Existing call tests cover TRAI and bindings. Billing tests turn this on.
+    monkeypatch.setattr(settings, "billing_enforce", False)
     monkeypatch.setattr(settings, "redis_url", "")
     # Each test starts with empty rate-limit windows. The suite makes more than
     # a minute's allowance of calls to /auth/me from one test client address.

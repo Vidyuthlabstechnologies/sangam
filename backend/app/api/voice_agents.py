@@ -456,6 +456,9 @@ async def place_outbound_call(
     arrive on the webhook and show up on GET /voice-agents/calls/{id}.
     """
     tid = await resolve_tenant(session, current_actor, body.tenant_id)
+    from app.core.billing import require_paid_plan
+
+    await require_paid_plan(session, tid)
     binding = await _binding_for(session, tid, body.app_id)
     if not (binding.connection_id and binding.agent_phone_number and binding.app_version):
         raise HTTPException(status_code=409, detail="This agent has no outbound phone number")
@@ -668,6 +671,9 @@ async def voice_session_proxy(
         if language and language not in LANGUAGE_NAMES:
             raise HTTPException(status_code=422, detail="Unknown language")
         tid = await resolve_tenant(session, actor, tenant_id)
+        from app.core.billing import require_paid_plan
+
+        await require_paid_plan(session, tid)
         binding = await _binding_for(session, tid, app_id)
     except HTTPException as exc:
         await session.close()

@@ -86,6 +86,10 @@ export const api = {
       request<any>("/onboarding/preview-turn", { method: "POST", body: JSON.stringify(data) }),
     myBusiness: () => request<any>("/onboarding/business/me"),
   },
+  billing: {
+    plans: () => request<any>("/billing/plans"),
+    me: () => request<any>("/billing/me"),
+  },
   approvals: {
     get: (id: string) => request<any>(`/approvals/${id}`),
     approve: (id: string) =>
