@@ -119,6 +119,26 @@ export function WorkflowBuilder() {
                       >
                         {phase?.label || phaseId}
                       </div>
+                      <div className="flex flex-col">
+                        <button
+                          type="button"
+                          className="text-xs text-gray-500 disabled:opacity-30"
+                          disabled={index === 0}
+                          onClick={() => movePhase(index, -1)}
+                          aria-label={`Move ${phase?.label || phaseId} earlier`}
+                        >
+                          Up
+                        </button>
+                        <button
+                          type="button"
+                          className="text-xs text-gray-500 disabled:opacity-30"
+                          disabled={index === selectedPhases.length - 1}
+                          onClick={() => movePhase(index, 1)}
+                          aria-label={`Move ${phase?.label || phaseId} later`}
+                        >
+                          Down
+                        </button>
+                      </div>
                       {index < selectedPhases.length - 1 && (
                         <div className="w-6 h-0.5 bg-gray-300" />
                       )}

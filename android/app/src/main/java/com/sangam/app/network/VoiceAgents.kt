@@ -340,7 +340,7 @@ class VoiceAgentSession(private val appId: String, private val language: String?
     }
 
     private fun friendlyError(status: Int, detail: String): String = when (status) {
-        402 -> "Add call credit to talk to your agent."
+        402 -> "Pay with Google Play first. After payment we rent the number and start calls."
         404 -> "This agent is not set up for your business yet."
         503 -> "Voice agents are not switched on yet. Try again later."
         else -> detail.ifBlank { "Could not start the call" }

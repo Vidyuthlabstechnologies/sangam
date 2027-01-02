@@ -318,6 +318,7 @@ data class VoiceNarrationRequestDto(
     val transcript: String,
     val language_code: String = "kn-IN",
     val mascot_id: String = "v1",
+    val category_id: String? = null,
 )
 
 data class ComposioConnectRequestDto(
@@ -329,6 +330,11 @@ data class ComposioConnectRequestDto(
 data class SimForwardingRequestDto(
     val virtual_did: String,
     val carrier: String = "jio",
+)
+
+data class PlayVerifyRequestDto(
+    val product_id: String,
+    val purchase_token: String,
 )
 
 data class AiReportRequestDto(
@@ -361,6 +367,9 @@ interface SangamOnboardingApi {
     @GET("/onboarding/business/me")
     suspend fun getMyBusiness(): Map<String, Any>
 
+    @GET("/onboarding/agent/me")
+    suspend fun getMyAgent(): Map<String, Any>
+
     @GET("/onboarding/viral-kit/{tenantId}")
     suspend fun getViralKit(@Path("tenantId") tenantId: String): Map<String, Any>
 
@@ -375,6 +384,18 @@ interface SangamOnboardingApi {
 
     @DELETE("/onboarding/compliance/account/{userId}")
     suspend fun deleteAccount(@Path("userId") userId: String): Map<String, Any>
+
+    @GET("/billing/plans")
+    suspend fun billingPlans(): Map<String, Any>
+
+    @GET("/billing/me")
+    suspend fun billingMe(): Map<String, Any>
+
+    @POST("/billing/play/verify")
+    suspend fun verifyPlayPurchase(@Body request: PlayVerifyRequestDto): Map<String, Any>
+
+    @POST("/billing/provision-number")
+    suspend fun provisionNumber(@Body request: Map<String, String> = emptyMap()): Map<String, Any>
 
     @GET("/agent-callbacks")
     suspend fun listCallbacks(
@@ -484,6 +505,8 @@ object ApiClient {
             .build()
             .create(SangamCampaignApi::class.java)
     }
+
+    val billingApi: SangamOnboardingApi by lazy { onboardingApi }
 
     val businessApi: SangamBusinessApi by lazy {
         Retrofit.Builder()

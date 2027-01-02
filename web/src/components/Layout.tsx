@@ -5,6 +5,7 @@ import { Button } from "./ui/button";
 
 const navItems = [
   { href: "/", label: "Dashboard", icon: "📊" },
+  { href: "/onboarding", label: "Set up agent", icon: "📞" },
   { href: "/workflows", label: "Workflows", icon: "⚡" },
   { href: "/workflows/new", label: "Builder", icon: "🔧" },
   { href: "/approvals", label: "Approvals", icon: "✅" },
@@ -19,7 +20,14 @@ export function Layout() {
   const { isAuthenticated, logout } = useAuth();
   const { isLoading } = useRequireAuth();
 
-  if (isLoading || !isAuthenticated) return null;
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-sm text-muted-foreground">
+        Loading…
+      </div>
+    );
+  }
+  if (!isAuthenticated) return null;
 
   return (
     <div className="min-h-screen bg-background">

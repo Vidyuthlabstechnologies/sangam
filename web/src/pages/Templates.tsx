@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { Card, CardHeader, CardTitle, CardContent } from "../components/ui/card";
 import { Button } from "../components/ui/button";
-
-const API_URL = import.meta.env.VITE_API_URL || "/api/v1";
+import { api } from "../lib/api";
 
 interface Phase {
   phase: string;
@@ -34,18 +33,10 @@ export function Templates() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const url = selectedCategory
-      ? `${API_URL}/templates?category=${selectedCategory}`
-      : `${API_URL}/templates`;
-    const token = localStorage.getItem("sangam_token");
     setLoading(true);
-    fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
-      .then(async (r) => {
-        if (!r.ok) {
-          const body = await r.json().catch(() => ({}));
-          throw new Error(body.detail || `HTTP ${r.status}`);
-        }
-        const data = await r.json();
+    api.templates
+      .list(selectedCategory)
+      .then((data) => {
         if (!Array.isArray(data)) throw new Error("Unexpected templates response");
         setTemplates(data);
         setError("");
