@@ -39,10 +39,14 @@ export function Onboarding() {
   const [business, setBusiness] = useState<any>(null);
   const [previewQ, setPreviewQ] = useState("What are your timings?");
   const [previewA, setPreviewA] = useState("");
+  const [billing, setBilling] = useState<any>(null);
+  const [plans, setPlans] = useState<any[]>([]);
 
   useEffect(() => {
     api.onboarding.myBusiness().then(setBusiness).catch(() => undefined);
     api.onboarding.myAgent().then(setAgent).catch(() => undefined);
+    api.billing.me().then(setBilling).catch(() => undefined);
+    api.billing.plans().then((body) => setPlans(body.plans || [])).catch(() => undefined);
   }, []);
 
   async function run(build: () => Promise<any>) {
@@ -149,9 +153,30 @@ export function Onboarding() {
       {business && (
         <p className="text-sm text-gray-600">
           Business: <span className="font-medium">{business.business_name}</span>
-          {business.assigned_did ? ` · Number ${business.assigned_did}` : " · Number assigned by the team after setup"}
+          {business.assigned_did || billing?.assigned_did
+            ? ` · Number ${business.assigned_did || billing.assigned_did}`
+            : " · Number is rented from Vobiz after Play or Apple confirms payment"}
         </p>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Pay first, then go live</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 text-sm">
+          <p>
+            Building the agent is free. Live calls and a phone number start only after Google Play or Apple confirms payment.
+            {billing?.plan_id ? ` Current plan: ${billing.plan_id}.` : " No active plan yet."}
+          </p>
+          <ul className="list-disc pl-5">
+            {plans.map((plan) => (
+              <li key={plan.product_id}>
+                {plan.name}: Rs {plan.price_inr} / {plan.days} days
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
 
       <div className="flex flex-wrap gap-3">
         <label className="text-sm">

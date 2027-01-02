@@ -431,6 +431,9 @@ async def start_campaign(
     if by_status.get(ContactStatus.PENDING, 0) == 0:
         raise HTTPException(status_code=409, detail="Upload contacts first")
     if campaign.mode == "live":
+        from app.core.billing import require_paid_plan
+
+        await require_paid_plan(session, campaign.tenant_id)
         if not campaign.consent_confirmed:
             raise HTTPException(
                 status_code=409,
