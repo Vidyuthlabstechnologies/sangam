@@ -402,7 +402,10 @@
     <string name="on_call_now">ಈಗ ಕರೆಯಲ್ಲಿ (%1$s)</string>
     <string name="call_campaigns">ಕರೆ ಅಭಿಯಾನಗಳು</string>
     <string name="call_a_list_of_customers">ಗ್ರಾಹಕರ ಪಟ್ಟಿಗೆ ಕರೆ ಮಾಡಿ</string>
-    <string name="paste_your_website_get_number">ನಿಮ್ಮ ವೆಬ್‌ಸೈಟ್ ನೀಡಿ, ನಿಮ್ಮ ಏಜೆಂಟ್ ಉತ್ತರಿಸುವ ಸಂಖ್ಯೆಯನ್ನು ಪಡೆಯಿರಿ. ಸುಮಾರು ಒಂದು ನಿಮಿಷ ಬೇಕು.</string>
+    <string name="paste_your_website_get_number">ನಿಮ್ಮ ವ್ಯವಹಾರ ವಿವರಿಸಿ ಅಥವಾ ವೆಬ್‌ಸೈಟ್ ಸೇರಿಸಿ. ಸಂಖ್ಯೆ ಸಕ್ರಿಯಗೊಳಿಸುವ ಮೊದಲು ಉತ್ತರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ದೃಢೀಕರಣ ಪೂರ್ಣಗೊಳಿಸಿ.</string>
+    <string name="desk_website">ವೆಬ್‌ಸೈಟ್ (ಐಚ್ಛಿಕ)</string>
+    <string name="desk_describe">ನಿಮ್ಮ ವ್ಯವಹಾರ ವಿವರಿಸಿ</string>
+    <string name="desk_preview">ಮುನ್ನೋಟ ನೋಡಿ</string>
     <string name="agent_ready_number_next">%1$s ಗಾಗಿ ನಿಮ್ಮ ಏಜೆಂಟ್ ಸಿದ್ಧವಾಗಿದೆ. ನಾವು ನಿಮ್ಮ ವ್ಯವಹಾರ ಸಂಖ್ಯೆಯನ್ನು ಹೊಂದಿಸಿ ಲೈವ್ ಕರೆಗಳನ್ನು ಆನ್ ಮಾಡುತ್ತೇವೆ.</string>
     <string name="your_agent_ready_number_next">ನಿಮ್ಮ ಏಜೆಂಟ್ ಸಿದ್ಧವಾಗಿದೆ. ನಾವು ನಿಮ್ಮ ವ್ಯವಹಾರ ಸಂಖ್ಯೆಯನ್ನು ಹೊಂದಿಸಿ ಲೈವ್ ಕರೆಗಳನ್ನು ಆನ್ ಮಾಡುತ್ತೇವೆ.</string>
     <string name="go_live">ಲೈವ್ ಮಾಡಿ</string>

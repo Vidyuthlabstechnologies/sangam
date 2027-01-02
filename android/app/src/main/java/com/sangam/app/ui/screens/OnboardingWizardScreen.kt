@@ -211,7 +211,7 @@ fun OnboardingWizardScreen(
         mutableStateOf(pickedLanguage ?: AGENT_LANGUAGES.firstOrNull { it.first.startsWith("$ui-") }?.first ?: "hi-IN")
     }
     var statusBanner by remember {
-        mutableStateOf("Share your website or describe your business. Review the answers before callers hear them.")
+        mutableStateOf(str(R.string.paste_your_website_get_number))
     }
     var hasReceptionist by remember { mutableStateOf(false) }
 
@@ -432,20 +432,21 @@ fun OnboardingWizardScreen(
             // 1. Business details
             item {
                 SetupSection(step = str(R.string.step_1), title = str(R.string.tell_us_about_your_business)) {
-                    Text(str(R.string.your_agent_answers_in), style = MaterialTheme.typography.labelLarge, color = SangamZinc)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
-                    ) {
-                        AGENT_LANGUAGES.forEach { (code, label) ->
-                            FilterChip(
-                                selected = selectedLanguage == code,
-                                onClick = {
+                    var choosingLanguage by remember { mutableStateOf(false) }
+                    Box {
+                        OutlinedButton(onClick = { choosingLanguage = true }) {
+                            val label = AGENT_LANGUAGES.firstOrNull { it.first == selectedLanguage }?.second
+                            Text(str(R.string.your_agent_answers_in) + " " + (label ?: selectedLanguage))
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
+                        DropdownMenu(expanded = choosingLanguage, onDismissRequest = { choosingLanguage = false }) {
+                            AGENT_LANGUAGES.forEach { (code, label) ->
+                                DropdownMenuItem(text = { Text(label) }, onClick = {
                                     selectedLanguage = code
                                     prefs.edit().putString("agent_language", code).apply()
-                                },
-                                label = { Text(label) },
-                            )
+                                    choosingLanguage = false
+                                })
+                            }
                         }
                     }
 

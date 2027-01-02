@@ -402,7 +402,10 @@
     <string name="on_call_now">आता कॉलवर (%1$s)</string>
     <string name="call_campaigns">कॉल मोहिमा</string>
     <string name="call_a_list_of_customers">ग्राहकांच्या यादीला कॉल करा</string>
-    <string name="paste_your_website_get_number">तुमची वेबसाइट टाका आणि तुमचा एजंट उत्तर देईल असा नंबर मिळवा. सुमारे एक मिनिट लागतो.</string>
+    <string name="paste_your_website_get_number">व्यवसायाची माहिती द्या किंवा वेबसाइट जोडा. नंबर सुरू करण्यापूर्वी उत्तरे तपासा आणि पडताळणी पूर्ण करा.</string>
+    <string name="desk_website">वेबसाइट (ऐच्छिक)</string>
+    <string name="desk_describe">व्यवसायाची माहिती द्या</string>
+    <string name="desk_preview">पूर्वावलोकन पहा</string>
     <string name="agent_ready_number_next">%1$s साठी तुमचा एजंट तयार आहे. आम्ही तुमचा व्यवसाय नंबर सेट करून लाइव्ह कॉलिंग सुरू करू.</string>
     <string name="your_agent_ready_number_next">तुमचा एजंट तयार आहे. आम्ही तुमचा व्यवसाय नंबर सेट करून लाइव्ह कॉलिंग सुरू करू.</string>
     <string name="go_live">लाइव्ह करा</string>

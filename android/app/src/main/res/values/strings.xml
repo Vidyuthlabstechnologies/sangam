@@ -405,7 +405,10 @@
     <string name="on_call_now">On call now (%1$s)</string>
     <string name="call_campaigns">Call campaigns</string>
     <string name="call_a_list_of_customers">Call a list of customers</string>
-    <string name="paste_your_website_get_number">Paste your website and get a number your agent answers. Takes about a minute.</string>
+    <string name="paste_your_website_get_number">Describe your business or add a website. Review answers before activating a verified line.</string>
+    <string name="desk_website">Website (optional)</string>
+    <string name="desk_describe">Describe your business</string>
+    <string name="desk_preview">Build my preview</string>
     <string name="agent_ready_number_next">Your agent for %1$s is ready. We will set up your business number and switch on live calling.</string>
     <string name="your_agent_ready_number_next">Your agent is ready. We will set up your business number and switch on live calling.</string>
     <string name="go_live">Go live</string>

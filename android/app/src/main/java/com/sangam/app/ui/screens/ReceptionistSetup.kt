@@ -1,6 +1,8 @@
 package com.sangam.app.ui.screens
 
 import android.content.Intent
+import com.sangam.app.R
+import com.sangam.app.ui.components.str
 import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -81,11 +83,11 @@ internal fun ReceptionistSetup(language: String, onSaved: (Desk) -> Unit) {
 
     Column(full, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (desk.agent_id == null || preview != null) {
-            OutlinedTextField(website, { website = it }, full, label = { Text("Website • optional") },
+            OutlinedTextField(website, { website = it }, full, label = { Text(str(R.string.desk_website)) },
                 placeholder = { Text("yourbusiness.in") }, singleLine = true, enabled = !busy,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
             OutlinedTextField(description, { description = it }, full, enabled = !busy, minLines = 2,
-                label = { Text("Describe your business or add details") },
+                label = { Text(str(R.string.desk_describe)) },
                 placeholder = { Text("Dental care in Tumakuru\nConsultation fee: ₹500\nSunday: Closed") })
             PrimaryButton(onClick = {
                 runAction {
@@ -94,7 +96,7 @@ internal fun ReceptionistSetup(language: String, onSaved: (Desk) -> Unit) {
                     preview = draft
                 }
             }, modifier = full, enabled = !busy && (website.isNotBlank() || description.isNotBlank())) {
-                Text(if (preview == null) "Build my preview" else "Rebuild from these details")
+                Text(if (preview == null) str(R.string.desk_preview) else "Rebuild from these details")
             }
         }
         preview?.let { draft ->
