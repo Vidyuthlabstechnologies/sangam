@@ -7,12 +7,16 @@ import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClientStateListener
 import com.android.billingclient.api.BillingFlowParams
 import com.android.billingclient.api.BillingResult
+import com.android.billingclient.api.ConsumeParams
 import com.android.billingclient.api.PendingPurchasesParams
 import com.android.billingclient.api.ProductDetails
 import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.QueryProductDetailsParams
+import com.android.billingclient.api.QueryPurchasesParams
 import com.android.billingclient.api.acknowledgePurchase
+import com.android.billingclient.api.consumePurchase
 import com.android.billingclient.api.queryProductDetails
+import com.android.billingclient.api.queryPurchasesAsync
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -103,15 +107,45 @@ class PlayBilling(
         )
     }
 
-    suspend fun acknowledge(purchaseToken: String) {
+    suspend fun ownedPurchases(): List<Purchase> {
         connect()
-        val result = client.acknowledgePurchase(
-            AcknowledgePurchaseParams.newBuilder().setPurchaseToken(purchaseToken).build()
-        )
-        if (result.responseCode != BillingClient.BillingResponseCode.OK &&
-            result.responseCode != BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED
-        ) {
-            throw IllegalStateException(result.debugMessage.ifBlank { "Could not acknowledge the Play purchase" })
+        val found = mutableListOf<Purchase>()
+        for (type in listOf(BillingClient.ProductType.SUBS, BillingClient.ProductType.INAPP)) {
+            val result = client.queryPurchasesAsync(
+                QueryPurchasesParams.newBuilder().setProductType(type).build()
+            )
+            if (result.billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                found += result.purchasesList
+            }
+        }
+        return found
+    }
+
+    suspend fun finish(purchase: Purchase) {
+        connect()
+        val productId = purchase.products.firstOrNull().orEmpty()
+        val subscription = STORE_PLANS.firstOrNull { it.productId == productId }?.subscription ?: true
+        if (subscription) {
+            if (purchase.isAcknowledged) return
+            val result = client.acknowledgePurchase(
+                AcknowledgePurchaseParams.newBuilder().setPurchaseToken(purchase.purchaseToken).build()
+            )
+            if (result.responseCode != BillingClient.BillingResponseCode.OK &&
+                result.responseCode != BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED
+            ) {
+                throw IllegalStateException(result.debugMessage.ifBlank { "Could not acknowledge the Play purchase" })
+            }
+        } else {
+            val result = client.consumePurchase(
+                ConsumeParams.newBuilder().setPurchaseToken(purchase.purchaseToken).build()
+            )
+            if (result.billingResult.responseCode != BillingClient.BillingResponseCode.OK &&
+                result.billingResult.responseCode != BillingClient.BillingResponseCode.ITEM_NOT_OWNED
+            ) {
+                throw IllegalStateException(
+                    result.billingResult.debugMessage.ifBlank { "Could not finish the Play purchase" }
+                )
+            }
         }
     }
 

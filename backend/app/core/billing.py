@@ -15,6 +15,7 @@ import logging
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
+from urllib.parse import quote
 
 import httpx
 import jwt
@@ -87,9 +88,10 @@ async def verify_play_purchase(product_id: str, purchase_token: str) -> dict[str
         raise HTTPException(status_code=503, detail="Google Play verification is not configured") from exc
     access = await _google_access_token(account)
     package = settings.play_package_name
+    encoded = quote(token, safe="")
     url = (
         "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/"
-        f"{package}/purchases/subscriptionsv2/tokens/{token}"
+        f"{package}/purchases/subscriptionsv2/tokens/{encoded}"
     )
     async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
         resp = await client.get(url, headers={"Authorization": f"Bearer {access}"})
@@ -97,14 +99,17 @@ async def verify_play_purchase(product_id: str, purchase_token: str) -> dict[str
             # One-time products (pilot) use a different Play resource.
             url = (
                 "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/"
-                f"{package}/purchases/products/{product_id}/tokens/{token}"
+                f"{package}/purchases/products/{product_id}/tokens/{encoded}"
             )
             resp = await client.get(url, headers={"Authorization": f"Bearer {access}"})
     if resp.status_code != 200:
         logger.warning("Play verify failed status=%s", resp.status_code)
         raise HTTPException(status_code=402, detail="Google Play did not confirm this purchase")
     body = resp.json()
+    _assert_play_purchase(body, product_id)
     expires = _play_expiry(body, product_id)
+    if expires <= utcnow_naive():
+        raise HTTPException(status_code=402, detail="This Google Play purchase has expired")
     return {"store": "play", "product_id": product_id, "expires_at": expires, "raw_state": body.get("subscriptionState") or body.get("purchaseState")}
 
 
@@ -178,6 +183,30 @@ async def _google_access_token(account: dict[str, Any]) -> str:
     if not token:
         raise HTTPException(status_code=503, detail="Google Play verification is not configured")
     return token
+
+
+_PLAY_ACTIVE_STATES = {
+    "SUBSCRIPTION_STATE_ACTIVE",
+    "SUBSCRIPTION_STATE_IN_GRACE_PERIOD",
+    "SUBSCRIPTION_STATE_CANCELED",
+}
+
+
+def _assert_play_purchase(body: dict[str, Any], product_id: str) -> None:
+    found: list[str] = []
+    if body.get("productId"):
+        found.append(str(body["productId"]))
+    for item in body.get("lineItems") or []:
+        if isinstance(item, dict) and item.get("productId"):
+            found.append(str(item["productId"]))
+    if found and product_id not in found:
+        raise HTTPException(status_code=402, detail="Google Play product does not match")
+    state = body.get("subscriptionState")
+    if state and state not in _PLAY_ACTIVE_STATES:
+        raise HTTPException(status_code=402, detail="Google Play did not confirm this purchase")
+    purchase_state = body.get("purchaseState")
+    if purchase_state is not None and int(purchase_state) != 0:
+        raise HTTPException(status_code=402, detail="Google Play did not confirm this purchase")
 
 
 def _play_expiry(body: dict[str, Any], product_id: str) -> datetime:

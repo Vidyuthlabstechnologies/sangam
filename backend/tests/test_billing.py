@@ -131,3 +131,40 @@ async def test_apple_purchase_is_accepted(client, auth_headers, current_actor, d
     assert resp.status_code == 200
     assert resp.json()["plan_id"] == "personal"
     assert resp.json()["assigned_did"]
+
+
+def test_play_product_mismatch_is_rejected():
+    from fastapi import HTTPException
+
+    from app.core.billing import _assert_play_purchase
+
+    with pytest.raises(HTTPException) as err:
+        _assert_play_purchase({"lineItems": [{"productId": "pilot"}]}, "enterprise")
+    assert err.value.status_code == 402
+
+
+def test_expired_play_subscription_is_rejected():
+    from fastapi import HTTPException
+
+    from app.core.billing import _assert_play_purchase
+
+    with pytest.raises(HTTPException) as err:
+        _assert_play_purchase(
+            {"subscriptionState": "SUBSCRIPTION_STATE_EXPIRED", "lineItems": [{"productId": "vyapar"}]},
+            "vyapar",
+        )
+    assert err.value.status_code == 402
+
+
+@pytest.mark.asyncio
+async def test_vobiz_without_credentials_fails_closed(monkeypatch):
+    from fastapi import HTTPException
+
+    from app.core.vobiz import VobizClient
+
+    monkeypatch.setattr(settings, "use_fixtures", False)
+    monkeypatch.setattr(settings, "vobiz_auth_id", "")
+    monkeypatch.setattr(settings, "vobiz_auth_token", "")
+    with pytest.raises(HTTPException) as err:
+        await VobizClient().rent_india_number("tenant-1")
+    assert err.value.status_code == 503
