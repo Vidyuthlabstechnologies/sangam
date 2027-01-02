@@ -1,0 +1,30 @@
+name: iPhone checks
+on:
+  pull_request:
+    paths: ["ios/**", ".github/workflows/iphone-review.yml"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: brew install xcodegen
+      # The whole app, Firebase included, for the simulator. No signing or upload.
+      - run: bash ios/check.sh
+  screens:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Screens with offline sample data: no sign-in and no network requests.
+      - run: bash ios/Capture/screens.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iphone-screens
+          path: ios/captures/*.png

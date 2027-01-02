@@ -1,4 +1,5 @@
 import SwiftUI
+import StoreKit
 import FirebaseAuth
 
 struct ReceptionistView: View {
@@ -210,6 +211,9 @@ struct ReceptionistView: View {
                 } else {
                     Text(line.message)
                 }
+                if line.status == "payment_needed" {
+                    PlanPurchase(api: api, paid: { refresh() })
+                }
                 if line.status == "not_started" {
                     Picker("Business type", selection: $kind) {
                         ForEach(line.business_types, id: \.self) { id in
@@ -234,7 +238,7 @@ struct ReceptionistView: View {
             let result: PhoneStatus = try await api.send(path, body: body)
             line = result
             guard let url = result.verification_url else { return }
-            guard url.scheme == "https", url.host == "kyc.vobiz.ai" else {
+            guard url.scheme == "https", url.host == "kyc.vobiz.ai", url.user == nil, url.port == nil else {
                 throw AlertError(detail: "Invalid verification link.")
             }
             openURL(url)
@@ -262,6 +266,111 @@ struct ReceptionistView: View {
         Task { @MainActor in
             defer { busy = false }
             do { try await action() } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+private struct PlanList: Decodable {
+    struct Plan: Decodable { let product_id: String }
+    let plans: [Plan]
+}
+
+private struct PlanReceipt: Decodable { let plan_id: String }
+
+/// Apple checkout for a verified business that has no plan yet. A purchase counts
+/// only once the server has confirmed it with Apple, and stays unfinished until then.
+private struct PlanPurchase: View {
+    let api: DeskAPI
+    let paid: () -> Void
+    @State private var products: [Product] = []
+    @State private var busy = false
+    @State private var message = ""
+
+    var body: some View {
+        Group {
+            if busy { ProgressView() }
+            if !message.isEmpty { Text(message).font(.callout) }
+            ForEach(products, id: \.id) { product in
+                Button { buy(product) } label: {
+                    VStack(alignment: .leading) {
+                        Text(product.displayName).bold()
+                        Text(product.description).font(.footnote)
+                        Text(product.displayPrice)
+                    }
+                }
+            }
+            if products.isEmpty { Button("Load plans again") { load() } }
+            Button("Restore purchases") { restore() }
+            Link("Subscription terms", destination: api.base.appendingPathComponent("legal/terms"))
+            Link("Privacy policy", destination: api.base.appendingPathComponent("legal/privacy"))
+        }
+        .disabled(busy)
+        .onAppear { if products.isEmpty { load() } }
+    }
+
+    private func load() {
+        run {
+            let list: PlanList = try await api.send("billing/plans", method: "GET")
+            products = try await Product.products(for: list.plans.map(\.product_id))
+                .sorted { $0.price < $1.price }
+            if products.isEmpty { message = "Plans are unavailable in the App Store." }
+            // A payment the server never confirmed, or one approved later.
+            _ = try await confirmUnfinished()
+        }
+    }
+
+    private func buy(_ product: Product) {
+        run {
+            switch try await product.purchase() {
+            case .success(let result): try await confirm(result)
+            case .pending: message = "Payment pending. Check again after approval."
+            case .userCancelled: break
+            @unknown default: message = "Check your purchase status before trying again."
+            }
+        }
+    }
+
+    private func restore() {
+        run {
+            try await AppStore.sync()
+            if try await confirmUnfinished() { return }
+            // Subscriptions only: a finished 7-day pilot must not be sent again.
+            for await result in StoreKit.Transaction.currentEntitlements {
+                if case .verified(let tx) = result, tx.productType == .autoRenewable {
+                    try await confirm(result)
+                    return
+                }
+            }
+            message = "No active purchase found."
+        }
+    }
+
+    @MainActor private func confirmUnfinished() async throws -> Bool {
+        var found = false
+        for await result in StoreKit.Transaction.unfinished {
+            try await confirm(result)
+            found = true
+        }
+        return found
+    }
+
+    @MainActor private func confirm(_ result: VerificationResult<StoreKit.Transaction>) async throws {
+        guard case .verified(let tx) = result else {
+            throw AlertError(detail: "Apple could not verify this purchase.")
+        }
+        let _: PlanReceipt = try await api.send("billing/apple/verify",
+            body: ["product_id": tx.productID, "transaction_id": String(tx.id)])
+        await tx.finish()
+        paid()
+    }
+
+    private func run(_ work: @escaping @MainActor () async throws -> Void) {
+        guard !busy else { return }
+        busy = true
+        message = ""
+        Task { @MainActor in
+            defer { busy = false }
+            do { try await work() } catch { message = error.localizedDescription }
         }
     }
 }
