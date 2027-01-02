@@ -269,6 +269,8 @@ class ApprovalEngine:
         # An escalated approval is still open: the person it went to has to decide it.
         if approval.status not in (ApprovalStatus.PENDING, ApprovalStatus.ESCALATED):
             raise ValueError(f"Approval is {approval.status}")
+        if approval.expires_at is not None and approval.expires_at <= datetime.utcnow():
+            raise ValueError("Approval has expired. Ask for a new one.")
 
         actor_str = str(actor_id)
         if actor_str in approval.approved_by:

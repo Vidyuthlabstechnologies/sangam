@@ -413,6 +413,14 @@ async def record_verified_purchase(
             expires_at=receipt["expires_at"],
         )
     )
+    if (
+        PLANS[receipt["product_id"]]["kind"] == "one_time"
+        and plan_is_active(tenant)
+        and (tenant.plan_valid_until is None or tenant.plan_valid_until > receipt["expires_at"])
+    ):
+        # A short pilot must not cut a longer plan that is already running.
+        await session.flush()
+        return tenant
     tenant.plan_id = receipt["product_id"]
     tenant.plan_valid_until = receipt["expires_at"]
     await session.flush()

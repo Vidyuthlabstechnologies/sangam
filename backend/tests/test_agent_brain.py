@@ -143,3 +143,22 @@ def test_caller_language_follows_the_caller():
     assert caller_language("ఫీజు ఎంత?", ["te", "en"]) == "te"
     assert "English" in reply_language_hint("How much is it?", allowed)
     assert "mixed" in reply_language_hint("kitna hai?", allowed)
+
+
+@pytest.mark.parametrize(
+    "row,fact",
+    [
+        ("Consultation fee: Rs 500", ("Consultation fee", "Rs 500")),
+        ("  • Root canal - Rs 3,000 ", ("Root canal", "Rs 3,000")),
+        ("- Walk-in visit: 200", ("Walk", "in visit: 200")),
+        ("Timings = 9:30 to 18:00", ("Timings", "9:30 to 18:00")),
+        ("We are open all week", None),
+        ("Parking: free", None),
+        ("9-6pm", None),
+        ("x" * 61 + ": 5", None),
+    ],
+)
+def test_fact_lines_are_split_word_for_word(row, fact):
+    from app.core.agent_service import _fact_line
+
+    assert _fact_line(row) == fact

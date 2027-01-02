@@ -228,3 +228,13 @@ async def test_apple_refund_notification(client, db_session, monkeypatch, kind, 
 async def test_an_unsigned_apple_notification_is_refused(client):
     r = await client.post("/billing/apple/notifications", json={"signedPayload": "not.a.token"})
     assert r.status_code == 401
+
+
+async def test_buying_a_pilot_does_not_shorten_a_longer_plan(db_session):
+    tid, sub = await _paid(db_session, product="vyapar", days=20)
+    receipt = {"store": "play", "product_id": "pilot", "expires_at": utcnow_naive() + timedelta(days=7)}
+    tenant = await billing.record_verified_purchase(db_session, tid, receipt, f"tok-{uuid.uuid4()}")
+    assert tenant.plan_id == "vyapar" and _days_left(tenant.plan_valid_until) > 19
+    # The pilot was still recorded, so it takes over if the subscription is refunded.
+    await refunds.revoke_purchase(db_session, await _purchase(db_session, sub))
+    assert tenant.plan_id == "pilot" and billing.plan_is_active(tenant)

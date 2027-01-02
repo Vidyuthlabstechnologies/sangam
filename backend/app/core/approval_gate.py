@@ -5,6 +5,7 @@ acting on its own) asks here before entering execution or later, or completing.
 """
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
@@ -59,7 +60,8 @@ async def require_approvals_granted(
     for i, approval in enumerate(approvals):
         if approval.status == ApprovalStatus.APPROVED:
             continue
-        closed = approval.status in (ApprovalStatus.REJECTED, ApprovalStatus.EXPIRED)
+        lapsed = approval.expires_at is not None and approval.expires_at <= datetime.utcnow()
+        closed = lapsed or approval.status in (ApprovalStatus.REJECTED, ApprovalStatus.EXPIRED)
         if closed and _made_good(approval, approvals[i + 1:]):
             continue
         raise ApprovalsOutstanding(f"This workflow has an approval that is {approval.status.value}")

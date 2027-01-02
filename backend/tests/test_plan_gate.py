@@ -5,6 +5,7 @@ What these pin: with no approved plan a business cannot draft an agent, use
 admin can approve a plan, and an expired one counts as none; and the agent
 rings a phone only after that phone was read a code that came back.
 """
+import hashlib
 import json
 import time
 import uuid
@@ -13,6 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
+from sqlalchemy import select
 
 from app.api import agents as agents_api
 from app.config import settings
@@ -20,6 +22,7 @@ from app.core import campaign_engine as engine
 from app.core.plan_access import PLAN_NEEDED
 from app.core.tenants import TenantService
 from app.models.actor import Role
+from app.models.rate_counter import RateCounter
 
 pytestmark = pytest.mark.asyncio
 
@@ -284,6 +287,14 @@ async def test_hourly_limits_are_counted_in_the_database(test_engine, monkeypatc
     assert [await hit() for _ in range(3)] == [True, True, False]
     clock[0] += 3600
     assert await hit() is True
+
+    async with sessions() as s:
+        digest = hashlib.sha256(key.encode()).hexdigest()
+        assert await s.get(RateCounter, digest) is None  # never a plain hash
+        before = len((await s.scalars(select(RateCounter))).all())
+        clock[0] += 3600
+        await rate_limit.purge_expired_counters(s)
+        assert len((await s.scalars(select(RateCounter))).all()) < before
 
 
 async def test_responses_carry_browser_protections(client):

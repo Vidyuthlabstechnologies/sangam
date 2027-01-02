@@ -1,6 +1,7 @@
 """A workflow cannot move into execution or later, or complete, past its approvals."""
 import json
 import uuid
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -103,3 +104,29 @@ async def test_an_agent_cannot_pass_an_approval(db_session, owned_workflow, monk
     row.status, row.approved_by = ApprovalStatus.APPROVED, [MANAGER]
     await db_session.commit()
     assert await autonomous.agent_auto_execute(owned_workflow.id, db_session) is True
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"required_actors": []},
+        {"strategy": "threshold", "required_count": 2},
+        {"strategy": "threshold", "required_count": 0},
+        {"expires_in_minutes": 0},
+    ],
+)
+async def test_an_approval_nobody_could_grant_is_refused(client, auth_headers, owned_workflow, current_actor, bad):
+    me = str(current_actor.id)
+    body = {"workflow_id": str(owned_workflow.id), "required_actors": [me, me], **bad}
+    assert (await client.post("/approvals", json=body, headers=auth_headers)).status_code == 422
+
+
+async def test_a_lapsed_approval_needs_a_new_one(client, auth_headers, db_session, owned_workflow, current_actor):
+    me = str(current_actor.id)
+    old = await _approval(db_session, owned_workflow, required_actors=[me],
+                          expires_at=datetime.utcnow() - timedelta(minutes=1))
+    r = await client.post(f"/approvals/{old.id}/approve", json={}, headers=auth_headers)
+    assert r.status_code in (400, 409), r.text
+    assert await _move(client, auth_headers, owned_workflow, "settlement", current_actor) == [409, 409]
+    await _approval(db_session, owned_workflow, ApprovalStatus.APPROVED, required_actors=[me], approved_by=[me])
+    assert await _move(client, auth_headers, owned_workflow, "settlement", current_actor) == [200, 200]

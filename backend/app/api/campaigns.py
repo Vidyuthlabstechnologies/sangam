@@ -44,6 +44,7 @@ from app.core import campaign_engine as engine, phone_number, refunds
 from app.core import dialects
 from app.core import compliance
 from app.core.plan_access import require_tenant_plan
+from app.core.rate_limit import purge_expired_counters
 from app.core.tenants import TenantService
 from app.core.samvaad import LANGUAGE_NAMES
 from app.config import settings
@@ -825,6 +826,11 @@ async def tick_running_campaigns(
     except Exception:
         await session.rollback()
         logger.exception("Play refund check failed")
+    try:
+        await purge_expired_counters(session)
+    except Exception:
+        await session.rollback()
+        logger.exception("Rate counter cleanup failed")
     # DPDP: transcripts past each business's retention are wiped a batch per tick.
     try:
         purged = await compliance.purge_expired(session)
