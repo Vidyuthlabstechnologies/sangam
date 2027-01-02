@@ -247,6 +247,7 @@ class CallRecord:
     stream_started: bool = False
     hangup_cause: str | None = None
     ended_sent: bool = False
+    bill_sent: bool = False
     # "plivo" or "sip". On SIP, call_uuid is the gateway's call id.
     carrier: str = "plivo"
     caller_id: str | None = None
@@ -309,6 +310,7 @@ class StartCall(BaseModel):
     agent_id: str | None = Field(default=None, max_length=64)
     tenant_id: str | None = Field(default=None, max_length=120)
     campaign_contact_id: str | None = Field(default=None, max_length=64)
+    attempt_id: uuid.UUID | None = None
     # Which line dials: Plivo, Vobiz, or our own operator SIP trunk. Left out:
     # the business's own Vobiz number if it has one, else the backend's choice
     # for the agent, else CALL_ENGINE_CARRIER.
@@ -393,6 +395,8 @@ def create_app(
             outcome=rec.outcome,
             billed_seconds=rec.usage.billed_phone_seconds,
         )
+        body["attempt_id"] = str(uuid.UUID(rec.call_id))
+        rec.bill_sent = rec.usage.billed_phone_seconds is not None
         task = asyncio.create_task(backend.report_campaign_call(body))
         timers.add(task)
         task.add_done_callback(timers.discard)
@@ -444,6 +448,10 @@ def create_app(
 
     def hung_up(rec: CallRecord) -> None:
         rec.hangup_done = True
+        if (rec.ended_sent and rec.campaign_contact_id and not rec.registered
+                and not rec.bill_sent and rec.usage.billed_phone_seconds is not None):
+            report_campaign(rec)
+            return
         if rec.stream_done or not rec.stream_started:
             # No stream (never answered) or it has already closed.
             send_ended(rec)
@@ -464,7 +472,7 @@ def create_app(
 
     @app.get("/health")
     async def health() -> dict:
-        missing = settings.missing()
+        missing = settings.missing_for(settings.default_carrier)
         sip_missing = settings.missing_for("sip")
         vobiz_missing = settings.missing_for("vobiz")
         return {
@@ -521,9 +529,14 @@ def create_app(
         if active_calls() >= settings.max_active_calls:
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "all call slots are busy, try again shortly")
 
+        if body.campaign_contact_id and not backend.configured:
+            raise HTTPException(503, "Campaign result delivery is not configured")
         if body.agent is not None:
+            attempt = body.attempt_id if body.campaign_contact_id else None
+            if attempt and attempt.hex in calls:
+                raise HTTPException(409, "Campaign attempt already exists")
             rec = CallRecord(
-                call_id=uuid.uuid4().hex,
+                call_id=(attempt or uuid.uuid4()).hex,
                 to=body.to,
                 agent=body.agent,
                 runtime=campaign.runtime_for_campaign(body.agent) if body.campaign_contact_id else None,

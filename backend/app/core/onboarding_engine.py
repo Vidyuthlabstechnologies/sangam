@@ -577,6 +577,7 @@ class ExtractedBusinessProfile:
     primary_phone: Optional[str] = None
     gstin: Optional[str] = None
     address: Optional[str] = None
+    opening_hours: Optional[str] = None
     regions_served: List[str] = field(default_factory=list)
     products_or_services: List[Dict[str, str]] = field(default_factory=list)
     industries_served: List[Dict[str, str]] = field(default_factory=list)
@@ -610,6 +611,10 @@ def _strip_tags(raw_html: str) -> str:
     return _sanitize_scraped_text(re.sub(r"\s+", " ", cleaned).strip())
 
 
+def _has_word(text: str, words: tuple[str, ...]) -> bool:
+    return any(re.search(r"(?<!\w)" + word + r"s?(?!\w)", text) for word in words)
+
+
 def parse_website_html(url: str, raw_html: str) -> ExtractedBusinessProfile:
     """Extracts structured business intelligence from JSON-LD, meta tags, GSTIN footers, and semantic HTML."""
     title_match = re.search(r"<title>(.*?)</title>", raw_html, flags=re.IGNORECASE | re.DOTALL)
@@ -622,12 +627,24 @@ def parse_website_html(url: str, raw_html: str) -> ExtractedBusinessProfile:
     )
     meta_desc = _sanitize_scraped_text(html.unescape(desc_match.group(1).strip())) if desc_match else ""
 
+    if not title_match or not meta_desc:
+        visible = re.sub(r"(?is)<(script|style|template|noscript)\b[^>]*>.*?</\1\s*>", " ", raw_html)
+        heading = re.search(r"(?is)<h1\b[^>]*>(.*?)</h1\s*>", visible)
+        if heading and not title_match:
+            page_title = _sanitize_scraped_text(_strip_tags(heading[1])) or page_title
+        if not meta_desc:
+            for paragraph in re.finditer(r"(?is)<p\b[^>]*>(.*?)</p\s*>", visible):
+                text = _sanitize_scraped_text(_strip_tags(paragraph[1]))
+                if 12 <= len(text) <= 600:
+                    meta_desc = text
+                    break
     business_name = page_title.split("|")[0].split("—")[0].strip()
     founder_name: Optional[str] = None
     founder_role: Optional[str] = None
     primary_phone: Optional[str] = None
     gstin_detected: Optional[str] = None
     address_str: Optional[str] = None
+    opening_hours: Optional[str] = None
     regions_served: List[str] = []
     products: List[Dict[str, str]] = []
     industries: List[Dict[str, str]] = []
@@ -652,10 +669,21 @@ def parse_website_html(url: str, raw_html: str) -> ExtractedBusinessProfile:
                 if not isinstance(node, dict):
                     continue
                 ntype = node.get("@type", "")
-                if ntype in ("LocalBusiness", "Organization", "Corporation", "Store"):
-                    business_name = node.get("name") or business_name
-                    primary_phone = node.get("telephone") or primary_phone
-                    if node.get("description"):
+                types = ntype if isinstance(ntype, list) else [ntype]
+                if any(t in ("LocalBusiness", "Organization", "Corporation", "Store", "MedicalClinic",
+                             "Hospital", "Physician", "Dentist", "RealEstateAgent", "Restaurant",
+                             "Pharmacy", "HairSalon", "BeautySalon", "AutoRepair", "School", "Hotel")
+                       for t in types):
+                    if isinstance(node.get("name"), str) and node["name"].strip():
+                        business_name = _sanitize_scraped_text(node["name"].strip())
+                    if isinstance(node.get("telephone"), str):
+                        primary_phone = node["telephone"].strip() or primary_phone
+                    hours = node.get("openingHours")
+                    if isinstance(hours, list):
+                        hours = ", ".join(h for h in hours if isinstance(h, str))
+                    if isinstance(hours, str) and hours.strip():
+                        opening_hours = _sanitize_scraped_text(hours.strip())
+                    if isinstance(node.get("description"), str) and node["description"]:
                         meta_desc = _sanitize_scraped_text(node["description"])
                     founder = node.get("founder")
                     if isinstance(founder, dict):
@@ -669,7 +697,9 @@ def parse_website_html(url: str, raw_html: str) -> ExtractedBusinessProfile:
                             addr.get("addressRegion"),
                             addr.get("addressCountry"),
                         ]
-                        address_str = ", ".join([p for p in parts if p])
+                        address_str = ", ".join(p for p in parts if isinstance(p, str) and p)
+                    elif isinstance(addr, str):
+                        address_str = _sanitize_scraped_text(addr)
                     area = node.get("areaServed")
                     if isinstance(area, list):
                         for item in area:
@@ -689,7 +719,7 @@ def parse_website_html(url: str, raw_html: str) -> ExtractedBusinessProfile:
                                         "applications": "",
                                     }
                                 )
-                elif ntype == "FAQPage":
+                elif "FAQPage" in types:
                     for q_node in node.get("mainEntity", []):
                         q_text = _sanitize_scraped_text(q_node.get("name", "").strip())
                         a_text = _sanitize_scraped_text(q_node.get("acceptedAnswer", {}).get("text", "").strip())
@@ -761,7 +791,7 @@ def parse_website_html(url: str, raw_html: str) -> ExtractedBusinessProfile:
         category_id = "healthcare_clinics"
         subcategory = "Multi-Specialty & General Clinic"
         enquiry_fields = ["patient_name", "caller_phone", "department_or_symptom", "preferred_slot"]
-    elif any(k in lower_blob for k in ("meeseva", "aadhaar", "pan", "csc", "citizen")):
+    elif _has_word(lower_blob, ("meeseva", "aadhaar", "pan", "csc", "citizen")):
         category_id = "msme_citizen_services"
         subcategory = "MeeSeva / CSC / Jan Seva Kendra"
         enquiry_fields = ["caller_name", "caller_phone", "service_requested", "preferred_time"]
@@ -782,6 +812,7 @@ def parse_website_html(url: str, raw_html: str) -> ExtractedBusinessProfile:
         primary_phone=primary_phone,
         gstin=gstin_detected,
         address=address_str,
+        opening_hours=opening_hours,
         regions_served=regions_served,
         products_or_services=products,
         industries_served=industries,
@@ -838,7 +869,7 @@ def compile_voice_agent_from_profile(
         kb_lines.append(f"- **Location**: {profile.address}")
     if profile.founder_name:
         role_suffix = f" ({profile.founder_role})" if profile.founder_role else ""
-        kb_lines.append(f"- **Leadership**: {profile.founder_name}{role_suffix} (25+ years industry experience)")
+        kb_lines.append(f"- **Leadership**: {profile.founder_name}{role_suffix}")
     if profile.primary_phone:
         kb_lines.append(f"- **Direct Sales & WhatsApp Contact**: {profile.primary_phone}")
     if profile.regions_served:
@@ -887,7 +918,7 @@ def compile_voice_agent_from_profile(
 - **What We Supply**: Bulk {products_inline}.
 - **Where We Are Based**: {location_line}.
 - **Regions We Serve**: {regions_inline}.
-- **Leadership**: Led by {founder_inline} with 25+ years of industrial mineral experience.
+- **Leadership**: Led by {founder_inline}.
 - **Pricing & Quotes Policy**: Bulk requirements are quoted per tonne. Never invent a random rupee price per tonne on the call — explain warmly that we give factory-direct best rates, and the exact delivered price depends on the mineral grade, mesh size, quantity in tonnes, packing, and delivery location.
 - **Sample Evaluation Hook**: Proactively offer to send a representative sample so they can test the quality in their own production line before placing a bulk order.
 
@@ -1049,19 +1080,19 @@ def ingest_voice_or_text_narration(
     inferred_name = business_name_hint
     if not inferred_name:
         m = re.search(r"(?:name is|called|welcome to|from|our shop|our company)\s+([A-Z][A-Za-z0-9 &.,'-]{2,40})", cleaned, re.IGNORECASE)
-        inferred_name = m.group(1).strip() if m else "Sangamitra Partner Business"
+        inferred_name = m.group(1).strip() if m else "Your business"
 
     lower = cleaned.lower()
     if any(w in lower for w in ("personal", "my phone", "spam", "courier", "delivery", "secretary", "individual", "swiggy", "zomato")):
         category_id = "personal_assistant"
         subcategory = "Founder & CEO Executive Call Screener"
-    elif any(w in lower for w in ("clinic", "doctor", "hospital", "dental", "patient", "appointment", "lab")):
+    elif _has_word(lower, ("clinic", "doctor", "hospital", "dental", "patient", "appointment", "lab")):
         category_id = "healthcare_clinics"
         subcategory = "Multi-Specialty & General Clinic"
     elif any(w in lower for w in ("mineral", "powder", "factory", "manufacturing", "wholesale", "tonne", "industrial", "ಕಾವೋಲಿನ್", "ಮಿನರಲ್")):
         category_id = "b2b_manufacturing"
         subcategory = "Industrial Minerals & Powder Supplier"
-    elif any(w in lower for w in ("meeseva", "aadhaar", "pan", "gst", "tax", "citizen", "csc")):
+    elif _has_word(lower, ("meeseva", "aadhaar", "pan", "gst", "tax", "citizen", "csc")):
         category_id = "msme_citizen_services"
         subcategory = "MeeSeva / CSC / Jan Seva Kendra"
     else:
@@ -1078,9 +1109,8 @@ def ingest_voice_or_text_narration(
         description=cleaned[:400] or f"Automated AI receptionist and sales desk for {inferred_name}.",
         category_id=category_id,
         subcategory=subcategory,
-        primary_phone=primary_phone or "+919800000000",
-        address="India",
-        regions_served=["All India"],
+        primary_phone=primary_phone,
+        regions_served=[],
         products_or_services=products,
         industries_served=[],
         faqs=[],
@@ -1100,9 +1130,9 @@ def ingest_image_or_document_ocr(
     """Compiles a complete voice agent from OCR text extracted from a shop signboard, brochure, or menu photo."""
     cleaned = _sanitize_scraped_text(extracted_text or "")
     lines = [ln.strip() for ln in cleaned.splitlines() if ln.strip()]
-    business_name = lines[0][:60] if lines else "Sangamitra Verified Business"
+    business_name = lines[0][:60] if lines else "Your business"
     phone_match = re.search(r"(?:\+91[\s-]?)?[6-9]\d{9}", cleaned)
-    phone = phone_match.group(0) if phone_match else "+918064270314"
+    phone = phone_match.group(0) if phone_match else None
 
     spec = ingest_voice_or_text_narration(
         narration=cleaned,

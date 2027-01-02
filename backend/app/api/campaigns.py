@@ -830,6 +830,7 @@ async def tick_running_campaigns(
 
 
 class EngineEventIn(BaseModel):
+    attempt_id: UUID | None = None
     campaign_contact_id: UUID
     status: str = Field(..., min_length=1, max_length=32)
     transcript: list[dict[str, Any]] | None = Field(None, max_length=500)

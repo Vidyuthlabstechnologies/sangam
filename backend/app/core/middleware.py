@@ -63,6 +63,8 @@ AI_PATHS = {
     "/onboarding/simulate-turn",
     "/onboarding/preview-turn",
     "/onboarding/ingest-url",
+    "/receptionist/preview",
+    "/receptionist/activate",
     "/onboarding/documents",
     "/voice/interpret",
     "/voice/commit",

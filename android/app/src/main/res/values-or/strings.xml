@@ -496,4 +496,7 @@
     <string name="business_society">ସୋସାଇଟି</string>
     <string name="business_huf">Hindu undivided family (HUF)</string>
     <string name="business_government">ସରକାରୀ</string>
+    <string name="desk_website">ୱେବସାଇଟ୍ (ଇଚ୍ଛାଧୀନ)</string>
+    <string name="desk_describe">ବ୍ୟବସାୟ ବିଷୟରେ କୁହନ୍ତୁ</string>
+    <string name="desk_preview">ପୂର୍ବାବଲୋକନ ଦେଖନ୍ତୁ</string>
 </resources>

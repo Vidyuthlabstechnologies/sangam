@@ -1,0 +1,6 @@
+<resources>
+    <string name="desk_hint">വിവരണമോ വെബ്‌സൈറ്റോ നൽകുക. രണ്ടും നൽകാം.</string>
+    <string name="desk_example">പുണെയിൽ ഫോണുകൾ നന്നാക്കുന്നു. തിങ്കൾ മുതൽ ശനി വരെ രാവിലെ 10 മുതൽ വൈകിട്ട് 7 വരെ.</string>
+    <string name="desk_review">മറുപടികൾ പരിശോധിക്കുക</string>
+    <string name="desk_pending">നിങ്ങളുടെ മറുപടി വേണം</string>
+</resources>

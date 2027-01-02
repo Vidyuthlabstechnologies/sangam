@@ -496,4 +496,7 @@
     <string name="business_society">சங்கம்</string>
     <string name="business_huf">Hindu undivided family (HUF)</string>
     <string name="business_government">அரசு</string>
+    <string name="desk_website">இணையதளம் (விருப்பம்)</string>
+    <string name="desk_describe">உங்கள் தொழிலை விவரிக்கவும்</string>
+    <string name="desk_preview">முன்னோட்டம்</string>
 </resources>

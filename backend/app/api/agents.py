@@ -281,6 +281,11 @@ async def _own_agent(
     return agent
 
 
+def require_standard_agent(agent: Agent) -> None:
+    if (agent.voice_settings or {}).get("approved_answers_only") is True:
+        raise HTTPException(409, "Edit or activate this agent from Receptionist setup.")
+
+
 async def _check_agent_limit(session: AsyncSession, tenant_id: str) -> None:
     """Refuse one agent more than the plan allows, only while billing is enforced."""
     try:
@@ -409,6 +414,7 @@ async def redraft(
     fields the owner keeps.
     """
     agent = await _own_agent(session, actor, agent_id)
+    require_standard_agent(agent)
     await require_tenant_plan(session, agent.tenant_id)
     body = body or RedraftRequest(description=None, template=None)
     description = (body.description or agent.business_description or agent.knowledge or "").strip()
@@ -460,6 +466,7 @@ async def update_agent(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     agent = await _own_agent(session, actor, agent_id)
+    require_standard_agent(agent)
     changes = body.model_dump(exclude_unset=True)
     if changes.get("voice_id"):
         await _check_voice(session, agent.tenant_id, changes["voice_id"])
@@ -505,6 +512,7 @@ async def publish_agent(
     agent_id: str, actor: Actor = Depends(get_current_actor), session: AsyncSession = Depends(get_session)
 ) -> dict[str, Any]:
     agent = await _own_agent(session, actor, agent_id)
+    require_standard_agent(agent)
     if not (agent.instructions or "").strip():
         raise HTTPException(status_code=422, detail="Add instructions before going live")
     agent.status = AgentStatus.LIVE
@@ -570,6 +578,7 @@ async def _test_phone(
 ) -> tuple[Agent, str]:
     """The checks every call to the owner's phone must pass: plan, setup, hours, do-not-call."""
     agent = await _own_agent(session, actor, agent_id)
+    require_standard_agent(agent)
     await require_tenant_plan(session, agent.tenant_id)
     phone = campaign_engine.normalize_phone(raw)
     if not phone:
@@ -720,6 +729,18 @@ async def engine_start_call(
     await require_tenant_plan(session, agent.tenant_id)
     if body.tenant_id and body.tenant_id != agent.tenant_id:
         raise HTTPException(status_code=404, detail="Agent not found")
+    # A draft can still ring the owner's own phone to be tried, but not answer the public.
+    if body.channel == "phone" and body.direction == "inbound" and agent.status != AgentStatus.LIVE:
+        raise HTTPException(status_code=409, detail="Publish the agent before it answers calls.")
+    if body.channel == "phone" and (agent.voice_settings or {}).get("approved_answers_only"):
+        from app.api.lines import number_from_digits
+        from app.core.receptionist_line import answering_desk
+
+        number = number_from_digits(body.to_number or "")
+        desk = await answering_desk(session, number) if body.direction == "inbound" else None
+        if desk is None or desk.agent_id != agent.id:
+            raise HTTPException(409, "Use the verified incoming line for this receptionist.")
+        body.to_number = number
     if body.channel == "app_test":
         await _check_app_user(session, authorization, agent)
     call = await svc.start_call(session, agent, body.model_dump(exclude={"location"}))

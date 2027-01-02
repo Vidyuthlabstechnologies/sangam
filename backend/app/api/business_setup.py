@@ -140,6 +140,10 @@ async def save_setup(
             raise HTTPException(status_code=422, detail="Add the person who should get emergency calls")
         row.handoff = body.handoff.model_dump()
     await _sync_business(session, actor, tid, row)
+    if body.legal and "gstin" in body.legal.model_fields_set and not row.legal.get("gstin"):
+        tenant = await TenantService(session).get(tid)
+        if tenant is not None:
+            tenant.gstin = None
     await session.commit()
     await session.refresh(row)
     return setup.out(row)

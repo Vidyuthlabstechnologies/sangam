@@ -64,13 +64,13 @@ async def next_number(session: AsyncSession, agent: Agent) -> int:
 
 async def get(session: AsyncSession, agent_id: str, number: int) -> AgentVersion | None:
     return await session.scalar(
-        select(AgentVersion).where(AgentVersion.agent_id == agent_id, AgentVersion.number == number)
+        select(AgentVersion).where(AgentVersion.agent_id == agent_id, AgentVersion.number == number, AgentVersion.source != "discarded")
     )
 
 
 async def history(session: AsyncSession, agent_id: str) -> list[AgentVersion]:
     rows = await session.scalars(
-        select(AgentVersion).where(AgentVersion.agent_id == agent_id).order_by(AgentVersion.number.desc())
+        select(AgentVersion).where(AgentVersion.agent_id == agent_id, AgentVersion.source != "discarded").order_by(AgentVersion.number.desc())
     )
     return list(rows)
 
@@ -124,7 +124,10 @@ async def ensure_baseline(session: AsyncSession, agent: Agent) -> None:
 # ---------------------------------------------------------------------- checks
 async def _owner_said(session: AsyncSession, agent: Agent, config: dict[str, Any], said: str) -> list[str]:
     """Every text the owner gave: numbers in these may be repeated to callers."""
-    rows = await session.scalars(select(AgentVersion.said).where(AgentVersion.agent_id == agent.id))
+    # Only versions that were applied: an abandoned draft was never approved.
+    rows = await session.scalars(
+        select(AgentVersion.said).where(AgentVersion.agent_id == agent.id, AgentVersion.applied_at.is_not(None))
+    )
     facts = [f"{f.get('label', '')} {f.get('value', '')}" for f in config.get("facts") or []]
     return [
         said,
@@ -199,12 +202,17 @@ async def publish(
     first, so history only ever moves forward.
     """
     # Checked before the row is locked: the trial conversation commits.
+    previous_version = agent.version
+    checked_config = copy.deepcopy(row.config)
     if row.live_at is None:
-        checks = checks if checks is not None else await check(session, agent, row.config, said=row.said)
+        checks = checks if checks is not None else await check(session, agent, checked_config, said=row.said)
         if not passed(checks):
             raise ChecksFailed(checks)
     await session.refresh(agent, with_for_update=True)
-    await session.refresh(row)
+    await session.refresh(row, with_for_update=True)
+    if (row.source == "discarded" or row.config != checked_config
+            or agent.status == AgentStatus.ARCHIVED or agent.version != previous_version):
+        raise StaleDraft()
     if row.applied_at is None and row.base_number != agent.version:
         raise StaleDraft()
     if row.applied_at is not None and row.number != agent.version:

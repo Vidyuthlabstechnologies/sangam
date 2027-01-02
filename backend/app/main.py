@@ -31,6 +31,7 @@ from app.api.onboarding import router as onboarding_router
 from app.api.phone import internal_router as phone_internal_router
 from app.api.phone import router as phone_router
 from app.api.business_setup import router as business_setup_router
+from app.api.receptionist import router as receptionist_router
 from app.api.legal import router as legal_router
 from app.api.voice_agents import router as voice_agents_router
 from app.api.voice_agents import webhook_router as voice_agents_webhook_router
@@ -235,6 +236,7 @@ app.include_router(onboarding_router)
 app.include_router(business_setup_router)
 app.include_router(phone_router)
 app.include_router(phone_internal_router)
+app.include_router(receptionist_router)
 app.include_router(legal_router)
 app.include_router(voice_agents_router)
 app.include_router(voice_agents_webhook_router)

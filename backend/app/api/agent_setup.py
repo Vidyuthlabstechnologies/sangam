@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from agent_brain import languages as L
 from agent_brain import templates
-from app.api.agents import TestChatRequest, _check_agent_limit, _own_agent, agent_out
+from app.api.agents import TestChatRequest, _check_agent_limit, _own_agent, agent_out, require_standard_agent
 from app.api.dependencies import get_current_actor
 from app.api.onboarding import resolve_tenant
 from app.core import agent_service as svc
@@ -161,7 +161,7 @@ async def set_up(
     await session.refresh(agent)
     versions.add(session, agent, number=1, config=versions.snapshot(agent),
                  source="voice" if audio is not None else "created", note="Created",
-                 said="\n".join([described, agent.handover_rules]), by=str(actor.id), applied=True)
+                 said=described, by=str(actor.id), applied=True)
     await session.commit()
 
     checks = await versions.check(session, agent, versions.snapshot(agent))
@@ -203,6 +203,7 @@ async def change(
     """Say what should be different. Saves a draft; callers notice nothing until it is published."""
     started = time.monotonic()
     agent = await _own_agent(session, actor, agent_id)
+    require_standard_agent(agent)
     await require_tenant_plan(session, agent.tenant_id)
     said, _ = await _words(audio, text, language)
     transcribed = _ms(started)
@@ -286,6 +287,7 @@ async def publish_version(
     actor: Actor = Depends(get_current_actor), session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     agent = await _own_agent(session, actor, agent_id)
+    require_standard_agent(agent)
     await require_tenant_plan(session, agent.tenant_id)
     row = await _version(session, agent, number)
     try:
@@ -309,8 +311,14 @@ async def discard_version(
 ) -> Response:
     agent = await _own_agent(session, actor, agent_id)
     row = await _version(session, agent, number)
+    await session.refresh(row, with_for_update=True)
+    if row.source == "discarded":
+        raise HTTPException(404, "Version not found")
     if row.applied_at is not None:
         raise HTTPException(status_code=409, detail="That version has been live, so it is kept")
-    await session.delete(row)
+    # Reserve the sequence position so an old link cannot publish a different draft.
+    row.source = "discarded"
+    row.config = {}
+    row.said = row.note = ""
     await session.commit()
     return Response(status_code=204)

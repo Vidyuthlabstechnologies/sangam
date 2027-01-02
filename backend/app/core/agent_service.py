@@ -70,7 +70,7 @@ async def spec_for(session: AsyncSession, agent: Agent) -> AgentSpec:
     return AgentSpec(
         id=agent.id,
         tenant_id=agent.tenant_id,
-        business_name=await business_name(session, agent.tenant_id, agent.name),
+        business_name=agent.business_name or await business_name(session, agent.tenant_id, agent.name),
         name=agent.name,
         template=agent.template,
         direction=agent.direction,
@@ -141,6 +141,10 @@ async def runtime_for(
         dialect=dialect,
     )
     runtime["voice"] = (plan.voice if plan is not None else None) or voice
+    runtime["approved_answers_only"] = (agent.voice_settings or {}).get("approved_answers_only") is True
+    if runtime["approved_answers_only"]:
+        runtime["tools"] = []
+        runtime["facts"] = list(agent.facts or [])
     runtime["dialect"] = plan.block if plan is not None else None
     return runtime
 
@@ -437,6 +441,9 @@ async def apply_events(session: AsyncSession, call: AgentCall, agent: Agent, eve
             text = str(event.get("text") or "").strip()[:2000]
             if text:
                 transcript.append({"role": role, "text": text, "at_seconds": _at(event)})
+        elif kind == "needs_answer" and call.channel == "phone":
+            from app.core.owner_questions import ask
+            await ask(session, agent, str(event.get("question") or ""))
         elif kind == "transfer":
             handover = dict(call.handover or {})
             handover.update({"to": event.get("to"), "result": event.get("result")})
@@ -473,6 +480,14 @@ async def apply_events(session: AsyncSession, call: AgentCall, agent: Agent, eve
                     call.cost_paise = None
             call.status = _ended_status(call, call.hangup_cause or "")
     call.transcript = transcript
+    if (call.channel == "phone" and call.direction == "inbound" and call.answered_at
+            and {"caller", "agent"} <= {turn.get("role") for turn in transcript}):
+        from app.models.receptionist import Receptionist
+        desk = await session.get(Receptionist, agent.tenant_id)
+        if (desk and desk.agent_id == agent.id and desk.number and desk.number == call.to_number
+                and desk.state == "test_call" and desk.verified_at):
+            desk.answered_at = utcnow_naive()
+            desk.state = "live"
     if ended:
         outcome = dict(call.outcome or {})
         outcome["transferred"] = call.status == AgentCallStatus.TRANSFERRED
@@ -708,8 +723,6 @@ async def test_turn(
         role = "user" if item.get("role") in ("caller", "user") else "assistant"
         content = str(item.get("text") or "")[:1000]
         messages.append({"role": role, "content": content})
-        if role == "user":
-            context.append(content)
     note = live.system_note()
     if note:
         messages.append({"role": "system", "content": note})
@@ -720,13 +733,19 @@ async def test_turn(
     if hint:
         messages.append({"role": "system", "content": hint})
     messages.append({"role": "user", "content": text})
-    context.append(text)
 
     transcript = list(call.transcript or [])
     transcript.append({"role": "caller", "text": text, "at_seconds": None})
     tool_log: list[dict[str, Any]] = []
     action: str | None = None
     reply = ""
+    if runtime["approved_answers_only"]:
+        from agent_brain.frontdesk import answer
+        reply, missing = answer(text, runtime["facts"], reply_language)
+        call.transcript = [*transcript, {"role": "agent", "text": reply, "at_seconds": None}]
+        await session.commit()
+        return {"reply": reply, "call_id": call.id, "action": None, "tool_calls": [], "needs_answer": missing,
+                "checks": {"changed": False, "unverified_numbers": [], "shortened": False}, "dialect": None}
     for _ in range(MAX_TOOL_ROUNDS):
         message = await chat(messages, runtime["tools"], runtime["llm"]["model"])
         tool_calls = message.get("tool_calls") or []
@@ -767,6 +786,7 @@ async def test_turn(
         reply or L.line(L.CONFIRM_LATER, reply_language),
         runtime["facts"],
         context,
+        heard=[text, *(m["content"] for m in messages if m["role"] == "user")],
         language=reply_language,
         max_sentences=runtime["turn"]["max_sentences"],
         max_words=runtime["turn"]["max_words"],

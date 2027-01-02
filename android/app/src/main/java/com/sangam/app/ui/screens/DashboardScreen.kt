@@ -81,6 +81,17 @@ fun DashboardScreen(
     }
     val scope = rememberCoroutineScope()
     var workflows by remember { mutableStateOf<List<WorkflowResponse>>(emptyList()) }
+    // Questions callers asked that the receptionist had no approved answer for.
+    var openQuestions by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        try {
+            openQuestions = ApiClient.onboardingApi.desk().questions.size
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            openQuestions = 0
+        }
+    }
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var wsState by remember { mutableStateOf("") }
@@ -231,6 +242,22 @@ fun DashboardScreen(
                             Spacer(Modifier.width(4.dp))
                             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
                         }
+                    }
+                }
+            }
+
+            item {
+                OutlinedCard(onClick = { onNavigate(Routes.RECEPTIONIST) }, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (openQuestions > 0) str(R.string.desk_pending) + " · " + openQuestions
+                                else str(R.string.desk_preview),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(str(R.string.desk_hint), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
                     }
                 }
             }

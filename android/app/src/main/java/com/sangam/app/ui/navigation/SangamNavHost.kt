@@ -30,6 +30,7 @@ object Routes {
     const val AGENT_EDIT = "agents/edit?agentId={agentId}"
     const val AGENT_TEST = "agents/{agentId}/test"
     const val LINES = "lines"
+    const val RECEPTIONIST = "receptionist"
     const val CALLS = "calls"
     const val CALL_DETAIL = "calls/{callId}"
     const val VOICES = "voices"
@@ -97,6 +98,9 @@ fun SangamNavHost(
                     }
                 },
             )
+        }
+        composable(Routes.RECEPTIONIST) {
+            ReceptionistScreen(onBack = { navController.popBackStack() })
         }
         composable(Routes.CALL_INBOX) {
             CallInboxScreen(

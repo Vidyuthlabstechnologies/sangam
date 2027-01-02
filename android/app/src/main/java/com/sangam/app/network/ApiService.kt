@@ -345,6 +345,15 @@ data class AiReportRequestDto(
 )
 
 interface SangamOnboardingApi {
+    @GET("/receptionist") suspend fun desk(): Desk
+    @POST("/receptionist/preview") suspend fun preview(@Body body: DeskSource): DeskPreview
+    @POST("/receptionist/approve") suspend fun approve(@Body body: DeskApproval): Desk
+    @POST("/receptionist/try") suspend fun tryDesk(@Body body: Map<String, String>): DeskTrial
+    @POST("/receptionist/questions/{id}") suspend fun resolveQuestion(
+        @Path("id") id: String, @Body body: DeskResolution,
+    ): Desk
+    @POST("/receptionist/activate") suspend fun activate(): Desk
+
     @GET("/onboarding/categories")
     suspend fun getCategories(): Map<String, Any>
 
@@ -442,7 +451,7 @@ object ApiClient {
 
     // Release builds log nothing; debug never prints the bearer token.
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
-        level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY else HttpLoggingInterceptor.Level.NONE
+        level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
         redactHeader("Authorization")
     }
 

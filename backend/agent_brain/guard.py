@@ -152,29 +152,52 @@ def guard_reply(
     language: str = "en",
     max_sentences: int = 2,
     max_words: int = 35,
+    heard: Iterable[str] = (),
 ) -> GuardResult:
     """Make a reply safe to speak.
 
     `facts` are the agent's [{label, value}] pairs. `context` is everything else
-    the model was allowed to quote in this call: the caller's words, knowledge
-    passages it searched, tool results, the opening line. A sentence that
+    the model was allowed to quote in this call: approved knowledge
+    passages it searched, tool results, the opening line. `heard` is what the
+    caller said: their numbers may be read back to them (a time, a phone
+    number), but not in a sentence about money. A sentence that
     states a number from none of these is dropped and replaced with a line
     saying the team will confirm. Spelled-out numbers ("four thousand") are not
     caught; the prompt tells the model to use digits for that reason.
     """
     original = text or ""
     cleaned = clean(original)
+    facts = list(facts)
     allowed: set[str] = set()
     for fact in facts:
         allowed |= numbers_in(str(fact.get("label", "")))
         allowed |= numbers_in(str(fact.get("value", "")))
     for piece in context:
         allowed |= numbers_in(piece)
+    theirs: set[str] = set()
+    for piece in heard:
+        theirs |= numbers_in(piece)
 
     kept: list[str] = []
     unverified: list[str] = []
     for sentence in sentences(cleaned):
-        bad = _sentence_unverified(sentence, allowed)
+        bad = _sentence_unverified(sentence, allowed if _MONEY.search(sentence) else allowed | theirs)
+        # Bind amounts and opening days to the *named* subject. Seeing a
+        # number in some other field does not authorise this claim.
+        lower = sentence.casefold()
+        for fact in facts:
+            label = str(fact.get("label") or "").casefold()
+            value = str(fact.get("value") or "").casefold()
+            topic = re.sub(r"\b(?:fees?|charges?|price|cost|rate|hours?)\b", "", label).strip()
+            if not topic or not re.search(r"(?<!\w)" + re.escape(topic) + r"s?\b", lower):
+                continue
+            if _MONEY.search(sentence) and numbers_in(value):
+                bad.extend(sorted(numbers_in(sentence) - numbers_in(value) - numbers_in(label)))
+            if re.search(r"\bclosed\b", value) and re.search(r"\bopen\b", lower):
+                bad.append("hours")
+            if re.search(r"\bfree\b", lower) and _MONEY.search(value) and numbers_in(value) - {"0"}:
+                bad.append("fee")
+        bad = list(dict.fromkeys(bad))
         if bad:
             unverified.extend(bad)
         else:

@@ -1,0 +1,6 @@
+<resources>
+    <string name="desk_hint">ବିବରଣୀ କିମ୍ବା ୱେବସାଇଟ୍ ଦିଅନ୍ତୁ। ଉଭୟ ଦେଇପାରିବେ।</string>
+    <string name="desk_example">ଆମେ ପୁଣେରେ ଫୋନ୍ ମରାମତି କରୁ। ସୋମରୁ ଶନି ସକାଳ ୧୦ରୁ ସନ୍ଧ୍ୟା ୭।</string>
+    <string name="desk_review">ଉତ୍ତର ଯାଞ୍ଚ କରନ୍ତୁ</string>
+    <string name="desk_pending">ଆପଣଙ୍କ ଉତ୍ତର ଆବଶ୍ୟକ</string>
+</resources>

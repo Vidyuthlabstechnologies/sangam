@@ -117,6 +117,7 @@ class Runtime(BaseModel):
     # OpenAI-style tools, each with our own `x_sangam` (filler, timeout_s, kind).
     tools: list[dict[str, Any]] = Field(default_factory=list)
     facts: list[dict[str, Any]] = Field(default_factory=list)
+    approved_answers_only: bool = False
     handover_number: str | None = None
     record_calls: bool = False
     recording_notice: str | None = None

@@ -31,11 +31,13 @@ from app.api.internal_auth import require_call_engine_secret
 from app.api.onboarding import _is_admin, resolve_tenant
 from app.core import phone_number
 from app.core.campaign_engine import normalize_phone
-from app.core.plan_access import require_tenant_plan
+from app.core.plan_access import require_tenant_plan, tenant_has_plan
+from app.core.receptionist_line import answering_desk
 from app.db.session import get_session
 from app.models.actor import Actor
 from app.models.agent import Agent, AgentStatus
 from app.models.phone_line import LineStatus, PhoneLine, PlivoNumber
+from app.models.receptionist import Receptionist
 from app.models.sangamitra_release import utcnow_naive
 
 logger = logging.getLogger(__name__)
@@ -87,6 +89,8 @@ def number_from_digits(digits: str) -> str | None:
     s = re.sub(r"\D", "", digits or "")
     if not s:
         return None
+    if re.fullmatch(r"0?[1-9][0-9]{9}", s):
+        return "+91" + s[-10:]
     if len(s) >= 11 and not s.startswith("0"):
         return normalize_phone("+" + s)
     return normalize_phone(s)
@@ -124,8 +128,10 @@ def _line_out(line: PhoneLine) -> LineOut:
 
 async def _answering_agent(session: AsyncSession, tenant_id: str, agent_id: str) -> Agent:
     agent = await session.get(Agent, agent_id)
-    if agent is None or agent.tenant_id != tenant_id or agent.status == AgentStatus.ARCHIVED:
-        raise HTTPException(status_code=422, detail="Pick one of this business's agents")
+    if agent is None or agent.tenant_id != tenant_id or agent.status != AgentStatus.LIVE:
+        raise HTTPException(status_code=422, detail="Pick a published agent for this business")
+    if (agent.voice_settings or {}).get("approved_answers_only"):
+        raise HTTPException(422, "Use the verified number in Receptionist setup.")
     if agent.direction == "outbound":
         raise HTTPException(
             status_code=422, detail="This agent only makes calls. Pick an agent that answers calls."
@@ -201,6 +207,10 @@ async def create_line(
         raise HTTPException(status_code=409, detail="This number already has a line")
 
     free: PlivoNumber | None = None
+    if own is not None and await session.scalar(
+        select(Receptionist.tenant_id).where(Receptionist.number == own.number)
+    ):
+        raise HTTPException(status_code=409, detail="Your receptionist already answers your number.")
     if own is not None:
         used = await session.scalar(
             select(PhoneLine.id).where(PhoneLine.forward_to_number == own.number, PhoneLine.deleted_at.is_(None))
@@ -272,18 +282,12 @@ async def delete_line(
     session: AsyncSession = Depends(get_session),
     current_actor: Actor = Depends(get_current_actor),
 ):
-    """Remove the line and free its Plivo number for another business.
-
-    The business should dial the cancel code (##002#) first; until it does,
-    its calls still reach our number and are not answered by anyone.
-    """
+    """Stop routing. Retire the number until it is cleared by the operator."""
     line = await _own_line(session, current_actor, line_id)
     line.deleted_at = utcnow_naive()
     line.enabled = False
-    number = await session.get(PlivoNumber, line.forward_to_number)
-    if number is not None and number.assigned_line_id == line.id:
-        number.assigned_line_id = None
-        number.assigned_at = None
+    # Keep the allocation as a tombstone. Old forwarding can outlast app deletion.
+    # Never automatically recycle a Plivo India number across customers.
     await session.commit()
     return Response(status_code=204)
 
@@ -391,11 +395,19 @@ async def line_by_number(digits: str, session: AsyncSession = Depends(get_sessio
         line = await session.scalar(
             select(PhoneLine).where(PhoneLine.forward_to_number == number, PhoneLine.deleted_at.is_(None))
         )
+    if line is None and number:
+        # A receptionist answers its business's own number with no forwarding line.
+        desk = await session.scalar(select(Receptionist).where(Receptionist.number == number))
+        if desk is not None:
+            enabled = (await answering_desk(session, number) is not None
+                       and await tenant_has_plan(session, desk.tenant_id))
+            return LineLookupOut(line_id=desk.agent_id, tenant_id=desk.tenant_id,
+                                 agent_id=desk.agent_id, enabled=enabled)
     if line is None:
         raise HTTPException(status_code=404, detail="No line on this number")
 
     agent = await session.get(Agent, line.agent_id)
-    agent_ok = agent is not None and agent.tenant_id == line.tenant_id and agent.status != AgentStatus.ARCHIVED
+    agent_ok = agent is not None and agent.tenant_id == line.tenant_id and agent.status == AgentStatus.LIVE and agent.direction != "outbound"
     line.last_call_at = utcnow_naive()
     line.status = LineStatus.ACTIVE if agent_ok else LineStatus.ERROR
     await session.commit()

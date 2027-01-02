@@ -486,7 +486,19 @@ async def on_engine_call_ended(
     final_vars = outcome.get("final_vars")
     final_vars = dict(final_vars) if isinstance(final_vars, Mapping) else None
     opted_out = final_vars is not None and _truthy(final_vars.get("opt_out", ""))
-    if campaign.mode != "live" or contact.status != ContactStatus.DIALING:
+    # The caller allocates a new UUID *before* each dial. A late webhook
+    # may honour an opt-out, but it must never settle a later attempt.
+    attempt = outcome.get("attempt_id")
+    current = str(attempt) == str(contact.call_id) if attempt else contact.attempts == 1
+    if not current or campaign.mode != "live" or contact.status != ContactStatus.DIALING:
+        # The media stream can finish before the carrier supplies its bill.
+        # The campaign lock and null -> duration transition make this idempotent.
+        if (current and campaign.mode == "live" and contact.status == ContactStatus.CONNECTED
+                and contact.duration_seconds is None and outcome.get("billed_seconds") is not None):
+            seconds = float(outcome["billed_seconds"])
+            contact.duration_seconds = seconds
+            if seconds > 0:
+                await TenantService(session).record_usage(campaign.tenant_id, math.ceil(seconds))
         # A late report (the call was already written off) must not lose "stop calling".
         if opted_out and campaign.mode == "live":
             contact.opted_out = True
@@ -504,7 +516,8 @@ async def on_engine_call_ended(
         # Nobody can ask not to be called without having picked up.
         status = ContactStatus.CONNECTED
     # Our engine's campaign agent reports the goal as goal_achieved, whatever the campaign calls it.
-    if final_vars and str(final_vars.get("goal_achieved", "")).strip().lower() in _TRUTHY:
+    if (final_vars and campaign.success_variable not in {"opt_out", "callback_requested", "summary", "urgent"}
+            and str(final_vars.get("goal_achieved", "")).strip().lower() in _TRUTHY):
         final_vars[campaign.success_variable] = (campaign.success_values or ["true"])[0]
     await apply_outcome(
         session,
@@ -903,21 +916,21 @@ async def advance(session: AsyncSession, campaign_id: Any, webhook_url_for: Webh
     campaign = await _lock_campaign(session, campaign_id)
     if campaign is None:
         return None
-    now = utcnow_naive()
+    tick = now()
     if campaign.mode == "simulation":
-        await _settle_simulated(session, campaign, now)
+        await _settle_simulated(session, campaign, tick)
     else:
-        await _expire_stale_live(session, campaign, now)
+        await _expire_stale_live(session, campaign, tick)
     await session.flush()
 
     by_status = await counts(session, campaign.id)
-    await _finish_if_done(session, campaign, by_status, now)
+    await _finish_if_done(session, campaign, by_status, tick)
     if campaign.status != CampaignStatus.RUNNING:
         await session.commit()
         return campaign
 
-    expected_live = await _live_projection(session, campaign, by_status, now)
-    hold = await _hold(campaign, session, now) or _enough_in_flight(campaign, by_status, expected_live)
+    expected_live = await _live_projection(session, campaign, by_status, tick)
+    hold = await _hold(campaign, session, tick) or _enough_in_flight(campaign, by_status, expected_live)
     if campaign.mode == "live":
         from app.config import settings
         from app.core.billing import plan_is_active
@@ -957,13 +970,13 @@ async def advance(session: AsyncSession, campaign_id: Any, webhook_url_for: Webh
         for contact in to_dial:
             contact.status = ContactStatus.DIALING
             contact.attempts += 1
-            contact.dialed_at = now
-            contact.sim_plan = plan_simulated_call(campaign, contact, now)
+            contact.dialed_at = tick
+            contact.sim_plan = plan_simulated_call(campaign, contact, tick)
             contact.dialect = contact.sim_plan.get("dialect")
         await session.commit()
         return campaign
 
-    await _dial_live(session, campaign, to_dial, now, webhook_url_for)
+    await _dial_live(session, campaign, to_dial, tick, webhook_url_for)
     return campaign
 
 
@@ -1292,8 +1305,10 @@ async def _dial_own(
         contact.status = ContactStatus.DIALING
         contact.attempts += 1
         contact.dialed_at = now
-        contact.call_id = None
-    payloads = [(contact, engine_call_payload(campaign, contact)) for contact in contacts]
+        contact.call_id = uuid.uuid4()
+        contact.duration_seconds = None
+    payloads = [(contact, {**engine_call_payload(campaign, contact), "attempt_id": str(contact.call_id)})
+                for contact in contacts]
     # Committed before dialling, so an end event that beats our response finds the contact live.
     await session.commit()
 
@@ -1309,14 +1324,19 @@ async def _dial_own(
 
     results = await asyncio.gather(*(place(p) for _, p in payloads))
     placed = 0
-    for (contact, _), result in zip(payloads, results):
+    for (contact, payload), result in zip(payloads, results):
+        await session.refresh(contact, with_for_update=True)
+        if str(contact.call_id) != payload["attempt_id"] or contact.status != ContactStatus.DIALING:
+            continue  # The final event beat the start response.
         if isinstance(result, str):
-            contact.call_id = _engine_call_uuid(result)
+            if "agent_id" in payload:
+                contact.call_id = _engine_call_uuid(result)
             placed += 1
         elif result.retry:
             # No free line (or the engine is unreachable): back in the queue for a later tick.
             contact.status = ContactStatus.PENDING
             contact.attempts = max(contact.attempts - 1, 0)
+            contact.call_id = None
             contact.dialed_at = None
             campaign.hold_reason = (
                 "Call engine is busy; retrying shortly."

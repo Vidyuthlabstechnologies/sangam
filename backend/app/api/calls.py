@@ -135,7 +135,11 @@ def _actions(call: AgentCall, tool_calls: list[AgentToolCall]) -> list[str]:
         if tc.name in _SILENT_TOOLS:
             continue
         if tc.name == "transfer_to_human":
-            actions.append("Transferred to a person" if tc.status == "done" else "Tried to transfer to a person")
+            if outcome.get("transferred") or (call.handover or {}).get("connected"):
+                actions.append("Transferred to a person")
+            elif ((tc.result or {}).get("action") == "transfer" or (call.handover or {}).get("to")
+                  or not outcome.get("callback_requested")):
+                actions.append("Tried to transfer to a person")
             continue
         status = "" if tc.status == "done" else f" ({tc.status})"
         actions.append(f"{tc.name.replace('_', ' ')}{status}")
