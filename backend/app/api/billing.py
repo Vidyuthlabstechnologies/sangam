@@ -13,7 +13,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_actor
 from app.api.onboarding import resolve_tenant
-from app.core.billing import PLANS, record_verified_purchase, require_paid_plan, verify_apple_purchase, verify_play_purchase
+from app.core.billing import (
+    PLANS,
+    plan_is_active,
+    record_verified_purchase,
+    require_paid_plan,
+    verify_apple_purchase,
+    verify_play_purchase,
+)
 from app.core.tenants import TenantService
 from app.core.vobiz import VobizClient
 from app.db.session import get_session
@@ -63,7 +70,7 @@ async def billing_status(
         "plan_id": tenant.plan_id,
         "plan_valid_until": tenant.plan_valid_until.isoformat() if tenant.plan_valid_until else None,
         "assigned_did": tenant.assigned_did,
-        "paid": bool(tenant.plan_id and tenant.plan_valid_until),
+        "paid": plan_is_active(tenant),
     }
 
 

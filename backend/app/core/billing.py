@@ -9,16 +9,21 @@ Live verification talks to the store. Missing store credentials fail closed.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import logging
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import quote
 
 import httpx
 import jwt
+from cryptography import x509
+from cryptography.hazmat.primitives.asymmetric.ec import EllipticCurvePublicKey
+from cryptography.hazmat.primitives.hashes import SHA256
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -130,20 +135,30 @@ async def verify_apple_purchase(product_id: str, transaction_id: str) -> dict[st
     ):
         raise HTTPException(status_code=503, detail="Apple purchase verification is not configured")
     bearer = _apple_bearer()
-    url = f"https://api.storekit.itunes.apple.com/inApps/v1/transactions/{tx}"
+    encoded = quote(tx, safe="")
+    headers = {"Authorization": f"Bearer {bearer}"}
+    hosts = (
+        "https://api.storekit.itunes.apple.com",
+        "https://api.storekit-sandbox.itunes.apple.com",
+    )
+    resp = None
     async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
-        resp = await client.get(url, headers={"Authorization": f"Bearer {bearer}"})
-    if resp.status_code != 200:
-        logger.warning("Apple verify failed status=%s", resp.status_code)
+        for host in hosts:
+            resp = await client.get(f"{host}/inApps/v1/transactions/{encoded}", headers=headers)
+            if resp.status_code == 200 or resp.status_code != 404:
+                break
+    if resp is None or resp.status_code != 200:
+        logger.warning("Apple verify failed status=%s", getattr(resp, "status_code", None))
         raise HTTPException(status_code=402, detail="Apple did not confirm this purchase")
     body = resp.json()
     signed = body.get("signedTransactionInfo") or ""
-    payload = _decode_apple_jws(signed) if signed else body
-    if payload.get("bundleId") and payload.get("bundleId") != settings.apple_bundle_id:
+    if not signed:
         raise HTTPException(status_code=402, detail="Apple did not confirm this purchase")
-    if payload.get("productId") and payload.get("productId") != product_id:
-        raise HTTPException(status_code=402, detail="Apple product does not match")
+    payload = _decode_apple_jws(signed)
+    _assert_apple_purchase(payload, product_id, tx)
     expires = _apple_expiry(payload, product_id)
+    if expires <= utcnow_naive():
+        raise HTTPException(status_code=402, detail="This Apple purchase has expired")
     return {"store": "apple", "product_id": product_id, "expires_at": expires}
 
 
@@ -237,20 +252,92 @@ def _apple_bearer() -> str:
     )
 
 
-def _decode_apple_jws(signed: str) -> dict[str, Any]:
-    # Signature verification against Apple roots belongs in a follow-up with
-    # the official library. Until then we still require Apple's API to return
-    # the transaction, and we only read the payload Apple already authenticated.
+_APPLE_ROOT_CA = Path(__file__).with_name("apple_root_ca_g3.pem")
+
+
+def _apple_trusted_roots() -> list[x509.Certificate]:
+    return [x509.load_pem_x509_certificate(_APPLE_ROOT_CA.read_bytes())]
+
+
+def _apple_cert_window(cert: x509.Certificate) -> tuple[datetime, datetime]:
+    start = getattr(cert, "not_valid_before_utc", None) or cert.not_valid_before.replace(tzinfo=timezone.utc)
+    end = getattr(cert, "not_valid_after_utc", None) or cert.not_valid_after.replace(tzinfo=timezone.utc)
+    return start, end
+
+
+def _apple_chain_trusted(certs: list[x509.Certificate], roots: list[x509.Certificate]) -> bool:
+    trusted = {root.fingerprint(SHA256()) for root in roots}
+    if certs[-1].fingerprint(SHA256()) in trusted:
+        return True
+    for root in roots:
+        try:
+            certs[-1].verify_directly_issued_by(root)
+            return True
+        except Exception:
+            continue
+    return False
+
+
+def _decode_apple_jws(
+    signed: str, *, trusted_roots: Optional[list[x509.Certificate]] = None
+) -> dict[str, Any]:
+    """Verify an App Store signed transaction against Apple Root CA G3."""
     try:
-        return jwt.decode(signed, options={"verify_signature": False})
+        header = jwt.get_unverified_header(signed)
     except jwt.PyJWTError as exc:
         raise HTTPException(status_code=402, detail="Apple did not confirm this purchase") from exc
+    if header.get("alg") != "ES256":
+        raise HTTPException(status_code=402, detail="Apple did not confirm this purchase")
+    x5c = header.get("x5c")
+    if not isinstance(x5c, list) or len(x5c) < 2:
+        raise HTTPException(status_code=402, detail="Apple did not confirm this purchase")
+    try:
+        certs = [x509.load_der_x509_certificate(base64.b64decode(item)) for item in x5c]
+        now = datetime.now(timezone.utc)
+        for cert in certs:
+            start, end = _apple_cert_window(cert)
+            if start > now or end < now:
+                raise ValueError("certificate outside validity window")
+        for child, issuer in zip(certs, certs[1:]):
+            child.verify_directly_issued_by(issuer)
+        roots = trusted_roots if trusted_roots is not None else _apple_trusted_roots()
+        if not _apple_chain_trusted(certs, roots):
+            raise ValueError("certificate chain is not rooted at Apple")
+        leaf_key = certs[0].public_key()
+        if not isinstance(leaf_key, EllipticCurvePublicKey):
+            raise ValueError("leaf certificate is not ES256")
+        return jwt.decode(signed, leaf_key, algorithms=["ES256"])
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=402, detail="Apple did not confirm this purchase") from exc
+
+
+def _assert_apple_purchase(payload: dict[str, Any], product_id: str, transaction_id: str) -> None:
+    if payload.get("bundleId") != settings.apple_bundle_id:
+        raise HTTPException(status_code=402, detail="Apple did not confirm this purchase")
+    if payload.get("productId") != product_id:
+        raise HTTPException(status_code=402, detail="Apple product does not match")
+    ids = {
+        str(payload.get("transactionId") or ""),
+        str(payload.get("originalTransactionId") or ""),
+    }
+    ids.discard("")
+    if transaction_id not in ids:
+        raise HTTPException(status_code=402, detail="Apple did not confirm this purchase")
+    if payload.get("revocationDate"):
+        raise HTTPException(status_code=402, detail="Apple did not confirm this purchase")
+    ownership = payload.get("inAppOwnershipType")
+    if ownership and ownership != "PURCHASED":
+        raise HTTPException(status_code=402, detail="Apple did not confirm this purchase")
 
 
 def _apple_expiry(payload: dict[str, Any], product_id: str) -> datetime:
     ms = payload.get("expiresDate")
     if isinstance(ms, (int, float)) and ms > 0:
         return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).replace(tzinfo=None)
+    if PLANS[product_id]["kind"] == "subscription":
+        raise HTTPException(status_code=402, detail="Apple did not confirm this purchase")
     days = int(PLANS[product_id]["days"])
     return utcnow_naive() + timedelta(days=days)
 
@@ -269,6 +356,14 @@ async def record_verified_purchase(
     if existing is not None:
         if existing.tenant_id != tenant_id:
             raise HTTPException(status_code=409, detail="This purchase is already used on another account")
+        # Play keeps the same token across renewals. Refresh the paid window
+        # from the store receipt so a still-active subscription stays live.
+        existing.product_id = receipt["product_id"]
+        existing.status = "ACTIVE"
+        existing.expires_at = receipt["expires_at"]
+        tenant.plan_id = receipt["product_id"]
+        tenant.plan_valid_until = receipt["expires_at"]
+        await session.flush()
         return tenant
 
     session.add(

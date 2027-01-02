@@ -20,7 +20,14 @@ export function Layout() {
   const { isAuthenticated, logout } = useAuth();
   const { isLoading } = useRequireAuth();
 
-  if (isLoading || !isAuthenticated) return null;
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-sm text-muted-foreground">
+        Loading…
+      </div>
+    );
+  }
+  if (!isAuthenticated) return null;
 
   return (
     <div className="min-h-screen bg-background">
