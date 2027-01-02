@@ -10,7 +10,5 @@
     <string name="home_voices_sub">Pick or clone a voice</string>
     <string name="home_connectors">Connectors</string>
     <string name="home_connectors_sub">Sheets, CRM, WhatsApp</string>
-    <string name="home_plan">Plan</string>
-    <string name="home_plan_sub">Subscription and usage</string>
     <string name="preview_data_banner">Preview data. This feature goes live when the server update is deployed.</string>
 </resources>
