@@ -101,6 +101,8 @@ async def _ensure_added_columns() -> None:
         ("campaign_contacts", "dialect", "VARCHAR(40)"),
         ("call_campaigns", "dialect_mode", "VARCHAR(40) NOT NULL DEFAULT 'auto'"),
         ("tenant_wallets", "dialect_training_opt_in", "BOOLEAN"),
+        ("store_purchases", "token_encrypted", "TEXT"),
+        ("store_purchases", "checked_at", "TIMESTAMP"),
     )
     try:
         async with engine.begin() as conn:

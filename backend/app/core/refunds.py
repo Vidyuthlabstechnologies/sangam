@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from datetime import datetime, timezone
 from typing import Any
 
 import httpx
@@ -19,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.core import billing
 from app.core.rate_limit import shared_allow
+from app.core.renewals import extend_purchase
 from app.core.tenants import TenantService
 from app.models.sangamitra_release import StorePurchaseModel, utcnow_naive
 
@@ -38,6 +40,7 @@ async def revoke_purchase(session: AsyncSession, purchase: StorePurchaseModel) -
     if purchase.status == REFUNDED:
         return
     purchase.status = REFUNDED
+    purchase.token_encrypted = None
     tenant = await TenantService(session).get(purchase.tenant_id)
     if (
         tenant is None
@@ -66,13 +69,15 @@ async def revoke_purchase(session: AsyncSession, purchase: StorePurchaseModel) -
 
 
 async def apply_apple_notification(session: AsyncSession, signed_payload: str) -> bool:
-    """Handle one App Store Server Notification (V2). True if a plan purchase was revoked.
+    """Handle one App Store Server Notification (V2): a refund or a renewal.
+    True if it changed a purchase.
 
     Anyone can reach the route, so nothing is read before Apple's signature
     checks out. The caller commits.
     """
     note = billing._decode_apple_jws(signed_payload)
-    if note.get("notificationType") not in ("REFUND", "REVOKE"):
+    kind = note.get("notificationType")
+    if kind not in ("REFUND", "REVOKE", "DID_RENEW"):
         return False
     data = note.get("data")
     signed = data.get("signedTransactionInfo") if isinstance(data, dict) else None
@@ -83,7 +88,7 @@ async def apply_apple_notification(session: AsyncSession, signed_payload: str) -
         return False
     expires = tx.get("expiresDate")
     if isinstance(expires, (int, float)) and expires / 1000 <= time.time():
-        return False  # a past period was refunded; the current one is still paid
+        return False  # about a past period; the current one is unaffected
     ids = [str(tx[k]) for k in ("transactionId", "originalTransactionId") if tx.get(k)]
     rows = await session.scalars(
         select(StorePurchaseModel).where(
@@ -92,11 +97,15 @@ async def apply_apple_notification(session: AsyncSession, signed_payload: str) -
             StorePurchaseModel.purchase_token_hash.in_([billing.token_hash(i) for i in ids]),
         )
     )
-    revoked = False
+    changed = False
     for purchase in rows.all():
-        await revoke_purchase(session, purchase)
-        revoked = True
-    return revoked
+        if kind != "DID_RENEW":
+            await revoke_purchase(session, purchase)
+            changed = True
+        elif isinstance(expires, (int, float)) and tx.get("productId") == purchase.product_id:
+            until = datetime.fromtimestamp(expires / 1000, tz=timezone.utc).replace(tzinfo=None)
+            changed = await extend_purchase(session, purchase, until) or changed
+    return changed
 
 
 async def _play_voided(access: str) -> list[str]:

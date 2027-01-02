@@ -40,7 +40,7 @@ from app.api.voice_agents import (
     _validate_id,
     _webhook_url,
 )
-from app.core import campaign_engine as engine, phone_number, refunds
+from app.core import campaign_engine as engine, phone_number, refunds, renewals
 from app.core import dialects
 from app.core import compliance
 from app.core.plan_access import require_tenant_plan
@@ -820,6 +820,12 @@ async def tick_running_campaigns(
     except Exception:
         await session.rollback()
         logger.exception("Phone number refresh failed")
+    # Play subscriptions that renewed keep their plan, even if nobody opens the app.
+    try:
+        await renewals.refresh_play_subscriptions(session)
+    except Exception:
+        await session.rollback()
+        logger.exception("Play renewal check failed")
     # Google Play refunds end the plan they paid for (checked once an hour).
     try:
         await refunds.sync_play_refunds_if_due(session)
