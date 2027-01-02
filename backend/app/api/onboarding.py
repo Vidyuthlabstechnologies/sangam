@@ -378,7 +378,11 @@ async def preview_saved_agent_turn(
     session: AsyncSession = Depends(get_session),
     actor: Actor = Depends(get_current_actor),
 ) -> Dict[str, Any]:
-    """Try one caller line against the saved agent. Does not re-scrape the website."""
+    """Try one caller line against the saved agent. Calls paid Sarvam APIs, so it needs an approved plan."""
+    from app.api.plan_access import actor_has_plan  # it imports this module
+
+    if not await actor_has_plan(session, actor):
+        raise HTTPException(status_code=403, detail=PLAN_NEEDED)
     tid = str(actor.id)
     row = (
         await session.execute(select(TenantAgentProfile).where(TenantAgentProfile.tenant_id == tid))

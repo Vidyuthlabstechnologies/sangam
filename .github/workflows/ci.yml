@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main, master]
 
+permissions:
+  contents: read
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
@@ -52,6 +55,9 @@ jobs:
 
   backend-build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write  # pushes the image
     needs: [backend-lint]
 
     steps:

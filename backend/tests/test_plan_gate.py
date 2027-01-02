@@ -128,6 +128,21 @@ async def test_agent_rings_a_phone_only_after_its_code_came_back(
     assert placed[-1]["agent_id"] == agent["id"] and placed[-1]["to"] == "+919812345678"
 
 
+async def test_trying_a_saved_agent_needs_a_plan(client, auth_headers, tenant, db_session):
+    made = await client.post("/onboarding/ingest-voice", headers=auth_headers, json={
+        "transcript": "Sri Lakshmi Dental Clinic in Mysuru, root canal Rs 3000", "language_code": "en-IN"})
+    assert made.status_code == 200, made.text  # setting up the agent stays free
+
+    async def preview():
+        r = await client.post("/onboarding/preview-turn", headers=auth_headers,
+                              json={"caller_utterance": "Any slots tomorrow?", "caller_language": "en-IN"})
+        return r.status_code
+
+    assert await preview() == 403
+    await _approve(db_session, tenant)
+    assert await preview() == 200
+
+
 async def test_document_reading_and_agent_steps_need_a_plan(
     client, auth_headers, tenant, db_session, owned_workflow
 ):

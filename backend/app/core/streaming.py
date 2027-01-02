@@ -14,7 +14,7 @@ from app.core.plan_access import PLAN_NEEDED
 logger = logging.getLogger("sangam.streaming")
 
 # Each voice chunk is a paid speech-to-text call, and sockets skip the HTTP
-# rate limiter. Cap the size (about 1 MB of audio) and the pace per socket.
+# rate limiter. Cap the size (about 1 MB of audio) and the pace per person.
 MAX_VOICE_CHUNK_B64 = 1_400_000
 MAX_STT_PER_MINUTE = 30
 # A phone, a few browser tabs and a voice session. Stops one account opening

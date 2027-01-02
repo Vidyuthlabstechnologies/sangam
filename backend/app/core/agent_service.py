@@ -797,7 +797,7 @@ async def test_turn(
 
 
 # ---------------------------------------------------------------- the builder
-_FACT_LINE = re.compile(r"^\s*[-•*]?\s*([^:\n]{2,60}?)\s*[:=\-–]\s*(.*\d.*)$")
+_FACT_LINE = re.compile(r"^\s*[-•*]?\s*([^:\n]{2,60}?)\s*[:=\-–](?=.*\d)(.*)$")
 
 DRAFT_PROMPT = """You write phone-call agents for Indian small businesses.
 From the business owner's description, return ONLY a JSON object with keys:
