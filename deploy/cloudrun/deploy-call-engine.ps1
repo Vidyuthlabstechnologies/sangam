@@ -50,6 +50,10 @@
   Never prompt. A missing required secret stops the script with its name;
   the optional Plivo secrets are skipped.
 
+.PARAMETER VobizFromNumber
+  A Vobiz number on the main account, digits only, for calls that are not from
+  a business's own number. Optional.
+
 .PARAMETER PlivoFromNumber
   Your Plivo India number in E.164 without '+', e.g. 918012345678.
 
@@ -80,6 +84,7 @@ param(
     [string]$RuntimeAccountName = '',
     [string]$BackendUrl = '',
     [ValidatePattern('^(\d{10,15})?$')][string]$PlivoFromNumber = '',
+    [ValidatePattern('^(\d{10,15})?$')][string]$VobizFromNumber = '',
     [ValidateRange(1, 20)][int]$MaxActiveCalls = 4,
     [string]$LinesFile = '',
     [switch]$NoTraffic,
@@ -109,6 +114,10 @@ $LinesSecret = "${SecretPrefix}call-engine-lines"
 $PlivoSecrets = [ordered]@{
     'PLIVO_AUTH_ID' = "${SecretPrefix}plivo-auth-id"
     'PLIVO_AUTH_TOKEN' = "${SecretPrefix}plivo-auth-token"
+}
+$VobizSecrets = [ordered]@{
+    'VOBIZ_AUTH_ID' = "${SecretPrefix}vobiz-auth-id"
+    'VOBIZ_AUTH_TOKEN' = "${SecretPrefix}vobiz-auth-token"
 }
 $ArtifactRepo = 'cloud-run-source-deploy'
 $ApiServices = 'run.googleapis.com', 'cloudbuild.googleapis.com', 'artifactregistry.googleapis.com',
@@ -232,6 +241,19 @@ foreach ($envName in $PlivoSecrets.Keys) {
     }
 }
 
+$vobizReady = 0
+foreach ($envName in $VobizSecrets.Keys) {
+    $name = $VobizSecrets[$envName]
+    if ($DryRun) { Write-Host "  ${name}: optional; would prompt for $envName if missing and allowed"; continue }
+    if (Request-Secret $name "$envName (Vobiz console, API credentials; Enter to skip)") {
+        $secretRefs += ",$envName=${name}:latest"
+        $readable += $name
+        $vobizReady++
+    } else {
+        Write-Host "  $name not set; the engine deploys without $envName"
+    }
+}
+
 if ($LinesFile) {
     $linesJson = Get-Content -Raw -Path $LinesFile
     if (-not "$linesJson".Trim()) { throw "$LinesFile is empty." }
@@ -299,6 +321,9 @@ if (-not $BackendUrl -and -not $DryRun) {
 $useFixtures = if ($IsStaging) { 'true' } else { 'false' }
 $envVars = "CALL_ENGINE_MAX_ACTIVE_CALLS=$MaxActiveCalls,USE_FIXTURES=$useFixtures"
 if ($PlivoFromNumber) { $envVars += ",PLIVO_FROM_NUMBER=$PlivoFromNumber" }
+if ($VobizFromNumber) { $envVars += ",VOBIZ_FROM_NUMBER=$VobizFromNumber" }
+# Without a Plivo number, calls that are not from a business's own number go on Vobiz.
+if ($vobizReady -eq 2 -and -not $PlivoFromNumber) { $envVars += ',CALL_ENGINE_CARRIER=vobiz' }
 if ($BackendUrl) { $envVars += ",BACKEND_URL=$($BackendUrl.TrimEnd('/'))" }
 if ($serviceUrl) { $envVars += ",CALL_ENGINE_PUBLIC_URL=$serviceUrl" }
 $trafficArgs = @()

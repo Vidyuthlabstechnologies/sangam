@@ -40,7 +40,7 @@ from app.api.voice_agents import (
     _validate_id,
     _webhook_url,
 )
-from app.core import campaign_engine as engine
+from app.core import campaign_engine as engine, phone_number
 from app.core import dialects
 from app.core import compliance
 from app.core.plan_access import require_tenant_plan
@@ -813,6 +813,12 @@ async def tick_running_campaigns(
             await session.rollback()
             failed += 1
             logger.exception("Campaign tick failed for %s", campaign_id)
+    # Number signups still waiting on the identity check (in case its webhook was missed).
+    try:
+        await phone_number.refresh_due(session)
+    except Exception:
+        await session.rollback()
+        logger.exception("Phone number refresh failed")
     # DPDP: transcripts past each business's retention are wiped a batch per tick.
     try:
         purged = await compliance.purge_expired(session)

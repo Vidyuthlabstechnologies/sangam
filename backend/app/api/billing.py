@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_actor
 from app.api.onboarding import resolve_tenant
+from app.core import phone_number
 from app.core.billing import (
     PLANS,
     plan_is_active,
@@ -22,11 +23,8 @@ from app.core.billing import (
     verify_play_purchase,
 )
 from app.core.tenants import TenantService
-from app.core.vobiz import VobizClient
 from app.db.session import get_session
 from app.models.actor import Actor
-from app.models.sangamitra_release import TenantAgentProfile
-from sqlalchemy import select
 
 router = APIRouter(prefix="/billing", tags=["billing"])
 
@@ -100,21 +98,20 @@ async def _activate(
 
 
 async def _provision_if_needed(session: AsyncSession, tenant) -> dict[str, Any]:
+    """Give a paid business its number, if its identity check has passed.
+
+    Payment stays recorded whatever happens here. The number follows once the
+    check passes (app/core/phone_number.py), without paying again.
+    """
     if tenant.assigned_did:
         return {"status": "already_assigned", "assigned_did": tenant.assigned_did}
-    try:
-        rented = await VobizClient().rent_india_number(tenant.tenant_id)
-    except HTTPException as exc:
-        # Payment stays recorded. The owner can retry provision without paying again.
-        return {"status": "pending", "detail": exc.detail}
-    tenant.assigned_did = rented["e164"]
-    tenant.caller_id = rented["e164"]
-    profile = (
-        await session.execute(select(TenantAgentProfile).where(TenantAgentProfile.tenant_id == tenant.tenant_id))
-    ).scalar_one_or_none()
-    if profile is not None:
-        profile.assigned_did = rented["e164"]
-    return {"status": "assigned", "assigned_did": rented["e164"], "provider": rented["provider"]}
+    row = await phone_number.get(session, tenant.tenant_id)
+    if row is not None:
+        await phone_number.refresh(session, row)
+    view = phone_number.view(row, tenant)
+    if tenant.assigned_did:
+        return {"status": "assigned", "assigned_did": tenant.assigned_did}
+    return {"status": view["status"], "detail": view["message"]}
 
 
 @router.post("/play/verify")
@@ -145,6 +142,4 @@ async def provision_number(
     tenant = await require_paid_plan(session, tid)
     provision = await _provision_if_needed(session, tenant)
     await session.commit()
-    if provision.get("status") == "pending":
-        raise HTTPException(status_code=502, detail=provision.get("detail") or "Number rental is pending")
     return {"tenant_id": tid, **provision}
