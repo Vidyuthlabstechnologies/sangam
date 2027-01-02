@@ -832,6 +832,10 @@ fun OnboardingWizardScreen(
                     paidPlan?.let { plan ->
                         Text(str(R.string.plan_active, plan), fontWeight = FontWeight.SemiBold)
                     }
+                    if (deployedPhone == null) {
+                        // A new payment can move the signup on, so it is read again.
+                        PhoneNumberSetup(refreshKey = paidPlan) { deployedPhone = it }
+                    }
                     val plans = catalog.ifEmpty {
                         STORE_PLANS.map { plan ->
                             mapOf(

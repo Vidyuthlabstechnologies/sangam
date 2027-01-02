@@ -413,10 +413,10 @@
     <string name="go_live">लाइव्ह करा</string>
     <string name="your_business_number_is_live">तुमचा व्यवसाय नंबर लाइव्ह आहे.</string>
     <string name="get_your_business_number">तुमचा व्यवसाय नंबर मिळवा</string>
-    <string name="team_assigns_your_number">आधी Google Play वर पैसे भरा. Play पेमेंट निश्चित केल्यानंतर आम्ही Vobiz कडून तुमचा +91 नंबर भाड्याने घेतो आणि लाइव्ह कॉल सुरू करतो. एजंट तयार करणे मोफत राहते.</string>
+    <string name="team_assigns_your_number">आधी तुमच्या व्यवसायाची पडताळणी करा, मग Google Play वर पैसे भरा. त्यानंतर आम्ही Vobiz कडून तुमचा स्वतःचा +91 नंबर भाड्याने घेतो आणि लाइव्ह कॉल सुरू करतो. एजंट तयार करणे मोफत राहते.</string>
     <string name="write_to_get_your_number">तुमचा नंबर मिळवण्यासाठी %1$s वर लिहा.</string>
     <string name="email_us_to_go_live">लाइव्ह होण्यासाठी ईमेल करा</string>
-    <string name="number_appears_once_set_up">Play पेमेंट निश्चित केल्यानंतर तुमचा +91 नंबर इथे दिसेल.</string>
+    <string name="number_appears_once_set_up">तुमच्या व्यवसायाची पडताळणी होऊन Play पेमेंट निश्चित झाल्यावर तुमचा +91 नंबर इथे दिसेल.</string>
     <string name="phone_number_hint">10 अंकी मोबाइल नंबर, परदेशासाठी +देश कोड</string>
     <string name="phone_number_not_valid">हा योग्य नंबर वाटत नाही</string>
     <string name="calling_not_switched_on">आधी Google Play वर पैसे भरा. पेमेंटनंतर आम्ही नंबर घेतो आणि कॉल सुरू करतो.</string>
@@ -476,4 +476,24 @@
     <string name="bs_export_action">निकाल एक्सपोर्ट करता आले नाहीत</string>
     <string name="bs_export_results">निकाल एक्सपोर्ट करा (CSV)</string>
     <string name="nav_workflows">वर्कफ्लो</string>
+    <string name="verify_your_business">तुमच्या व्यवसायाची पडताळणी करा</string>
+    <string name="verify_business_hint">आमची फोन कंपनी Vobiz स्वतःच्या पेजवर तुमची कागदपत्रे तपासते: PAN, आणि Aadhaar किंवा GST. Sangamitra तुमचा Aadhaar क्रमांक कधीही पाहत नाही.</string>
+    <string name="what_kind_of_business">हा कोणत्या प्रकारचा व्यवसाय आहे?</string>
+    <string name="email_for_the_check">ईमेल (रिकामे ठेवल्यास खात्यातील)</string>
+    <string name="documents_being_checked">Vobiz तुमची कागदपत्रे तपासत आहे.</string>
+    <string name="identity_check_failed">पडताळणी यशस्वी झाली नाही. पुन्हा उघडा आणि कागदपत्रे पुन्हा अपलोड करा.</string>
+    <string name="identity_check_failed_for">यांची पडताळणी यशस्वी झाली नाही: %1$s. पुन्हा उघडून प्रयत्न करा.</string>
+    <string name="open_the_check_again">पडताळणी पुन्हा उघडा</string>
+    <string name="verified_choose_a_plan">तुमच्या व्यवसायाची पडताळणी झाली आहे. नंबर मिळवण्यासाठी प्लॅन निवडा.</string>
+    <string name="number_being_set_up">तुमचा नंबर सेट केला जात आहे. काही मिनिटे लागतील.</string>
+    <string name="business_individual">वैयक्तिक</string>
+    <string name="business_proprietorship">एकल मालकी</string>
+    <string name="business_private_limited">Private limited company</string>
+    <string name="business_llp">LLP</string>
+    <string name="business_partnership">भागीदारी</string>
+    <string name="business_public_limited">Public limited company</string>
+    <string name="business_trust">ट्रस्ट</string>
+    <string name="business_society">सोसायटी</string>
+    <string name="business_huf">Hindu undivided family (HUF)</string>
+    <string name="business_government">सरकारी</string>
 </resources>

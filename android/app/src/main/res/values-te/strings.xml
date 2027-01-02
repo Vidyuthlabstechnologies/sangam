@@ -413,10 +413,10 @@
     <string name="go_live">లైవ్ చేయండి</string>
     <string name="your_business_number_is_live">మీ వ్యాపార నంబర్ లైవ్‌లో ఉంది.</string>
     <string name="get_your_business_number">మీ వ్యాపార నంబర్ పొందండి</string>
-    <string name="team_assigns_your_number">ముందుగా Google Playలో చెల్లించండి. Play చెల్లింపు నిర్ధారించిన తర్వాత మేము Vobiz నుంచి మీ +91 నంబర్‌ను అద్దెకు తీసుకుని లైవ్ కాల్స్ ఆన్ చేస్తాము. ఏజెంట్ తయారీ ఉచితం.</string>
+    <string name="team_assigns_your_number">ముందుగా మీ వ్యాపారాన్ని ధృవీకరించండి, తర్వాత Google Play ద్వారా చెల్లించండి. ఆపై మేము Vobiz నుండి మీ సొంత +91 నంబర్‌ను అద్దెకు తీసుకుని లైవ్ కాల్‌లను ప్రారంభిస్తాము. ఏజెంట్ తయారీ ఉచితం.</string>
     <string name="write_to_get_your_number">మీ నంబర్ కోసం %1$s కు రాయండి.</string>
     <string name="email_us_to_go_live">లైవ్ కావడానికి ఇమెయిల్ చేయండి</string>
-    <string name="number_appears_once_set_up">Play చెల్లింపు నిర్ధారించిన తర్వాత మీ +91 నంబర్ ఇక్కడ కనిపిస్తుంది.</string>
+    <string name="number_appears_once_set_up">మీ వ్యాపారం ధృవీకరించబడి, Play చెల్లింపును నిర్ధారించిన తర్వాత మీ +91 నంబర్ ఇక్కడ కనిపిస్తుంది.</string>
     <string name="phone_number_hint">10 అంకెల మొబైల్ నంబర్, విదేశాలకు +దేశ కోడ్</string>
     <string name="phone_number_not_valid">ఇది సరైన నంబర్‌లా లేదు</string>
     <string name="calling_not_switched_on">ముందుగా Google Playలో చెల్లించండి. చెల్లింపు తర్వాత నంబర్ తీసుకుని కాల్స్ ప్రారంభిస్తాము.</string>
@@ -476,4 +476,24 @@
     <string name="bs_export_action">ఫలితాలు ఎగుమతి చేయడం</string>
     <string name="bs_export_results">ఫలితాలు ఎగుమతి చేయండి (CSV)</string>
     <string name="nav_workflows">వర్క్‌ఫ్లో</string>
+    <string name="verify_your_business">మీ వ్యాపారాన్ని ధృవీకరించండి</string>
+    <string name="verify_business_hint">మా ఫోన్ సంస్థ Vobiz తన సొంత పేజీలో మీ పత్రాలను తనిఖీ చేస్తుంది: PAN, మరియు Aadhaar లేదా GST. Sangamitra మీ Aadhaar నంబర్‌ను ఎప్పుడూ చూడదు.</string>
+    <string name="what_kind_of_business">ఇది ఏ రకమైన వ్యాపారం?</string>
+    <string name="email_for_the_check">ఇమెయిల్ (ఖాళీగా ఉంచితే ఖాతాలోనిది)</string>
+    <string name="documents_being_checked">Vobiz మీ పత్రాలను తనిఖీ చేస్తోంది.</string>
+    <string name="identity_check_failed">తనిఖీ విజయవంతం కాలేదు. మళ్లీ తెరిచి పత్రాలను మరోసారి అప్‌లోడ్ చేయండి.</string>
+    <string name="identity_check_failed_for">వీటి తనిఖీ విజయవంతం కాలేదు: %1$s. మళ్లీ తెరిచి ప్రయత్నించండి.</string>
+    <string name="open_the_check_again">తనిఖీని మళ్లీ తెరవండి</string>
+    <string name="verified_choose_a_plan">మీ వ్యాపారం ధృవీకరించబడింది. నంబర్ పొందడానికి ఒక ప్లాన్ ఎంచుకోండి.</string>
+    <string name="number_being_set_up">మీ నంబర్ సిద్ధమవుతోంది. కొన్ని నిమిషాలు పడుతుంది.</string>
+    <string name="business_individual">వ్యక్తి</string>
+    <string name="business_proprietorship">ఏక యాజమాన్యం</string>
+    <string name="business_private_limited">Private limited company</string>
+    <string name="business_llp">LLP</string>
+    <string name="business_partnership">భాగస్వామ్యం</string>
+    <string name="business_public_limited">Public limited company</string>
+    <string name="business_trust">ట్రస్ట్</string>
+    <string name="business_society">సొసైటీ</string>
+    <string name="business_huf">Hindu undivided family (HUF)</string>
+    <string name="business_government">ప్రభుత్వం</string>
 </resources>

@@ -1,7 +1,8 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Button } from "../components/ui/button";
 import { api } from "../lib/api";
+import { PhoneNumberCard } from "../components/PhoneNumberCard";
 
 const LANGUAGES = [
   { code: "kn-IN", label: "Kannada" },
@@ -41,6 +42,10 @@ export function Onboarding() {
   const [previewA, setPreviewA] = useState("");
   const [billing, setBilling] = useState<any>(null);
   const [plans, setPlans] = useState<any[]>([]);
+
+  const onNumberReady = useCallback(() => {
+    api.billing.me().then(setBilling).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     api.onboarding.myBusiness().then(setBusiness).catch(() => undefined);
@@ -155,9 +160,11 @@ export function Onboarding() {
           Business: <span className="font-medium">{business.business_name}</span>
           {business.assigned_did || billing?.assigned_did
             ? ` · Number ${business.assigned_did || billing.assigned_did}`
-            : " · Number is rented from Vobiz after Play or Apple confirms payment"}
+            : " · Your own number follows the identity check and payment"}
         </p>
       )}
+
+      <PhoneNumberCard paidPlan={billing?.plan_id} onReady={onNumberReady} />
 
       <Card>
         <CardHeader>
@@ -194,7 +201,7 @@ export function Onboarding() {
                   .finally(() => setBusy(false));
               }}
             >
-              Retry number rental
+              Get my number
             </Button>
           )}
         </CardContent>
