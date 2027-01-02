@@ -139,6 +139,10 @@ Protection (DPDP) Act 2023 (India) and the Google Play User Data policy.</p>
 <td>To turn your spoken instruction into text and a workflow. The app asks for microphone permission first.</td></tr>
 <tr><td>Notification token (Firebase Cloud Messaging)</td>
 <td>To send you call and service alerts on this device.</td></tr>
+<tr><td>Purchase records (plan, end date and Google Play purchase token, which we store encrypted for subscriptions)</td>
+<td>To confirm your plan with Google Play, and to see when it renews, ends or is refunded. We never receive your card or UPI details.</td></tr>
+<tr><td>Business name, type and email address for your phone number</td>
+<td>To open your phone account and its identity check. You give your identity documents to Vobiz on its own page; we receive only the result.</td></tr>
 </table>
 <p>We do not collect your location, contacts, photos or advertising ID, and the app shows no ads.
 We do not sell your personal data.</p>
@@ -147,6 +151,8 @@ We do not sell your personal data.</p>
 <ul>
 <li><strong>Google Firebase</strong> (Authentication, Cloud Firestore, Cloud Messaging): sign-in, a small user profile record and push notifications.</li>
 <li><strong>Sarvam AI</strong>: speech-to-text, text-to-speech and language models that run the voice assistant and transcribe your recorded instructions.</li>
+<li><strong>Google Play</strong>: takes payment for plans. Our servers ask Google Play whether a purchase is valid, renewed or refunded.</li>
+<li><strong>Vobiz</strong>: provides your business phone number, runs the identity check and carries calls.</li>
 <li><strong>Google Cloud</strong> (Mumbai region, asia-south1): our servers and database, which are hosted in India.</li>
 </ul>
 <p>Data is encrypted in transit with HTTPS. On your device, sign-in tokens are kept in
@@ -162,7 +168,8 @@ owner who deployed the assistant.</p>
 <h2>How long we keep data</h2>
 <p>We keep your data while your account is active. When you delete your account (see below) we
 erase your business profile, phone-number binding, tool connections, workflows, vendor documents,
-callback requests and notification tokens. Invoice ledger entries from earlier paid plans, if any, are
+callback requests, purchase records and notification tokens. A purchase token is erased earlier, when its
+subscription ends or is refunded. Invoice ledger entries from earlier paid plans, if any, are
 kept for at least {GST_RETENTION_YEARS} years because Indian GST law requires it; they are detached from your business name and GSTIN.</p>
 
 <h2>Your rights</h2>
@@ -180,6 +187,16 @@ account yourself, as described at <a href="/legal/delete-account">/legal/delete-
     return _page("Privacy policy", body, static_site=static_site)
 
 
+def _number_release_terms() -> str:
+    days = settings.number_release_after_days
+    if days <= 0:
+        return ""
+    return (
+        f"<p>If your plan has been over for {days} days, we may give up your business phone number. It can then "
+        "go to someone else, so turn off call forwarding to it when you stop using the service.</p>\n"
+    )
+
+
 def terms_html(*, static_site: bool = False) -> str:
     body = f"""
 <p>These Terms of use apply to the Sangamitra AI app and service run by {_operator()}.
@@ -195,9 +212,10 @@ record, store and process the calls your business receives.</p>
 has used your account.</p>
 
 <h2>Access and fees</h2>
-<p>The app does not sell anything in-app. Access to live calling is set up for your business by us,
-and any fees are agreed with you directly, outside the app.</p>
-
+<p>Live calling needs a plan. Plans are sold in the app through Google Play, which shows the price before
+you pay. A subscription renews until you cancel it in Google Play. Deleting your account does not cancel it.
+Refunds follow Google Play's rules, and a refunded plan ends.</p>
+{_number_release_terms()}
 <h2>Acceptable use</h2>
 <p>Do not use the service for unlawful calls, spam, harassment, impersonation or collecting
 data you are not allowed to collect. We may pause an account that does.</p>
@@ -249,9 +267,11 @@ def delete_account_html(*, static_site: bool = False) -> str:
 <li>Your sign-in login. If Firebase asks you to sign in again before it will remove the login,
 email us and we will remove it for you</li>
 <li>Your business profile and assigned phone number binding</li>
-<li>Connected tools, workflows, vendor documents and callback requests</li>
+<li>Connected tools, workflows, vendor documents, callback requests and purchase records</li>
 <li>Notification tokens</li>
 </ul>
+
+<p>Deleting your account does not cancel a Google Play subscription. Cancel it in Google Play.</p>
 
 <h2>What is kept</h2>
 <p>Invoice ledger entries from earlier paid plans, if any, are kept for at least {GST_RETENTION_YEARS} years

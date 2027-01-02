@@ -1,10 +1,14 @@
 import asyncio
+import os
 from typing import AsyncGenerator
 
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
+
+from sqlalchemy.pool import NullPool
 
 from app.config import settings
 from app.db.base import Base
@@ -17,7 +21,10 @@ from tests.identity_tokens import (
     install as install_test_identity,
 )
 
-TEST_DATABASE_URL = "sqlite+aiosqlite:///./test_sangam.db"
+# CI also runs the suite on Postgres, which production uses.
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL") or "sqlite+aiosqlite:///./test_sangam.db"
+# The suite drops every table when it ends.
+assert "test" in (make_url(TEST_DATABASE_URL).database or ""), "TEST_DATABASE_URL must name a test database"
 
 # Force fixture mode for the whole suite. Without this, settings loads the
 # real .env and tests would hit live Sarvam (billable) and live Razorpay
@@ -71,7 +78,8 @@ def event_loop():
 
 @pytest_asyncio.fixture(scope="session")
 async def test_engine():
-    engine = create_async_engine(TEST_DATABASE_URL, echo=False)
+    # NullPool: a pooled asyncpg connection cannot move to another test's event loop.
+    engine = create_async_engine(TEST_DATABASE_URL, echo=False, poolclass=NullPool)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield engine

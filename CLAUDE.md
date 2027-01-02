@@ -35,7 +35,7 @@ alembic revision --autogenerate -m "message"           # new migration
 alembic upgrade head                                    # apply migrations
 ```
 
-Tests run against SQLite (`test_sangam.db`, via `tests/conftest.py`), not Postgres — no external services needed to run `pytest`. Root-level `test_*.py` and `*_test_results.json` files in `backend/` are ad-hoc integration/stress scripts (GovStack, Sarvam, e2e, load) run manually against a live stack, separate from `tests/`.
+Tests run against SQLite (`test_sangam.db`, via `tests/conftest.py`) — no external services needed to run `pytest`. CI runs them a second time on Postgres, which production uses; set `TEST_DATABASE_URL` to do the same locally (the database name must contain `test`, because the suite drops its tables). Root-level `test_*.py` and `*_test_results.json` files in `backend/` are ad-hoc integration/stress scripts (GovStack, Sarvam, e2e, load) run manually against a live stack, separate from `tests/`.
 
 ### Web dashboard (from `web/`)
 
@@ -115,7 +115,9 @@ Three integration shapes are easy to get wrong and are documented in code commen
 - Dialect matching (`app/core/dialects/`, docs/integrations/DIALECT_MATCHING.md): packs and region maps are JSON under `data/`; adding a city is a data change. Dialect variables go before `ai_identity_variables` so nothing can drop the AI disclosure, every pack opener must say "AI" and name `{business}`, and the person's own language and speech always beat the area prior. `dialect_observations` and `dialect_corpus_samples` key people by an HMAC `phone_key`, never a number; the corpus is opt-in per tenant.
 - Anything that calls a paid model needs a plan: HTTP routes use `require_actor_plan` or `require_tenant_plan`, and sockets pass `can_transcribe`. Add new paid routes to `is_ai_path` too.
 - Every way of advancing a workflow goes through `require_approvals_granted` (`app/core/approval_gate.py`) before execution or later, or completing.
-- A one-time purchase runs from its purchase date, never from when it is checked. Refunds end the plan (`app/core/refunds.py`): Play is polled hourly from the campaign tick, Apple posts to `/billing/apple/notifications`.
+- A one-time purchase runs from its purchase date, never from when it is checked. Refunds end the plan (`app/core/refunds.py`): Play is polled hourly from the campaign tick, Apple posts to `/billing/apple/notifications`. Renewals extend it (`app/core/renewals.py`): the tick asks Play around each end date, using the purchase token stored encrypted under `JWT_SECRET`.
+- Rented numbers are given back `NUMBER_RELEASE_AFTER_DAYS` (30) after the plan ends, and never in their first six months, when Vobiz charges a fee (`release_unused` in `app/core/phone_number.py`). This closes the business's lines on that number, so the next renter's callers cannot reach it.
+- The legal pages are generated: edit `app/core/legal_content.py`, then run `python scripts/build_site.py`. They must name every service that receives personal data.
 - Limits that must hold across instances use `shared_allow` (database): hourly call limits, and the per-minute limit on paid AI routes and socket transcription, counted per verified person. The middleware limiter is flood protection, per instance unless `REDIS_URL` is set.
 - Workflow conditions run through `app/core/safe_eval.py` (AST allowlist). Never reintroduce `eval()` — conditions are attacker-influenced data.
 - Model classes must be imported in `app/models/__init__.py` or `Base.metadata.create_all` silently skips their tables.

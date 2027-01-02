@@ -20,11 +20,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sangam.app.network.ApiClient
 import com.sangam.app.network.CreateVendorRequest
+import com.sangam.app.network.needsPlan
+import com.sangam.app.network.serverDetail
 import com.sangam.app.network.ExtractedDocumentDto
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import retrofit2.HttpException
 
 /**
  * Two-stage vendor creation: register the supplier, then attach their
@@ -117,7 +120,7 @@ fun AddVendorScreen(
                                 vendorId = v.id
                                 statusText = str(R.string.vendor_registered_now_attach_their_licence)
                             } catch (e: Exception) {
-                                error = e.message ?: str(R.string.could_not_create_vendor)
+                                error = vendorError(e, R.string.could_not_create_vendor)
                             }
                             busy = false
                         }
@@ -144,7 +147,7 @@ fun AddVendorScreen(
                                 )
                                 statusText = null
                             } catch (e: Exception) {
-                                error = e.message ?: str(R.string.extraction_failed)
+                                error = vendorError(e, R.string.extraction_failed)
                                 statusText = null
                             }
                             busy = false
@@ -188,7 +191,7 @@ fun AddVendorScreen(
                                     }
                                     onDone(vid)
                                 } catch (e: Exception) {
-                                    error = e.message ?: str(R.string.could_not_confirm)
+                                    error = vendorError(e, R.string.could_not_confirm)
                                 }
                                 busy = false
                             }
@@ -273,4 +276,10 @@ private fun ExtractedRow(label: String, value: String?) {
         )
         Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
     }
+}
+
+/** Never the raw "HTTP 403": the plan message, the server's reason, or [fallback]. */
+private fun vendorError(e: Exception, fallback: Int): String {
+    val http = e as? HttpException ?: return str(fallback)
+    return if (http.needsPlan()) str(R.string.calling_not_switched_on) else http.serverDetail() ?: str(fallback)
 }

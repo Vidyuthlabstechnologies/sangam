@@ -485,6 +485,7 @@
     <string name="identity_check_failed_for">వీటి తనిఖీ విజయవంతం కాలేదు: %1$s. మళ్లీ తెరిచి ప్రయత్నించండి.</string>
     <string name="open_the_check_again">తనిఖీని మళ్లీ తెరవండి</string>
     <string name="verified_choose_a_plan">మీ వ్యాపారం ధృవీకరించబడింది. నంబర్ పొందడానికి ఒక ప్లాన్ ఎంచుకోండి.</string>
+    <string name="number_release_warning">మీ ప్లాన్ ముగిసింది. %2$s నుండి మీ నంబర్ %1$s కోల్పోవచ్చు. దాన్ని ఉంచుకోవడానికి ఒక ప్లాన్ ఎంచుకోండి.</string>
     <string name="number_being_set_up">మీ నంబర్ సిద్ధమవుతోంది. కొన్ని నిమిషాలు పడుతుంది.</string>
     <string name="business_individual">వ్యక్తి</string>
     <string name="business_proprietorship">ఏక యాజమాన్యం</string>

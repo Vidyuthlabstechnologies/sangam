@@ -45,6 +45,9 @@ class VobizAccount(Base):
     application_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     number_ready_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
+    # When we first saw that nobody pays for the number (phone_number.release_unused).
+    unpaid_since: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
     # One worker at a time buys and assigns: whoever sets this holds the claim.
     claimed_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

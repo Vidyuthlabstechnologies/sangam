@@ -494,6 +494,7 @@
     <string name="identity_check_failed_for">The check did not pass for: %1$s. Open it again and try once more.</string>
     <string name="open_the_check_again">Open the check again</string>
     <string name="verified_choose_a_plan">Your business is verified. Choose a plan to get your number.</string>
+    <string name="number_release_warning">Your plan has ended. You may lose your number %1$s from %2$s. Choose a plan to keep it.</string>
     <string name="number_being_set_up">Your number is being set up. This takes a few minutes.</string>
     <string name="business_individual">Individual</string>
     <string name="business_proprietorship">Proprietorship</string>

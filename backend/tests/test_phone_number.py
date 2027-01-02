@@ -18,6 +18,7 @@ from app.core import phone_number, vobiz
 from app.core.tenants import TenantService
 from app.core.vobiz import VobizClient
 from app.models.agent import Agent, AgentStatus
+from app.models.phone_line import PhoneLine
 from app.models.vobiz_account import VobizAccount
 
 pytestmark = pytest.mark.asyncio
@@ -278,6 +279,152 @@ async def test_the_line_uses_the_business_number(client, auth_headers, current_a
     assert second.status_code == 409
 
 
+# ---- giving the number back ------------------------------------------------
+
+
+class Rented:
+    """Vobiz's record of one number, and the requests that change it."""
+
+    def __init__(self, monkeypatch, row):
+        self.holder, self.status, self.asked, self.cooling, self.lost_reply = row.sub_auth_id or "SA_OLD", "active", [], False, False
+        rented = self
+
+        async def holding(client, e164):
+            return (rented.holder, rented.status) if rented.holder else None
+
+        async def unassign(client, e164):
+            rented.asked.append("unassign")
+            if rented.cooling:
+                raise HTTPException(status_code=502, detail="Vobiz could not take the number back from the business")
+            rented.holder = client.auth_id
+
+        async def release(client, e164):
+            rented.asked.append("release")
+            rented.status = "pending_release"
+            if rented.lost_reply:
+                raise HTTPException(status_code=502, detail="Vobiz could not release the number")
+
+        monkeypatch.setattr(settings, "use_fixtures", False)
+        monkeypatch.setattr(settings, "vobiz_auth_id", "MA_MAIN")
+        monkeypatch.setattr(VobizClient, "holding", holding)
+        monkeypatch.setattr(VobizClient, "unassign_number", unassign)
+        monkeypatch.setattr(VobizClient, "release_number", release)
+
+
+async def _rent(db, *, plan_ended=40, bought=300, unpaid=40):
+    """A business whose plan ended, with a number it has had for a while."""
+    tid, stamp = f"gone-{uuid.uuid4()}", phone_number.now()
+    number = f"+9180{uuid.uuid4().int % 10**8:08d}"
+    tenant = await TenantService(db).get_or_create(tid, business_name="Clinic")
+    tenant.plan_id, tenant.plan_valid_until = "vyapar", stamp - timedelta(days=plan_ended)
+    tenant.assigned_did = tenant.caller_id = number
+    row = VobizAccount(
+        tenant_id=tid, business_type="individual", business_name="Clinic", email="o@example.com",
+        sub_auth_id="SA_1", kyc_status="verified", calls_allowed=True, number=number, number_assigned=True,
+        number_bought_at=stamp - timedelta(days=bought), number_ready_at=stamp - timedelta(days=bought),
+        unpaid_since=None if unpaid is None else stamp - timedelta(days=unpaid),
+    )
+    line = PhoneLine(tenant_id=tid, business_number="+919845012345", forward_to_number=number, agent_id="a")
+    db.add_all([row, line])
+    await db.commit()
+    return tenant, row, line
+
+
+async def test_a_number_nobody_pays_for_is_given_back(db_session, monkeypatch):
+    tenant, row, line = await _rent(db_session)
+    vobiz_side = Rented(monkeypatch, row)
+    assert await phone_number.release_unused(db_session) == 1
+    assert vobiz_side.asked == ["unassign", "release"]
+    assert (row.number, row.number_bought_at, row.number_ready_at, row.number_assigned) == (None, None, None, False)
+    assert tenant.assigned_did is None and tenant.caller_id is None
+    await db_session.refresh(line)
+    assert line.deleted_at is not None  # the next renter's callers must not reach this business
+    assert await phone_number.release_unused(db_session) == 0 and len(vobiz_side.asked) == 2
+
+
+@pytest.mark.parametrize("case", [
+    {"plan_ended": -5},              # still paid
+    {"unpaid": None},                # first time we notice: the wait starts now
+    {"unpaid": 10},                  # inside the wait
+    {"bought": 100},                 # giving it up this early costs a fee
+])
+async def test_a_number_is_kept(db_session, monkeypatch, case):
+    _, row, _ = await _rent(db_session, **case)
+    vobiz_side = Rented(monkeypatch, row)
+    assert await phone_number.release_unused(db_session) == 0
+    assert vobiz_side.asked == [] and row.number
+    assert (row.unpaid_since is None) is ("plan_ended" in case)
+    row.number_bought_at = None  # out of the next test's way
+    await db_session.commit()
+
+
+async def test_the_owner_is_told_when_the_number_goes(db_session, monkeypatch):
+    tenant, row, _ = await _rent(db_session, unpaid=10)
+
+    def told():
+        return phone_number.view(row, tenant)["release_on"]
+
+    def day(days):
+        return (phone_number.now() + timedelta(days=days)).date().isoformat()
+
+    assert told() == day(20)
+    row.number_bought_at = phone_number.now() - timedelta(days=100)
+    assert told() == day(85)  # kept for its first six months
+    row.number_bought_at, row.unpaid_since = phone_number.now() - timedelta(days=300), phone_number.now() - timedelta(days=40)
+    assert told() == day(0)  # overdue: never a date in the past
+    tenant.plan_valid_until = phone_number.now() + timedelta(days=30)
+    assert told() is None  # paid again: gone at once, before the hourly check
+    tenant.plan_valid_until = phone_number.now() - timedelta(days=1)
+    monkeypatch.setattr(settings, "number_release_after_days", 0)
+    assert told() is None
+    assert phone_number.view(None, None)["release_on"] is None
+    row.number_bought_at = None
+    await db_session.commit()
+
+
+async def test_releasing_can_be_switched_off(db_session, monkeypatch):
+    _, row, _ = await _rent(db_session)
+    vobiz_side = Rented(monkeypatch, row)
+    monkeypatch.setattr(settings, "number_release_after_days", 0)
+    assert await phone_number.release_unused(db_session) == 0 and vobiz_side.asked == []
+    row.number_bought_at = None
+    await db_session.commit()
+
+
+async def test_a_refused_release_is_tried_again_and_a_lost_reply_is_not_repeated(db_session, monkeypatch):
+    _, row, line = await _rent(db_session)
+    vobiz_side = Rented(monkeypatch, row)
+    vobiz_side.cooling = True  # a call came in during the last 15 days
+    assert await phone_number.release_unused(db_session) == 0
+    assert row.number and row.last_error and row.claimed_until is None
+    await db_session.refresh(line)
+    assert line.deleted_at is None
+    vobiz_side.cooling, vobiz_side.lost_reply = False, True
+    assert await phone_number.release_unused(db_session) == 1
+    assert vobiz_side.asked == ["unassign", "unassign", "release"] and row.number is None
+
+
+async def test_a_number_vobiz_does_not_list_stays_on_record(db_session, monkeypatch):
+    _, row, _ = await _rent(db_session)
+    vobiz_side = Rented(monkeypatch, row)
+    vobiz_side.holder = None
+    assert await phone_number.release_unused(db_session) == 0
+    assert vobiz_side.asked == [] and row.number and "does not list" in row.last_error
+    row.number_bought_at = None
+    await db_session.commit()
+
+
+async def test_a_deleted_business_gives_its_number_back_even_with_plan_days_left(db_session, monkeypatch):
+    tenant, row, _ = await _rent(db_session, plan_ended=-20, unpaid=None)
+    await TenantService(db_session).delete(tenant.tenant_id)
+    await db_session.commit()
+    vobiz_side = Rented(monkeypatch, row)
+    assert await phone_number.release_unused(db_session) == 0 and row.unpaid_since is not None
+    row.unpaid_since = phone_number.now() - timedelta(days=31)
+    await db_session.commit()
+    assert await phone_number.release_unused(db_session) == 1 and vobiz_side.asked[-1] == "release"
+
+
 async def test_deleting_the_account_drops_personal_details(client, auth_headers, current_actor, db_session):
     tid = str(current_actor.id)
     await _start(client, auth_headers)
@@ -328,6 +475,8 @@ async def test_vobiz_requests(monkeypatch):
     await client.assign_number("+918064000001", "SA_1")
     assert await client.create_application(keys, name="n", answer_url="https://e/a", hangup_url="https://e/h") == "app-1"
     await client.attach_number(keys, "+918064000001", "app-1")
+    await client.unassign_number("+918064000001")
+    await client.release_number("+918064000001")
     assert seen == [
         ("POST", "/api/v1/accounts/MA_MAIN/sub-accounts/", "MA_MAIN"),
         ("POST", "/api/v1/sub-accounts/SA_1/kyc-sessions", "MA_MAIN"),
@@ -337,6 +486,8 @@ async def test_vobiz_requests(monkeypatch):
         ("POST", "/api/v1/account/MA_MAIN/numbers/%2B918064000001/assign-subaccount", "MA_MAIN"),
         ("POST", "/api/v1/Account/SA_1/Application/", "SA_1"),
         ("POST", "/api/v1/Account/SA_1/numbers/%2B918064000001/application", "SA_1"),
+        ("DELETE", "/api/v1/account/MA_MAIN/numbers/%2B918064000001/assign-subaccount", "MA_MAIN"),
+        ("DELETE", "/api/v1/Account/MA_MAIN/numbers/%2B918064000001", "MA_MAIN"),
     ]
 
 

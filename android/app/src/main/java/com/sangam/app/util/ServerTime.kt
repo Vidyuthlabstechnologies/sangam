@@ -1,5 +1,6 @@
 package com.sangam.app.util
 
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -14,6 +15,13 @@ import java.util.Locale
  * it in the phone's own time zone, like "6 Dec, 1:04 am".
  */
 object ServerTime {
+    /** A plain date ("2027-02-01"), like "1 Feb 2027". */
+    fun day(iso: String, locale: Locale = Locale.getDefault()): String = try {
+        DateTimeFormatter.ofPattern("d MMM yyyy", locale).format(LocalDate.parse(iso))
+    } catch (_: Exception) {
+        iso
+    }
+
     // Month names follow the app's language ("14 नव॰"); default locale tracks the in-app picker.
     fun label(iso: String?, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String {
         if (iso.isNullOrBlank()) return ""

@@ -116,8 +116,8 @@ async def test_rejector_is_recorded_after_reject(new_session, make_approval):
 
 
 @pytest.mark.asyncio
-async def test_delegate_persists_required_actor_swap(new_session, make_approval):
-    a, b, c = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+async def test_delegate_persists_required_actor_swap(new_session, make_approval, sample_actors):
+    a, b, c = sample_actors[0].id, uuid.uuid4(), uuid.uuid4()
     approval_id = await make_approval(ApprovalStrategy.ALL, [a, b])
 
     async with new_session() as s:

@@ -7,7 +7,7 @@ from collections import deque
 from typing import Any, Callable, Deque, Dict, Optional, Set
 from uuid import UUID
 
-from fastapi import WebSocket
+from fastapi import Response, WebSocket
 
 from app.core.plan_access import PLAN_NEEDED
 
@@ -49,7 +49,12 @@ class StreamManager:
     async def connect(self, ws: WebSocket, actor_id: str) -> bool:
         """Accept the socket, or refuse it (False) when this actor has too many open."""
         if len(self._connections.get(actor_id, ())) >= MAX_SOCKETS_PER_ACTOR:
-            await ws.close(code=1013)
+            # Closing before accepting reads as 403, which the Android app takes for a
+            # bad sign-in and stops retrying. 503 makes it try again later.
+            try:
+                await ws.send_denial_response(Response(status_code=503))
+            except RuntimeError:  # this server cannot send a status
+                await ws.close(code=1013)
             return False
         ws_key = id(ws)
         self._ws_actor[ws_key] = actor_id

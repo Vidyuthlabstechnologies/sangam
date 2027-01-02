@@ -485,6 +485,7 @@
     <string name="identity_check_failed_for">இவற்றின் சரிபார்ப்பு தோல்வியடைந்தது: %1$s. மீண்டும் திறந்து முயற்சிக்கவும்.</string>
     <string name="open_the_check_again">சரிபார்ப்பை மீண்டும் திறக்கவும்</string>
     <string name="verified_choose_a_plan">உங்கள் வணிகம் சரிபார்க்கப்பட்டது. எண்ணைப் பெற ஒரு திட்டத்தைத் தேர்வுசெய்யவும்.</string>
+    <string name="number_release_warning">உங்கள் திட்டம் முடிந்துவிட்டது. %2$s முதல் உங்கள் எண் %1$s போகலாம். அதை வைத்திருக்க ஒரு திட்டத்தைத் தேர்வுசெய்யவும்.</string>
     <string name="number_being_set_up">உங்கள் எண் அமைக்கப்படுகிறது. சில நிமிடங்கள் ஆகும்.</string>
     <string name="business_individual">தனிநபர்</string>
     <string name="business_proprietorship">தனியுரிமை நிறுவனம்</string>

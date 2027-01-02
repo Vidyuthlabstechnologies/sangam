@@ -485,6 +485,7 @@
     <string name="identity_check_failed_for">यांची पडताळणी यशस्वी झाली नाही: %1$s. पुन्हा उघडून प्रयत्न करा.</string>
     <string name="open_the_check_again">पडताळणी पुन्हा उघडा</string>
     <string name="verified_choose_a_plan">तुमच्या व्यवसायाची पडताळणी झाली आहे. नंबर मिळवण्यासाठी प्लॅन निवडा.</string>
+    <string name="number_release_warning">तुमचा प्लॅन संपला आहे. %2$s पासून तुमचा नंबर %1$s जाऊ शकतो. तो ठेवण्यासाठी प्लॅन निवडा.</string>
     <string name="number_being_set_up">तुमचा नंबर सेट केला जात आहे. काही मिनिटे लागतील.</string>
     <string name="business_individual">वैयक्तिक</string>
     <string name="business_proprietorship">एकल मालकी</string>

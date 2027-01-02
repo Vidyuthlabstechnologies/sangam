@@ -53,12 +53,50 @@ jobs:
       - name: Test with pytest
         run: pytest tests/ -v --cov=app --cov-report=term --cov-report=xml
 
+  # Production runs on Postgres; the job above runs the same tests on SQLite.
+  backend-postgres:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: sangam_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          pip install pytest pytest-asyncio httpx
+          pip install -r requirements.txt
+          pip install -r call_engine/requirements.txt -r ../deploy/sip-trunk/requirements.txt
+
+      - name: Test with pytest on Postgres
+        env:
+          TEST_DATABASE_URL: postgresql+asyncpg://postgres:test@localhost:5432/sangam_test
+        run: pytest tests/ -q
+
   backend-build:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write  # pushes the image
-    needs: [backend-lint]
+    needs: [backend-lint, backend-postgres]
 
     steps:
       - uses: actions/checkout@v4

@@ -95,7 +95,11 @@ class TenantWalletModel(Base):
 
 
 class StorePurchaseModel(Base):
-    """One verified Play or Apple purchase. The raw token is never stored."""
+    """One verified Play or Apple purchase.
+
+    Looked up by the token's hash. A Play subscription also keeps its token,
+    encrypted, so renewals can be checked; it is erased when the subscription ends.
+    """
 
     __tablename__ = "store_purchases"
 
@@ -106,6 +110,8 @@ class StorePurchaseModel(Base):
     purchase_token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="ACTIVE")
     expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    token_encrypted: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, nullable=False)
 
 
