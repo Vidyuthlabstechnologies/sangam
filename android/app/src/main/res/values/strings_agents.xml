@@ -102,6 +102,10 @@
     <string name="agents_call_me_sub">The agent rings you like a real call</string>
     <string name="agents_call_me_title">Call my phone</string>
     <string name="agents_call_me_body">The agent will call this number in a few seconds.</string>
+    <string name="agents_code_title">Enter the code</string>
+    <string name="agents_code_body">We are calling this number to read out a 6-digit code.</string>
+    <string name="agents_code_label">Code</string>
+    <string name="agents_code_confirm">Verify and call</string>
     <string name="agents_phone">Phone number</string>
     <string name="agents_call_now">Call now</string>
     <string name="agents_calling_you">Your phone will ring in a few seconds.</string>

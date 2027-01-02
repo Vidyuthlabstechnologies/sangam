@@ -85,7 +85,6 @@ abstract class ScreenshotBase(private val variant: String, private val fontScale
     @Test fun callDetail() = shoot("26_call_detail") { CallDetailScreen(callId = "sample-call-1", onBack = {}) }
     @Test fun voices() = shoot("27_voices") { VoicesScreen(onBack = {}) }
     @Test fun connectors() = shoot("28_connectors") { ConnectorsScreen(onBack = {}) }
-    @Test fun subscription() = shoot("29_subscription") { SubscriptionScreen(onBack = {}) }
     @Test fun businessSettings() = shoot("17_business_settings") { BusinessSettingsScreen() }
     @Test fun addVendor() = shoot("14_add_vendor") {
         AddVendorScreen(onDone = {}, onBack = {}, sampleLicenceBytes = { ByteArray(0) })

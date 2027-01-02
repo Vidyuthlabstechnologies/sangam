@@ -34,7 +34,6 @@ object Routes {
     const val CALL_DETAIL = "calls/{callId}"
     const val VOICES = "voices"
     const val CONNECTORS = "connectors"
-    const val PLAN = "plan"
 
     fun workflowDetail(id: String) = "workflows/$id"
     fun vendorDetail(id: String) = "vendors/$id"
@@ -249,6 +248,5 @@ fun SangamNavHost(
         }
         composable(Routes.VOICES) { VoicesScreen(onBack = { navController.popBackStack() }) }
         composable(Routes.CONNECTORS) { ConnectorsScreen(onBack = { navController.popBackStack() }) }
-        composable(Routes.PLAN) { SubscriptionScreen(onBack = { navController.popBackStack() }) }
     }
 }

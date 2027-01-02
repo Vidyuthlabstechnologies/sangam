@@ -235,8 +235,6 @@ fun DashboardScreen(
                 }
             }
 
-            item { com.sangam.app.ui.components.PlanUsageCard(onOpenPlan = { onNavigate(Routes.PLAN) }) }
-
             item {
                 Text(
                     str(R.string.overview),
@@ -268,7 +266,6 @@ fun DashboardScreen(
                         Shortcut(Icons.Default.History, str(R.string.home_call_history), str(R.string.home_call_history_sub)) { onNavigate(Routes.CALLS) },
                         Shortcut(Icons.Default.RecordVoiceOver, str(R.string.home_voices), str(R.string.home_voices_sub)) { onNavigate(Routes.VOICES) },
                         Shortcut(Icons.Default.Extension, str(R.string.home_connectors), str(R.string.home_connectors_sub)) { onNavigate(Routes.CONNECTORS) },
-                        Shortcut(Icons.Default.WorkspacePremium, str(R.string.home_plan), str(R.string.home_plan_sub)) { onNavigate(Routes.PLAN) },
                         Shortcut(Icons.Default.Call, str(R.string.talk_to_agents), str(R.string.test_live_or_place_a_call), onNavigateToVoiceAgents),
                         Shortcut(Icons.Default.Campaign, str(R.string.call_campaigns), str(R.string.call_a_list_of_customers), onNavigateToCampaigns),
                         Shortcut(Icons.Default.Mic, str(R.string.voice_workflow), str(R.string.speak_to_create_one), onNavigateToVoiceWorkflow),

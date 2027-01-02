@@ -84,6 +84,9 @@ data class AgentDraftRequest(
 
 data class CallMeRequest(val phone: String)
 data class CallMeResponse(val call_id: String?)
+data class CallMeCodeResponse(val sent: Boolean?)
+data class VerifyPhoneRequest(val phone: String, val code: String)
+data class VerifyPhoneResponse(val verified: Boolean?)
 
 // ---- Lines (incoming calls by forwarding) -----------------------------------
 
@@ -228,38 +231,6 @@ data class AgentActionsUpdateRequest(val actions: List<AgentActionUpdateDto>)
 
 data class ConnectorActivityDto(val id: String, val action: String?, val status: String?, val call_id: String?, val at: String?, val summary: String?)
 
-// ---- Subscription ---------------------------------------------------------------
-
-data class PlanDto(
-    val id: String,
-    val name: String,
-    val price_paise_month: Long,
-    val minutes_included: Int?,
-    val agents_included: Int?,
-    val features: List<String>?,
-    val recommended: Boolean = false,
-)
-
-data class SubscriptionDto(
-    val plan_id: String?,
-    val plan_name: String?,
-    /** none, pending_payment, active, past_due or canceled (one l; "cancelled" also accepted) */
-    val status: String,
-    val renews_at: String?,
-    val trial_ends_at: String?,
-    val minutes_used: Int?,
-    val minutes_included: Int?,
-    val manage_url: String?,
-)
-
-data class CheckoutRequest(val plan_id: String)
-/** checkout_url is null for a downgrade, which takes effect at the end of the period. */
-data class CheckoutDto(val checkout_url: String?)
-
-data class PlansResponseDto(val plans: List<PlanDto>?, val gst_percent: Double? = null, val currency: String? = null)
-
-data class InvoiceDto(val id: String, val date: String?, val amount_paise: Long, val status: String?, val url: String?)
-
 interface SangamProductApi {
     // Agents
     @GET("/agents") suspend fun agents(): List<AgentDto>
@@ -269,6 +240,9 @@ interface SangamProductApi {
     @PATCH("/agents/{id}") suspend fun updateAgent(@Path("id") id: String, @Body agent: AgentDto): AgentDto
     @DELETE("/agents/{id}") suspend fun deleteAgent(@Path("id") id: String): Response<Unit>
     @POST("/agents/{id}/call-me") suspend fun callMe(@Path("id") id: String, @Body body: CallMeRequest): CallMeResponse
+    /** The server rings a phone only after its owner types back a code it read out. */
+    @POST("/agents/{id}/call-me/code") suspend fun callMeCode(@Path("id") id: String, @Body body: CallMeRequest): CallMeCodeResponse
+    @POST("/agents/{id}/call-me/verify") suspend fun callMeVerify(@Path("id") id: String, @Body body: VerifyPhoneRequest): VerifyPhoneResponse
     @GET("/agents/templates") suspend fun agentTemplates(): List<AgentTemplateDto>
     @POST("/agents/{id}/publish") suspend fun publishAgent(@Path("id") id: String): AgentDto
     @POST("/agents/{id}/test/chat") suspend fun testChat(@Path("id") id: String, @Body body: AgentChatRequest): AgentChatReplyDto
@@ -316,16 +290,6 @@ interface SangamProductApi {
         @Body body: AgentActionsUpdateRequest,
     ): List<AgentActionDto>
     @GET("/connectors/activity") suspend fun connectorActivity(@Query("limit") limit: Int = 20): List<ConnectorActivityDto>
-
-    // Subscription
-    @GET("/billing/plans") suspend fun plansPage(): PlansResponseDto
-    @GET("/billing/subscription") suspend fun subscription(): SubscriptionDto
-    @POST("/billing/checkout") suspend fun checkout(@Body body: CheckoutRequest): CheckoutDto
-    @POST("/billing/cancel") suspend fun cancelSubscription(): SubscriptionDto
-    /** A fresh checkout link for the open bill (pending_payment or past_due). */
-    @POST("/billing/subscription/pay") suspend fun payOpenBill(): CheckoutDto
-    @POST("/billing/subscription/resume") suspend fun resumeSubscription(): SubscriptionDto
-    @GET("/billing/invoices") suspend fun invoices(): List<InvoiceDto>
 }
 
 /** True when the server does not have this feature yet (route missing), not a real failure. */
@@ -340,14 +304,3 @@ fun firstLineSaysAi(line: String?): Boolean {
     val l = line.lowercase()
     return listOf("ai", "एआई", "artificial", "assistant", "सहायक", "सहायिका").any { l.contains(it) }
 }
-
-suspend fun SangamProductApi.plans(): List<PlanDto> = plansPage().plans.orEmpty()
-
-/** The server spells it "canceled"; older drafts said "cancelled". */
-fun SubscriptionDto.normalized(): SubscriptionDto =
-    if (status == "cancelled") copy(status = "canceled") else this
-
-/** Invoice links are paths under the API base that open without a bearer. */
-fun absoluteApiUrl(url: String): String =
-    if (url.startsWith("http://") || url.startsWith("https://")) url
-    else TokenManager.getServerUrl().trimEnd('/') + "/" + url.trimStart('/')

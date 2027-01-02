@@ -29,10 +29,12 @@ import com.sangam.app.network.AgentFactDto
 import com.sangam.app.network.AgentTemplateDto
 import com.sangam.app.network.ApiClient
 import com.sangam.app.network.CallMeRequest
+import com.sangam.app.network.VerifyPhoneRequest
 import com.sangam.app.network.ConnectorDto
 import com.sangam.app.network.PhoneNumbers
 import com.sangam.app.network.firstLineSaysAi
 import com.sangam.app.network.isNotDeployedYet
+import com.sangam.app.network.serverDetail
 import com.sangam.app.ui.components.BackButton
 import com.sangam.app.ui.components.ErrorState
 import com.sangam.app.ui.components.FitText
@@ -102,6 +104,7 @@ fun AgentBuilderScreen(agentId: String?, onBack: () -> Unit, onSaved: (String) -
     var showMenu by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
     var showCallMe by remember { mutableStateOf(false) }
+    var codePhone by remember { mutableStateOf<String?>(null) }
     var showVoicePicker by remember { mutableStateOf(false) }
 
     // Kept here, not in the list item, so the test chat survives scrolling.
@@ -302,6 +305,15 @@ fun AgentBuilderScreen(agentId: String?, onBack: () -> Unit, onSaved: (String) -
         publishing = false
     }
 
+    fun callMeFailed(e: Exception) {
+        if (e is HttpException && (e.code() == 503 || e.isNotDeployedYet())) {
+            info = str(R.string.agents_call_engine_not_ready)
+        } else {
+            message = (e as? HttpException)?.takeIf { it.code() == 403 }?.serverDetail()
+                ?: friendlyError(e, str(R.string.agents_call_me_action))
+        }
+    }
+
     suspend fun callMe(phone: String) {
         val id = savedId ?: return
         message = null
@@ -319,12 +331,31 @@ fun AgentBuilderScreen(agentId: String?, onBack: () -> Unit, onSaved: (String) -
             ApiClient.productApi.callMe(id, CallMeRequest(e164))
             info = str(R.string.agents_calling_you)
         } catch (e: Exception) {
-            if (e is HttpException && (e.code() == 503 || e.isNotDeployedYet())) {
-                info = str(R.string.agents_call_engine_not_ready)
+            if (e is HttpException && e.code() == 403) {
+                // A new number has to be proved first. A plan refusal is also a 403,
+                // and asking for the code shows the server's reason for it.
+                try {
+                    ApiClient.productApi.callMeCode(id, CallMeRequest(e164))
+                    codePhone = e164
+                } catch (inner: Exception) {
+                    callMeFailed(inner)
+                }
             } else {
-                message = friendlyError(e, str(R.string.agents_call_me_action))
+                callMeFailed(e)
             }
         }
+    }
+
+    suspend fun verifyAndCall(phone: String, code: String) {
+        val id = savedId ?: return
+        message = null
+        try {
+            ApiClient.productApi.callMeVerify(id, VerifyPhoneRequest(phone, code))
+        } catch (e: Exception) {
+            callMeFailed(e)
+            return
+        }
+        callMe(phone)
     }
 
     suspend fun delete() {
@@ -504,6 +535,16 @@ fun AgentBuilderScreen(agentId: String?, onBack: () -> Unit, onSaved: (String) -
                 showCallMe = false
                 ownerPhone = phone
                 scope.launch { callMe(phone) }
+            },
+        )
+    }
+
+    codePhone?.let { phone ->
+        AgentCallCodeDialog(
+            onDismiss = { codePhone = null },
+            onConfirm = { code ->
+                codePhone = null
+                scope.launch { verifyAndCall(phone, code) }
             },
         )
     }
@@ -997,6 +1038,34 @@ private fun AgentCallMeDialog(initialPhone: String, onDismiss: () -> Unit, onCal
         },
         confirmButton = {
             TertiaryButton(onClick = { onCall(phone) }, enabled = valid) { Text(str(R.string.agents_call_now)) }
+        },
+        dismissButton = {
+            TertiaryButton(onClick = onDismiss) { Text(str(R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun AgentCallCodeDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var code by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(str(R.string.agents_code_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(str(R.string.agents_code_body))
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { new -> code = new.filter { it.isDigit() }.take(6) },
+                    label = { Text(str(R.string.agents_code_label)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TertiaryButton(onClick = { onConfirm(code) }, enabled = code.length == 6) { Text(str(R.string.agents_code_confirm)) }
         },
         dismissButton = {
             TertiaryButton(onClick = onDismiss) { Text(str(R.string.cancel)) }
