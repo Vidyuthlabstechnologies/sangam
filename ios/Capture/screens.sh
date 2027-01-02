@@ -36,7 +36,7 @@ PLIST
 xcrun --sdk iphonesimulator swiftc -swift-version 5 -target "$(uname -m)-apple-ios16.0-simulator" -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" *.swift -o Preview.app/Preview
 xcrun simctl install "$device" Preview.app
 mkdir -p "$root/captures"
-for screen in login setup agent calls callbacks campaigns business; do
+for screen in login setup agent calls callbacks campaigns business verify; do
   xcrun simctl launch --terminate-running-process "$device" com.sangam.capture "$screen"
   sleep 3
   xcrun simctl io "$device" screenshot "$root/captures/$screen.png"

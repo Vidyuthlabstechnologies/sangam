@@ -1,4 +1,5 @@
 import SwiftUI
+import StoreKit
 import FirebaseAuth
 
 struct ReceptionistView: View {
@@ -204,7 +205,7 @@ struct ReceptionistView: View {
                 Text(current.state == "live" ? "Live" : "Make a test call and exchange a few words.")
                 if let url = URL(string: "tel:" + number) { Link(number, destination: url) }
             } else if !current.verification_available {
-                Text("Number activation is unavailable. Your answers are saved.")
+                ManagedNumber(api: api, activate: activate)
             } else if ["creating", "assigning"].contains(current.state) {
                 Text("Waiting for the carrier. Refresh to check progress.")
             } else {
@@ -248,6 +249,148 @@ struct ReceptionistView: View {
         Task { @MainActor in
             defer { busy = false }
             do { try await action() } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+private struct PhoneStatus: Decodable {
+    let status: String
+    let message: String
+    let verification_url: URL?
+    let business_types: [String]?
+    let suggested_business_type: String?
+}
+
+private struct PlanList: Decodable {
+    struct Plan: Decodable { let product_id: String }
+    let plans: [Plan]
+}
+
+private struct PlanReceipt: Decodable { let plan_id: String }
+
+private struct ManagedNumber: View {
+    let api: DeskAPI
+    let activate: () -> Void
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var phase
+    @State private var phone: PhoneStatus?
+    @State private var kind = ""
+    @State private var email = Auth.auth().currentUser?.email ?? ""
+    @State private var products: [Product] = []
+    @State private var busy = false
+    @State private var message = ""
+
+    var body: some View {
+        Group {
+            if busy { ProgressView() }
+            if !message.isEmpty { Text(message).font(.callout) }
+            if let phone {
+                Text(phone.message)
+                switch phone.status {
+                case "not_started":
+                    Picker("Business type", selection: $kind) {
+                        Text("Select").tag("")
+                        ForEach(phone.business_types ?? [], id: \.self) { item in
+                            Text(item.replacingOccurrences(of: "_", with: " ").capitalized).tag(item)
+                        }
+                    }
+                    TextField("Email", text: $email)
+                        .keyboardType(.emailAddress).textInputAutocapitalization(.never)
+                    Text("Continue to share your business details and email with Vobiz. Upload documents on its secure page.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button("Agree and verify with Vobiz") { verify(retry: false) }
+                        .disabled(kind.isEmpty || !email.contains("@"))
+                case "identity_check_failed", "identity_check_pending":
+                    Button("Reopen verification") { verify(retry: true) }
+                case "payment_needed":
+                    ForEach(products, id: \.id) { product in
+                        Button {
+                            run {
+                                switch try await product.purchase() {
+                                case .success(let result): try await confirm(result)
+                                case .pending: message = "Payment pending. Check again after approval."
+                                case .userCancelled: break
+                                @unknown default: message = "Check your purchase status before trying again."
+                                }
+                            }
+                        } label: {
+                            VStack(alignment: .leading) {
+                                Text(product.displayName).bold()
+                                Text(product.description).font(.footnote)
+                                Text(product.displayPrice)
+                            }
+                        }
+                    }
+                    Button("Restore purchases") {
+                        run {
+                            try await AppStore.sync()
+                            for await result in StoreKit.Transaction.currentEntitlements {
+                                if case .verified(let tx) = result, products.contains(where: { $0.id == tx.productID }) {
+                                    try await confirm(result)
+                                    return
+                                }
+                            }
+                            message = "No active purchase found."
+                        }
+                    }
+                    Link("Subscription terms", destination: api.base.appendingPathComponent("legal/terms"))
+                    Link("Privacy policy", destination: api.base.appendingPathComponent("legal/privacy"))
+                case "ready":
+                    Button("Connect my receptionist for a test call", action: activate)
+                default: EmptyView()
+                }
+            }
+            Button("Refresh number status") { run { try await load() } }
+        }
+        .disabled(busy)
+        .onAppear { if phone == nil { run { try await load() } } }
+        .onChange(of: phase) { value in
+            if value == .active { run { try await load() } }
+        }
+    }
+
+    @MainActor private func confirm(_ result: VerificationResult<StoreKit.Transaction>) async throws {
+        guard case .verified(let tx) = result else {
+            throw AlertError(detail: "Apple could not verify this purchase.")
+        }
+        let _: PlanReceipt = try await api.send("billing/apple/verify",
+            body: ["product_id": tx.productID, "transaction_id": String(tx.id)])
+        await tx.finish()
+        try await load()
+    }
+
+    private func verify(retry: Bool) {
+        run {
+            let body = retry ? [:] : ["business_type": kind, "email": email]
+            let response: PhoneStatus = try await api.send(retry ? "onboarding/phone/retry" : "onboarding/phone", body: body)
+            phone = response
+            guard let url = response.verification_url else { try await load(); return }
+            guard url.scheme == "https", url.host == "kyc.vobiz.ai", url.user == nil, url.port == nil else {
+                throw AlertError(detail: "Invalid verification link.")
+            }
+            openURL(url)
+        }
+    }
+
+    @MainActor private func load() async throws {
+        let next: PhoneStatus = try await api.send("onboarding/phone", method: "GET")
+        phone = next
+        if kind.isEmpty { kind = next.suggested_business_type ?? "" }
+        if next.status == "payment_needed" {
+            let list: PlanList = try await api.send("billing/plans", method: "GET")
+            let ids = list.plans.map(\.product_id)
+            products = try await Product.products(for: ids).sorted { $0.price < $1.price }
+            if products.isEmpty { message = "Plans are unavailable in the App Store. Refresh to try again." }
+        }
+    }
+
+    private func run(_ work: @escaping @MainActor () async throws -> Void) {
+        guard !busy else { return }
+        busy = true
+        message = ""
+        Task { @MainActor in
+            defer { busy = false }
+            do { try await work() } catch { message = error.localizedDescription }
         }
     }
 }

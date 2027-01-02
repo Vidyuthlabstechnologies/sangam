@@ -22,8 +22,14 @@ struct DeskAPI {
         let json: String
         switch path {
         case "receptionist":
+            if screen == "verify" {
+                json = #"{"state":"approved","version":1,"business_name":"Lotus Dental","language":"en","verification_available":false,"greeting":"Welcome to Lotus Dental. How may I help you?"}"#
+                break
+            }
             json = screen == "setup" ? #"{"state":"new","version":0,"verification_available":false}"# :
                 #"{"state":"test_call","version":1,"business_name":"Lotus Dental","language":"en","greeting":"Welcome to Lotus Dental. How may I help you?","verification_available":true,"number":"+91 80 0000 0000","questions":[{"id":"1","question":"Are weekend appointments available?"}]}"#
+        case "onboarding/phone":
+            json = #"{"status":"not_started","message":"Verify your business to get your own number.","business_types":["individual","proprietorship"],"suggested_business_type":"individual"}"#
         case "onboarding/business/me":
             json = #"{"business_name":"Lotus Dental","plan_id":"starter","plan_status":"active","total_minutes_consumed":124.5,"retention_days":90}"#
         case "voice-agents/calls":
