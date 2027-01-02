@@ -1,7 +1,7 @@
 # Call engine service. Separate from backend/requirements.txt so the main API
 # image stays small; this one carries Pipecat and the Silero VAD model.
 pipecat-ai[sarvam]==1.19.0
-fastapi>=0.115.0
-uvicorn[standard]>=0.30.0
-httpx>=0.28.0
-pydantic>=2.9.0
+fastapi>=0.170.7
+uvicorn[standard]>=0.58.0
+httpx>=0.29.0
+pydantic>=2.14.4
