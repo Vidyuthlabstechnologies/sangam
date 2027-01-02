@@ -18,6 +18,7 @@ from app.core import phone_number, vobiz
 from app.core.tenants import TenantService
 from app.core.vobiz import VobizClient
 from app.models.agent import Agent, AgentStatus
+from app.models.vobiz_account import VobizAccount
 
 pytestmark = pytest.mark.asyncio
 
@@ -226,6 +227,32 @@ async def test_only_one_worker_rents_the_number(client, auth_headers, current_ac
     fake.kyc = ("verified", [])
     await _pay(client, auth_headers)
     assert "buy_number" not in fake.calls
+
+
+async def test_a_number_taken_by_another_business_is_not_rented_twice(
+    client, auth_headers, current_actor, db_session, fake, monkeypatch
+):
+    taken = "+918064099999"
+    db_session.add(VobizAccount(tenant_id=f"other-{uuid.uuid4()}", business_type="individual",
+                                business_name="Other", email="o@example.com", number=taken))
+    await db_session.commit()
+
+    async def find_number(self, tenant_id):
+        return taken
+
+    monkeypatch.setattr(VobizClient, "find_number", find_number)
+    await _start(client, auth_headers)
+    fake.kyc = ("verified", [])
+    paid = await _pay(client, auth_headers)  # the payment still goes through
+    assert paid["assigned_did"] is None and paid["provision"]["status"] == "setting_up"
+    assert "buy_number" not in fake.calls
+
+
+def test_only_ordinary_numbers_are_picked():
+    items = [{"e164": n} for n in ("+911409000001", "+912248000001", "+918064000001")]
+    assert vobiz._pick_number(items) == "+918064000001"
+    assert vobiz._pick_number(items[:2]) == "+912248000001"
+    assert vobiz._pick_number(items[:1]) is None
 
 
 async def test_the_line_uses_the_business_number(client, auth_headers, current_actor, db_session, fake, settled):

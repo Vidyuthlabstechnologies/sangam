@@ -140,21 +140,29 @@ class VobizClient:
         )
         nested = data.get("sub_account")
         account: dict[str, Any] = nested if isinstance(nested, dict) else data
-        return account.get("kyc_calls_blocked") is False
+        return (
+            account.get("kyc_calls_blocked") is False
+            and account.get("enabled") is not False
+            and account.get("is_active") is not False
+        )
 
     # ---- its number ------------------------------------------------------------
 
     async def find_number(self, tenant_id: str) -> str:
-        """A free Indian number from the inventory (nothing is bought yet)."""
+        """A free 080 number from the inventory (nothing is bought yet).
+
+        140-series numbers are for promotional calling, with their own rules and
+        a longer lock-in, so they are never picked.
+        """
         if settings.use_fixtures:
             return fixture_number_for(tenant_id)
         data = await self._call(
             "GET",
             f"/Account/{self.auth_id}/inventory/numbers",
             what="list phone numbers",
-            params={"country": "IN", "page": 1, "per_page": 25},
+            params={"country": "IN", "page": 1, "per_page": 100},
         )
-        e164 = _first_e164(data.get("items") or [])
+        e164 = _pick_number(data.get("items") or [])
         if not e164:
             raise HTTPException(status_code=503, detail="No Vobiz India numbers are available right now")
         return e164
@@ -228,8 +236,8 @@ class VobizClient:
         )
 
 
-def _first_e164(items: list[Any]) -> str | None:
-    for item in items:
-        if isinstance(item, dict) and item.get("e164"):
-            return str(item["e164"])
-    return None
+def _pick_number(items: list[Any]) -> str | None:
+    """An 080 number if there is one, else another ordinary number."""
+    numbers = [str(i["e164"]) for i in items if isinstance(i, dict) and i.get("e164")]
+    ordinary = [n for n in numbers if not n.startswith("+91140")]
+    return next((n for n in ordinary if n.startswith("+9180")), ordinary[0] if ordinary else None)
