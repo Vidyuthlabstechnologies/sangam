@@ -185,7 +185,9 @@ struct ReceptionistView: View {
                 ForEach(questions) { q in
                     VStack(alignment: .leading) {
                         Text(q.question)
-                        TextField("Public answer", text: $resolutions[q.id, default: ""], axis: .vertical)
+                        TextField("Public answer", text: Binding(
+                            get: { resolutions[q.id] ?? "" },
+                            set: { resolutions[q.id] = $0 }), axis: .vertical)
                         Button("Use on future calls") {
                             perform {
                                 desk = try await api.send("receptionist/questions/" + q.id,
