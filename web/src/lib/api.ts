@@ -63,6 +63,42 @@ export const api = {
     create: (data: any) =>
       request<any>("/actors", { method: "POST", body: JSON.stringify(data) }),
   },
+  onboarding: {
+    categories: () => request<any>("/onboarding/categories"),
+    ingestUrl: (data: { url: string; languages: string[]; mascot_id?: string; category_id?: string | null }) =>
+      request<any>("/onboarding/ingest-url", { method: "POST", body: JSON.stringify(data) }),
+    ingestVoice: (data: {
+      transcript: string;
+      language_code?: string;
+      languages?: string[];
+      mascot_id?: string;
+      category_id?: string | null;
+    }) => request<any>("/onboarding/ingest-voice", { method: "POST", body: JSON.stringify(data) }),
+    ingestImage: (data: {
+      extracted_text: string;
+      filename?: string;
+      languages?: string[];
+      mascot_id?: string;
+      category_id?: string | null;
+    }) => request<any>("/onboarding/ingest-image", { method: "POST", body: JSON.stringify(data) }),
+    myAgent: () => request<any>("/onboarding/agent/me"),
+    previewTurn: (data: { caller_utterance: string; caller_language?: string }) =>
+      request<any>("/onboarding/preview-turn", { method: "POST", body: JSON.stringify(data) }),
+    myBusiness: () => request<any>("/onboarding/business/me"),
+  },
+  billing: {
+    plans: () => request<any>("/billing/plans"),
+    me: () => request<any>("/billing/me"),
+    provisionNumber: () => request<any>("/billing/provision-number", { method: "POST", body: JSON.stringify({}) }),
+  },
+  templates: {
+    list: (category?: string | null) =>
+      request<any[]>(category ? `/templates?category=${encodeURIComponent(category)}` : "/templates"),
+  },
+  capabilities: {
+    search: (query: string, limit = 20) =>
+      request<any[]>(`/capabilities/search?q=${encodeURIComponent(query)}&limit=${limit}`),
+  },
   approvals: {
     get: (id: string) => request<any>(`/approvals/${id}`),
     approve: (id: string) =>

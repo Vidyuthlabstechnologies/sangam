@@ -124,6 +124,8 @@ class TenantService:
             "dlt_entity_id": tenant.dlt_entity_id,
             "caller_id": tenant.caller_id,
             "retention_days": tenant.retention_days or 90,
+            "plan_id": tenant.plan_id,
+            "plan_valid_until": tenant.plan_valid_until.isoformat() if tenant.plan_valid_until else None,
         }
 
     async def record_usage(self, tenant_id: str, duration_seconds: int) -> None:

@@ -88,7 +88,8 @@ class SamvaadClient:
         self.org_id = (org_id if org_id is not None else settings.samvaad_org_id or "").strip()
         self.workspace_id = (workspace_id if workspace_id is not None else settings.samvaad_workspace_id or "").strip()
         self.base = settings.samvaad_api_base.rstrip("/")
-        self.use_fixtures = settings.use_fixtures or not self.api_key
+        production = settings.environment.strip().lower() == "production"
+        self.use_fixtures = settings.use_fixtures or (not self.api_key and not production)
         self._transport = transport
 
     # ------------------------------------------------------------------ plumbing

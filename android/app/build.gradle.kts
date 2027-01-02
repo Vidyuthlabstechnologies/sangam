@@ -166,6 +166,9 @@ dependencies {
     // Google Play Services Auth
     implementation("com.google.android.gms:play-services-auth:21.2.0")
 
+    // Charge-first checkout. Tokens go to POST /billing/play/verify; the app never holds store keys.
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
+
     // Sarvam Voice SDK (for speech-to-text)
     // implementation("ai.sarvam:sarvam-android:1.0.0")
 

@@ -159,6 +159,20 @@ class Settings(BaseSettings):
     # sends the verification link and asks the user to sign in after tapping it.
     firebase_require_verified_email: bool = True
 
+    # Charge-first: live calls, live sessions, and Vobiz number rental wait
+    # until a Play or Apple purchase is verified. Compiling an agent stays free.
+    billing_enforce: bool = True
+    play_package_name: str = "com.mldynamic.sangamitra"
+    play_service_account_json: Optional[str] = None
+    apple_issuer_id: Optional[str] = None
+    apple_key_id: Optional[str] = None
+    apple_private_key: Optional[str] = None
+    apple_bundle_id: Optional[str] = None
+    # Vobiz rents the DID after payment. Empty credentials fail closed outside fixture mode.
+    vobiz_auth_id: Optional[str] = None
+    vobiz_auth_token: Optional[str] = None
+    vobiz_api_base: str = "https://api.vobiz.ai/api"
+
 
     # Public legal pages (/legal/privacy, /legal/terms, /legal/delete-account).
     # Google Play shows these to users, so set them to real, monitored values.
@@ -222,6 +236,25 @@ def validate_production_settings(s: Settings) -> None:
         problems.append("USE_FIXTURES must be false")
     if s.debug:
         problems.append("DEBUG must be false")
+    if not s.billing_enforce:
+        problems.append("BILLING_ENFORCE must be true")
+    play_ready = bool((s.play_service_account_json or "").strip())
+    apple_ready = bool(
+        (s.apple_issuer_id or "").strip()
+        and (s.apple_key_id or "").strip()
+        and (s.apple_private_key or "").strip()
+        and (s.apple_bundle_id or "").strip()
+    )
+    if not play_ready and not apple_ready:
+        problems.append("Set PLAY_SERVICE_ACCOUNT_JSON or Apple App Store keys so purchases can be verified")
+    if not (s.vobiz_auth_id or "").strip() or not (s.vobiz_auth_token or "").strip():
+        problems.append("Set VOBIZ_AUTH_ID and VOBIZ_AUTH_TOKEN so paid businesses receive a real number")
+    if not (s.sarvam_api_key or "").strip():
+        problems.append("Set SARVAM_API_KEY so production speech and language calls are live")
+    if not (s.sarvam_samvaad_api_key or "").strip():
+        problems.append("Set SARVAM_SAMVAAD_API_KEY so production voice agents are live")
+    elif not ((s.samvaad_org_id or "").strip() and (s.samvaad_workspace_id or "").strip()):
+        problems.append("Set SAMVAAD_ORG_ID and SAMVAAD_WORKSPACE_ID so production voice agents can place calls")
     if database_password(s.database_url) == "sangam":
         problems.append("DATABASE_URL must not use the default Postgres password")
     if problems:

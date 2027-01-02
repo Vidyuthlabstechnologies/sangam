@@ -31,7 +31,7 @@ async def purge_tenant_records(session: AsyncSession, tenant_id: str) -> List[st
     """
     from app.models.campaign import CallCampaign, CampaignContact, DoNotCallEntry
     from app.models.samvaad import SamvaadAgentBinding, SamvaadCallAttempt
-    from app.models.sangamitra_release import AiSafetyReportModel, ComposioExecutionLogModel
+    from app.models.sangamitra_release import AiSafetyReportModel, ComposioExecutionLogModel, StorePurchaseModel
 
     deleted: List[str] = []
     campaign_ids = select(CallCampaign.id).where(CallCampaign.tenant_id == tenant_id)
@@ -44,6 +44,7 @@ async def purge_tenant_records(session: AsyncSession, tenant_id: str) -> List[st
         ("tool_execution_logs", delete(ComposioExecutionLogModel).where(ComposioExecutionLogModel.tenant_id == tenant_id)),
         ("ai_safety_reports", delete(AiSafetyReportModel).where(AiSafetyReportModel.tenant_id == tenant_id)),
         ("voice_callbacks", delete(VoiceCallback).where(VoiceCallback.tenant_id == tenant_id)),
+        ("store_purchases", delete(StorePurchaseModel).where(StorePurchaseModel.tenant_id == tenant_id)),
     )
     for label, stmt in steps:
         result = await session.execute(stmt)

@@ -72,7 +72,8 @@ class SarvamAI:
         # No key configured means fixture mode rather than a hard failure, so
         # the app boots and the demo runs without live credentials. Identical
         # code paths run in both modes.
-        self.use_fixtures = settings.use_fixtures or not self.api_key
+        production = settings.environment.strip().lower() == "production"
+        self.use_fixtures = settings.use_fixtures or (not self.api_key and not production)
 
     @property
     def _headers(self) -> Dict[str, str]:
@@ -230,7 +231,8 @@ class SarvamAI:
         # A configured LLM_BASE_URL is an OpenAI-compatible local model and is
         # used only when Sarvam itself is not configured. Tests force fixtures.
         local = (settings.llm_base_url or "").strip()
-        if settings.use_fixtures or (not self.api_key and not local):
+        production = settings.environment.strip().lower() == "production"
+        if settings.use_fixtures or (not self.api_key and not local and not production):
             data = fixtures.sarvam_llm_for(messages)
             return SarvamLLMResult(
                 content=data["choices"][0]["message"]["content"],

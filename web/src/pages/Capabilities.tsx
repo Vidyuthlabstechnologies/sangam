@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { Card, CardHeader, CardTitle, CardContent } from "../components/ui/card";
 import { Button } from "../components/ui/button";
-
-const API_URL = import.meta.env.VITE_API_URL || "/api/v1";
+import { api } from "../lib/api";
 
 interface Capability {
   id: string;
@@ -25,14 +24,9 @@ export function Capabilities() {
     if (!query.trim()) return;
     setError("");
     try {
-      const token = localStorage.getItem("sangam_token");
-      const res = await fetch(
-        `${API_URL}/capabilities/search?q=${encodeURIComponent(query)}&limit=20`,
-        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
-      );
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !Array.isArray(data)) {
-        throw new Error((data && data.detail) || `HTTP ${res.status}`);
+      const data = await api.capabilities.search(query, 20);
+      if (!Array.isArray(data)) {
+        throw new Error("Unexpected capabilities response");
       }
       setResults(data);
     } catch (err) {

@@ -775,6 +775,15 @@ async def advance(session: AsyncSession, campaign_id: Any, webhook_url_for: Webh
 
     expected_live = await _live_projection(session, campaign, by_status, now)
     hold = await _hold(campaign, session, now) or _enough_in_flight(campaign, by_status, expected_live)
+    if campaign.mode == "live":
+        from app.config import settings
+        from app.core.billing import plan_is_active
+        from app.core.tenants import TenantService
+
+        if settings.billing_enforce:
+            tenant = await TenantService(session).get(campaign.tenant_id)
+            if not plan_is_active(tenant):
+                hold = hold or "Subscribe in the app first. Live campaigns wait until the store confirms payment."
     campaign.hold_reason = hold
     free = _max_concurrency(campaign) - by_status.get(ContactStatus.DIALING, 0)
     if hold or free <= 0:

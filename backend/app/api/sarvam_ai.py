@@ -41,6 +41,19 @@ from app.api.dependencies import get_current_actor
 router = APIRouter(prefix="/ai", tags=["sarvam-ai"])
 
 
+async def require_paid_ai(
+    session: AsyncSession = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
+) -> Actor:
+    """Paid Sarvam work waits until Play or Apple confirms the plan."""
+    from app.api.onboarding import resolve_tenant
+    from app.core.billing import require_paid_plan
+
+    tid = await resolve_tenant(session, actor, None)
+    await require_paid_plan(session, tid)
+    return actor
+
+
 class TTSRequest(BaseModel):
     text: str = Field(..., max_length=2500)
     target_language_code: str = "hi-IN"
@@ -134,7 +147,7 @@ async def speech_to_text(
     language_code: str = Form("unknown"),
     mode: str = Form("transcribe"),
     with_timestamps: bool = Form(False),
-    current_actor: Actor = Depends(get_current_actor),
+    current_actor: Actor = Depends(require_paid_ai),
 ):
     try:
         sarvam = SarvamAI()
@@ -161,7 +174,7 @@ async def speech_to_text(
 @router.post("/text-to-speech", response_model=dict)
 async def text_to_speech(
     req: TTSRequest,
-    current_actor: Actor = Depends(get_current_actor),
+    current_actor: Actor = Depends(require_paid_ai),
 ):
     try:
         sarvam = SarvamAI()
@@ -186,7 +199,7 @@ async def text_to_speech(
 @router.post("/translate", response_model=dict)
 async def translate(
     req: TranslateRequest,
-    current_actor: Actor = Depends(get_current_actor),
+    current_actor: Actor = Depends(require_paid_ai),
 ):
     try:
         sarvam = SarvamAI()
@@ -218,7 +231,7 @@ async def _call_sarvam_llm(req: LLMRequest):
 @router.post("/llm", response_model=dict)
 async def llm_complete(
     req: LLMRequest,
-    current_actor: Actor = Depends(get_current_actor),
+    current_actor: Actor = Depends(require_paid_ai),
 ):
     try:
         result = await retry_async(
@@ -238,7 +251,7 @@ async def llm_complete(
 @router.post("/text-analytics", response_model=dict)
 async def text_analytics(
     req: TextAnalyticsRequest,
-    current_actor: Actor = Depends(get_current_actor),
+    current_actor: Actor = Depends(require_paid_ai),
 ):
     try:
         sarvam = SarvamAI()
@@ -263,7 +276,7 @@ async def vision_extract(
     file: UploadFile = File(...),
     language_code: str = Form("hi-IN"),
     output_format: str = Form("md"),
-    current_actor: Actor = Depends(get_current_actor),
+    current_actor: Actor = Depends(require_paid_ai),
 ):
     try:
         sarvam = SarvamAI()
@@ -287,7 +300,7 @@ async def speech_to_text_translate(
     file: UploadFile = File(...),
     source_language_code: str = Form("unknown"),
     with_diarization: bool = Form(False),
-    current_actor: Actor = Depends(get_current_actor),
+    current_actor: Actor = Depends(require_paid_ai),
 ):
     try:
         sarvam = SarvamAI()
@@ -308,7 +321,7 @@ async def speech_to_text_translate(
 @router.get("/vision/status/{job_id}", response_model=dict)
 async def vision_status(
     job_id: str,
-    current_actor: Actor = Depends(get_current_actor),
+    current_actor: Actor = Depends(require_paid_ai),
 ):
     try:
         sarvam = SarvamAI()
@@ -345,7 +358,7 @@ class IdentifyLanguageRequest(BaseModel):
 @router.post("/identify-language", response_model=dict)
 async def identify_language(
     req: IdentifyLanguageRequest,
-    current_actor: Actor = Depends(get_current_actor),
+    current_actor: Actor = Depends(require_paid_ai),
 ):
     try:
         sarvam = SarvamAI()
@@ -358,7 +371,7 @@ async def identify_language(
 @router.post("/transliterate", response_model=dict)
 async def transliterate(
     req: TransliterateRequest,
-    current_actor: Actor = Depends(get_current_actor),
+    current_actor: Actor = Depends(require_paid_ai),
 ):
     try:
         sarvam = SarvamAI()
@@ -375,7 +388,7 @@ async def transliterate(
 @router.post("/detect-boundaries", response_model=dict)
 async def detect_semantic_boundaries(
     req: BoundaryDetectionRequest,
-    current_actor: Actor = Depends(get_current_actor),
+    current_actor: Actor = Depends(require_paid_ai),
 ):
     try:
         detector = SemanticBoundaryDetector()

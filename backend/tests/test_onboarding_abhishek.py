@@ -49,6 +49,7 @@ def _assert_abhishek_compiled_spec(spec) -> None:
     assert "നമസ്കാരം സർ!" in spec.greetings_by_language["ml-IN"]
     assert "నమస్కారం సార్!" in spec.greetings_by_language["te-IN"]
     assert "DEFAULT TO KANNADA" in spec.system_prompt
+    assert "mineral" in spec.system_prompt.lower()
     assert not hasattr(spec, "billing_plan")
 
 
@@ -117,6 +118,68 @@ async def test_voice_narration_zero_prompt_ingestion(client: AsyncClient, auth_h
     spec = resp.json()
     assert spec["business_profile"]["category_id"] == "healthcare_clinics"
     assert "Sri Lakshmi Dental Clinic" in spec["business_profile"]["business_name"]
+    assert spec["saved"] is True
+    prompt = spec["system_prompt"]
+    assert "mineral" not in prompt.lower()
+    assert "Hirehalli" not in prompt
+    assert "tonne" not in prompt.lower()
+    greeting = spec["greetings_by_language"]["kn-IN"]
+    assert "mineral powder" not in greeting
+
+    saved = await client.get("/onboarding/agent/me", headers=auth_headers)
+    assert saved.status_code == 200
+    body = saved.json()
+    assert body["business_name"]
+    assert "Sri Lakshmi" in body["business_name"] or "Dental" in body["business_name"]
+    assert body["status"] == "READY"
+    assert body["system_prompt"] == prompt
+
+    preview = await client.post(
+        "/onboarding/preview-turn",
+        json={"caller_utterance": "I need a root canal appointment tomorrow", "caller_language": "en-IN"},
+        headers=auth_headers,
+    )
+    assert preview.status_code == 200
+    assert preview.json()["agent_reply"]
+
+
+@pytest.mark.asyncio
+async def test_voice_pack_override_sets_clinic_desk(client: AsyncClient, auth_headers):
+    resp = await client.post(
+        "/onboarding/ingest-voice",
+        json={
+            "transcript": "We are a neighbourhood shop that sells daily groceries and household items in Mysuru",
+            "language_code": "kn-IN",
+            "category_id": "dental_clinic",
+            "mascot_id": "v2",
+        },
+        headers=auth_headers,
+    )
+    assert resp.status_code == 200
+    spec = resp.json()
+    assert spec["business_profile"]["category_id"] == "healthcare_clinics"
+    saved = await client.get("/onboarding/agent/me", headers=auth_headers)
+    assert saved.json()["vertical_pack_id"] == "dental_clinic"
+    assert saved.json()["mascot_id"] == "v2"
+
+
+@pytest.mark.asyncio
+async def test_shop_board_text_compiles_and_saves(client: AsyncClient, auth_headers):
+    resp = await client.post(
+        "/onboarding/ingest-image",
+        json={
+            "extracted_text": "Nandi Hardware\nTumakuru Main Road\nPh: +91 9845011223\nCPVC pipes and Kajaria tiles",
+            "filename": "nandi_board.jpg",
+            "languages": ["kn-IN", "hi-IN"],
+        },
+        headers=auth_headers,
+    )
+    assert resp.status_code == 200
+    spec = resp.json()
+    assert spec["saved"] is True
+    assert "Nandi Hardware" in spec["business_profile"]["business_name"]
+    saved = await client.get("/onboarding/agent/me", headers=auth_headers)
+    assert saved.status_code == 200
 
 
 @pytest.mark.asyncio

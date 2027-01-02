@@ -14,6 +14,7 @@ from app.models.capability import RegisteredCapability
 from app.models.sangamitra_release import (
     TenantAgentProfile,
     TenantWalletModel,
+    StorePurchaseModel,
     WalletLedgerEntryModel,
     ComposioConnectionModel,
     ComposioExecutionLogModel,
@@ -36,6 +37,7 @@ __all__ = [
     "RegisteredCapability",
     "TenantAgentProfile",
     "TenantWalletModel",
+    "StorePurchaseModel",
     "WalletLedgerEntryModel",
     "ComposioConnectionModel",
     "ComposioExecutionLogModel",

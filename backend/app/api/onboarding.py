@@ -115,12 +115,21 @@ class IngestVoiceNarrationRequest(BaseModel):
     language_code: Optional[str] = Field(default=None, max_length=16)
     languages: List[str] = Field(default=["kn-IN", "te-IN", "ml-IN", "hi-IN"], max_length=22)
     mascot_id: Optional[str] = "v1"
+    category_id: Optional[str] = None
 
 
 class IngestImageOcrRequest(BaseModel):
     extracted_text: str = Field(..., max_length=20000, description="OCR text from shop board, menu, brochure or card")
     filename: str = Field(default="shop_board.jpg", max_length=200)
     languages: List[str] = Field(default=["kn-IN", "hi-IN", "en-IN"], max_length=22)
+    mascot_id: Optional[str] = "v1"
+    category_id: Optional[str] = None
+
+
+class PreviewTurnRequest(BaseModel):
+    caller_utterance: str = Field(..., max_length=1000)
+    caller_language: str = "kn-IN"
+    synthesize_audio: bool = False
 
 
 class ComposioConnectRequest(BaseModel):
@@ -197,24 +206,117 @@ async def privacy_policy_page() -> str:
     return legal_content.privacy_policy_html()
 
 
+def _serialize_agent_profile(row: TenantAgentProfile) -> Dict[str, Any]:
+    return {
+        "tenant_id": row.tenant_id,
+        "business_name": row.business_name,
+        "source_url": row.source_url,
+        "category_id": row.category_id,
+        "subcategory": row.subcategory,
+        "vertical_pack_id": row.vertical_pack_id,
+        "mascot_id": row.mascot_id,
+        "assigned_did": row.assigned_did,
+        "primary_language": row.primary_language,
+        "supported_languages": row.supported_languages or [],
+        "system_prompt": row.system_prompt,
+        "knowledge_base_markdown": row.knowledge_base_markdown,
+        "status": row.status,
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+    }
+
+
+async def persist_compiled_agent(
+    session: AsyncSession,
+    actor: Actor,
+    spec: Any,
+    *,
+    mascot_id: Optional[str] = None,
+    vertical_pack_id: Optional[str] = None,
+) -> TenantAgentProfile:
+    """Save the compiled agent on the caller's business so a later visit can reload it."""
+    from app.core.tenants import MASCOTS
+
+    tid = str(actor.id)
+    profile = spec.business_profile
+    tenant = await TenantService(session).get_or_create(
+        tid,
+        owner_actor_id=actor.id,
+        business_name=profile.business_name,
+        mascot_id=mascot_id,
+        primary_language=(spec.languages[0] if spec.languages else None),
+    )
+    tenant.business_name = (profile.business_name or tenant.business_name)[:200]
+    if mascot_id in MASCOTS:
+        tenant.mascot_id = mascot_id
+    if spec.languages:
+        tenant.primary_language = spec.languages[0]
+
+    row = (
+        await session.execute(select(TenantAgentProfile).where(TenantAgentProfile.tenant_id == tid))
+    ).scalar_one_or_none()
+    if row is None:
+        row = TenantAgentProfile(tenant_id=tid, business_name=tenant.business_name, system_prompt="")
+        session.add(row)
+
+    row.business_name = tenant.business_name
+    row.source_url = profile.source_url
+    row.category_id = profile.category_id or row.category_id
+    row.subcategory = profile.subcategory or row.subcategory
+    row.vertical_pack_id = vertical_pack_id
+    row.mascot_id = tenant.mascot_id
+    row.assigned_did = tenant.assigned_did
+    row.primary_language = tenant.primary_language
+    row.supported_languages = list(spec.languages or [])
+    row.system_prompt = spec.system_prompt
+    row.knowledge_base_markdown = spec.knowledge_base_markdown
+    row.custom_code_mixed_words = list(profile.custom_code_mixed_words or [])
+    row.status = "READY"
+    await session.commit()
+    await session.refresh(row)
+    return row
+
+
+def _compiled_payload(spec: Any, saved: Optional[TenantAgentProfile] = None) -> Dict[str, Any]:
+    data = asdict(spec)
+    data["business_name"] = spec.business_profile.business_name
+    data["saved"] = True
+    data["agent_status"] = saved.status if saved is not None else "READY"
+    data["greeting"] = spec.first_message_multilingual
+    return data
+
+
 # ----------------------------------------------------- authenticated ingestion
 @router.post("/ingest-url", response_model=Dict[str, Any])
-async def ingest_business_url(req: IngestUrlRequest, actor: Actor = Depends(get_current_actor)) -> Dict[str, Any]:
+async def ingest_business_url(
+    req: IngestUrlRequest,
+    actor: Actor = Depends(get_current_actor),
+    session: AsyncSession = Depends(get_session),
+) -> Dict[str, Any]:
     """Scrape a business URL (SSRF and brand-impersonation guarded) and compile a voice-agent spec."""
     try:
-        spec = await ingest_website_and_compile_agent(url=req.url, languages=req.languages)
-        data = asdict(spec)
-        data["business_name"] = spec.business_profile.business_name
-        return data
+        spec = await ingest_website_and_compile_agent(
+            url=req.url,
+            languages=req.languages,
+            category_id=req.category_id,
+            vertical_pack_id=req.category_id,
+        )
+        saved = await persist_compiled_agent(
+            session, actor, spec, mascot_id=req.mascot_id, vertical_pack_id=req.category_id
+        )
+        return _compiled_payload(spec, saved)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    except HTTPException:
+        raise
     except Exception:
         raise HTTPException(status_code=400, detail="Could not read that URL. Check the link and try again.")
 
 
 @router.post("/ingest-voice", response_model=Dict[str, Any])
 async def ingest_spoken_narration(
-    req: IngestVoiceNarrationRequest, actor: Actor = Depends(get_current_actor)
+    req: IngestVoiceNarrationRequest,
+    actor: Actor = Depends(get_current_actor),
+    session: AsyncSession = Depends(get_session),
 ) -> Dict[str, Any]:
     text = (req.narration or req.transcript or "").strip()
     if not text:
@@ -225,20 +327,87 @@ async def ingest_spoken_narration(
         business_name_hint=req.business_name_hint,
         primary_phone=req.primary_phone,
         languages=langs,
+        category_id=req.category_id,
+        vertical_pack_id=req.category_id,
     )
-    data = asdict(spec)
-    data["business_name"] = spec.business_profile.business_name
-    return data
+    saved = await persist_compiled_agent(
+        session, actor, spec, mascot_id=req.mascot_id, vertical_pack_id=req.category_id
+    )
+    return _compiled_payload(spec, saved)
 
 
 @router.post("/ingest-image", response_model=Dict[str, Any])
 async def ingest_shop_board_or_brochure_ocr(
-    req: IngestImageOcrRequest, actor: Actor = Depends(get_current_actor)
+    req: IngestImageOcrRequest,
+    actor: Actor = Depends(get_current_actor),
+    session: AsyncSession = Depends(get_session),
 ) -> Dict[str, Any]:
     spec = ingest_image_or_document_ocr(
-        extracted_text=req.extracted_text, filename=req.filename, languages=req.languages
+        extracted_text=req.extracted_text,
+        filename=req.filename,
+        languages=req.languages,
+        category_id=req.category_id,
+        vertical_pack_id=req.category_id,
     )
-    return asdict(spec)
+    saved = await persist_compiled_agent(
+        session, actor, spec, mascot_id=req.mascot_id, vertical_pack_id=req.category_id
+    )
+    data = _compiled_payload(spec, saved)
+    data["business_name"] = spec.business_profile.business_name
+    return data
+
+
+@router.get("/agent/me", response_model=Dict[str, Any])
+async def get_my_compiled_agent(
+    session: AsyncSession = Depends(get_session), actor: Actor = Depends(get_current_actor)
+) -> Dict[str, Any]:
+    """The agent compiled from the owner's last website, description, or shop-board text."""
+    tid = str(actor.id)
+    row = (
+        await session.execute(select(TenantAgentProfile).where(TenantAgentProfile.tenant_id == tid))
+    ).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="No agent compiled yet")
+    return _serialize_agent_profile(row)
+
+
+@router.post("/preview-turn", response_model=Dict[str, Any])
+async def preview_saved_agent_turn(
+    req: PreviewTurnRequest,
+    session: AsyncSession = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
+) -> Dict[str, Any]:
+    """Try one caller line against the saved agent. Does not re-scrape the website."""
+    tid = str(actor.id)
+    row = (
+        await session.execute(select(TenantAgentProfile).where(TenantAgentProfile.tenant_id == tid))
+    ).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="No agent compiled yet")
+    sarvam = SarvamAI()
+    messages = [
+        {"role": "system", "content": (row.system_prompt or "") + "\n\n" + (row.knowledge_base_markdown or "")},
+        {"role": "user", "content": req.caller_utterance},
+    ]
+    llm_resp = await sarvam.llm_complete(
+        messages=messages, model="sarvam-105b-conversations", temperature=0.35, max_tokens=320
+    )
+    reply_text = (llm_resp.content or "").strip()
+    audio_b64: Optional[str] = None
+    if req.synthesize_audio:
+        tts_resp = await sarvam.text_to_speech(
+            text=reply_text[:450], target_language_code=req.caller_language, speaker="priya"
+        )
+        audio_b64 = tts_resp.audio_base64
+    return {
+        "agent_name": f"{row.business_name} Multilingual Desk",
+        "caller_language": req.caller_language,
+        "caller_utterance": req.caller_utterance,
+        "agent_reply": reply_text,
+        "llm_model": llm_resp.model,
+        "audio_synthesized": bool(audio_b64),
+        "audio_base64_preview": (audio_b64[:80] + "...") if audio_b64 else None,
+    }
 
 
 @router.post("/simulate-turn", response_model=Dict[str, Any])
