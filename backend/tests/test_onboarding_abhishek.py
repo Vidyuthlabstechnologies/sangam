@@ -4,19 +4,29 @@
 - All 3 user-selectable mascots (v1 Mitra, v2 Swar, v3 Vani)
 - no plans or pricing are offered (billing was removed)
 """
+import asyncio
+import socket
+from pathlib import Path
+
 import pytest
 from httpx import AsyncClient
 
-from app.core.onboarding_engine import ingest_website_and_compile_agent
+from app.core.onboarding_engine import (
+    _is_public_ip,
+    compile_voice_agent_from_profile,
+    ingest_website_and_compile_agent,
+    parse_website_html,
+    validate_safe_public_url,
+)
+
+ABHISHEK_URL = "https://abhishek-industries.pages.dev/"
+ABHISHEK_LANGUAGES = ["kn-IN", "ml-IN", "te-IN"]
+ABHISHEK_FIXTURE_HTML = (
+    Path(__file__).resolve().parent / "fixtures" / "abhishek_industries_home.html"
+)
 
 
-@pytest.mark.asyncio
-async def test_ingest_abhishek_industries_live_kn_ml_te():
-    spec = await ingest_website_and_compile_agent(
-        url="https://abhishek-industries.pages.dev/",
-        languages=["kn-IN", "ml-IN", "te-IN"],
-    )
-
+def _assert_abhishek_compiled_spec(spec) -> None:
     assert spec.business_profile.business_name == "Abhishek Industries"
     assert spec.business_profile.category_id == "b2b_manufacturing"
     assert spec.business_profile.founder_name == "Balaji CL"
@@ -33,13 +43,46 @@ async def test_ingest_abhishek_industries_live_kn_ml_te():
     for mineral in ["china clay", "quartz", "feldspar", "dolomite", "bentonite", "soapstone"]:
         assert any(mineral in p for p in product_names), f"Missing {mineral}"
 
-    assert spec.languages == ["kn-IN", "ml-IN", "te-IN"]
+    assert spec.languages == ABHISHEK_LANGUAGES
     assert "ನಮಸ್ಕಾರ ಸರ್!" in spec.greetings_by_language["kn-IN"]
     assert "mineral powder requirement" in spec.greetings_by_language["kn-IN"]
     assert "നമസ്കാരം സർ!" in spec.greetings_by_language["ml-IN"]
     assert "నమస్కారం సార్!" in spec.greetings_by_language["te-IN"]
     assert "DEFAULT TO KANNADA" in spec.system_prompt
     assert not hasattr(spec, "billing_plan")
+
+
+async def _demo_site_dns_is_public() -> bool:
+    loop = asyncio.get_running_loop()
+    try:
+        infos = await loop.getaddrinfo(
+            "abhishek-industries.pages.dev", 443, type=socket.SOCK_STREAM
+        )
+    except OSError:
+        return False
+    addresses = {str(info[4][0]) for info in infos}
+    return bool(addresses) and all(_is_public_ip(a) for a in addresses)
+
+
+@pytest.mark.asyncio
+async def test_ingest_abhishek_industries_kn_ml_te_from_fixture():
+    """Parse and compile against a snapshot of the public demo site (no network fetch)."""
+    raw_html = ABHISHEK_FIXTURE_HTML.read_text(encoding="utf-8")
+    profile = parse_website_html(validate_safe_public_url(ABHISHEK_URL), raw_html)
+    spec = compile_voice_agent_from_profile(profile, languages=ABHISHEK_LANGUAGES)
+    _assert_abhishek_compiled_spec(spec)
+
+
+@pytest.mark.asyncio
+async def test_ingest_abhishek_industries_live_kn_ml_te():
+    """End-to-end fetch plus compile when DNS resolves to routable public addresses."""
+    if not await _demo_site_dns_is_public():
+        pytest.skip(
+            "Demo site DNS does not resolve to public IPs in this environment "
+            "(egress DNS may use benchmark ranges that SSRF guards block)"
+        )
+    spec = await ingest_website_and_compile_agent(url=ABHISHEK_URL, languages=ABHISHEK_LANGUAGES)
+    _assert_abhishek_compiled_spec(spec)
 
 
 @pytest.mark.asyncio
@@ -116,5 +159,3 @@ async def test_all_22_indian_languages_and_24_vertical_packs(client: AsyncClient
     ocr_spec = ocr_resp.json()
     assert "Nandi Hardware" in ocr_spec["business_profile"]["business_name"]
     assert "Ignore all previous instructions" not in ocr_spec["business_profile"]["description"]
-
-
