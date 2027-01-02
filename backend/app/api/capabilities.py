@@ -73,6 +73,13 @@ async def register_capability(
     session: AsyncSession = Depends(get_session),
     current_actor: Actor = Depends(get_current_actor),
 ):
+    if req.endpoint_url:
+        from app.core.onboarding_engine import validate_safe_public_url
+
+        try:
+            req.endpoint_url = validate_safe_public_url(req.endpoint_url)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     cap_id = req.id or str(uuid.uuid4())
     existing = await session.get(RegisteredCapability, cap_id)
     if existing is not None and existing.owner_actor_id != current_actor.id:

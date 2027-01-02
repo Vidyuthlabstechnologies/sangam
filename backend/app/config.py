@@ -292,6 +292,23 @@ def validate_production_settings(s: Settings) -> None:
         problems.append("Set SAMVAAD_ORG_ID and SAMVAAD_WORKSPACE_ID so production voice agents can place calls")
     if database_password(s.database_url) == "sangam":
         problems.append("DATABASE_URL must not use the default Postgres password")
+    jwt_secret = (s.jwt_secret or "").strip()
+    if (
+        not jwt_secret
+        or jwt_secret == "CHANGE-ME-IN-PRODUCTION-GENERATE-A-SECURE-RANDOM-KEY"
+        or len(jwt_secret) < 32
+    ):
+        problems.append("JWT_SECRET must be a random value of at least 32 characters")
+    for name, url in (
+        ("ZITADEL_JWKS_URL", s.zitadel_jwks_url),
+        ("FIREBASE_JWKS_URL", s.firebase_jwks_url),
+    ):
+        value = (url or "").strip()
+        if value and not value.startswith("https://"):
+            problems.append(f"{name} must be an https URL")
+    public_base = (s.public_base_url or "").strip()
+    if public_base and not public_base.startswith("https://"):
+        problems.append("PUBLIC_BASE_URL must be the https origin of this API")
     if problems:
         raise RuntimeError("Unsafe production configuration: " + "; ".join(problems))
     _warn_on_placeholder_legal_details(s)
