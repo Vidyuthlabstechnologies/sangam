@@ -358,6 +358,30 @@ async def test_a_number_is_kept(db_session, monkeypatch, case):
     await db_session.commit()
 
 
+async def test_the_owner_is_told_when_the_number_goes(db_session, monkeypatch):
+    tenant, row, _ = await _rent(db_session, unpaid=10)
+
+    def told():
+        return phone_number.view(row, tenant)["release_on"]
+
+    def day(days):
+        return (phone_number.now() + timedelta(days=days)).date().isoformat()
+
+    assert told() == day(20)
+    row.number_bought_at = phone_number.now() - timedelta(days=100)
+    assert told() == day(85)  # kept for its first six months
+    row.number_bought_at, row.unpaid_since = phone_number.now() - timedelta(days=300), phone_number.now() - timedelta(days=40)
+    assert told() == day(0)  # overdue: never a date in the past
+    tenant.plan_valid_until = phone_number.now() + timedelta(days=30)
+    assert told() is None  # paid again: gone at once, before the hourly check
+    tenant.plan_valid_until = phone_number.now() - timedelta(days=1)
+    monkeypatch.setattr(settings, "number_release_after_days", 0)
+    assert told() is None
+    assert phone_number.view(None, None)["release_on"] is None
+    row.number_bought_at = None
+    await db_session.commit()
+
+
 async def test_releasing_can_be_switched_off(db_session, monkeypatch):
     _, row, _ = await _rent(db_session)
     vobiz_side = Rented(monkeypatch, row)

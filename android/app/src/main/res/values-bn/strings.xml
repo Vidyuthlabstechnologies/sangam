@@ -485,6 +485,7 @@
     <string name="identity_check_failed_for">এগুলির যাচাই সফল হয়নি: %1$s। আবার খুলে চেষ্টা করুন।</string>
     <string name="open_the_check_again">আবার যাচাই খুলুন</string>
     <string name="verified_choose_a_plan">আপনার ব্যবসা যাচাই হয়েছে। নম্বর পেতে একটি প্ল্যান বেছে নিন।</string>
+    <string name="number_release_warning">আপনার প্ল্যান শেষ হয়েছে। %2$s থেকে আপনার নম্বর %1$s চলে যেতে পারে। এটি রাখতে একটি প্ল্যান বেছে নিন।</string>
     <string name="number_being_set_up">আপনার নম্বর চালু করা হচ্ছে। কয়েক মিনিট লাগবে।</string>
     <string name="business_individual">ব্যক্তি</string>
     <string name="business_proprietorship">একক মালিকানা</string>

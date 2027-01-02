@@ -485,6 +485,7 @@
     <string name="identity_check_failed_for">ಇವುಗಳ ಪರಿಶೀಲನೆ ಯಶಸ್ವಿಯಾಗಲಿಲ್ಲ: %1$s. ಮತ್ತೆ ತೆರೆದು ಪ್ರಯತ್ನಿಸಿ.</string>
     <string name="open_the_check_again">ಪರಿಶೀಲನೆಯನ್ನು ಮತ್ತೆ ತೆರೆಯಿರಿ</string>
     <string name="verified_choose_a_plan">ನಿಮ್ಮ ವ್ಯವಹಾರ ಪರಿಶೀಲಿಸಲಾಗಿದೆ. ಸಂಖ್ಯೆ ಪಡೆಯಲು ಪ್ಲಾನ್ ಆಯ್ಕೆಮಾಡಿ.</string>
+    <string name="number_release_warning">ನಿಮ್ಮ ಪ್ಲಾನ್ ಮುಗಿದಿದೆ. %2$s ರಿಂದ ನಿಮ್ಮ ಸಂಖ್ಯೆ %1$s ಕಳೆದುಹೋಗಬಹುದು. ಅದನ್ನು ಉಳಿಸಿಕೊಳ್ಳಲು ಪ್ಲಾನ್ ಆಯ್ಕೆಮಾಡಿ.</string>
     <string name="number_being_set_up">ನಿಮ್ಮ ಸಂಖ್ಯೆಯನ್ನು ಸಿದ್ಧಪಡಿಸಲಾಗುತ್ತಿದೆ. ಕೆಲವು ನಿಮಿಷ ಹಿಡಿಯುತ್ತದೆ.</string>
     <string name="business_individual">ವೈಯಕ್ತಿಕ</string>
     <string name="business_proprietorship">ಏಕಮಾಲೀಕತ್ವ</string>

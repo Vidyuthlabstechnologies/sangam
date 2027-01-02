@@ -485,6 +485,7 @@
     <string name="identity_check_failed_for">ଏଗୁଡ଼ିକର ଯାଞ୍ଚ ସଫଳ ହେଲା ନାହିଁ: %1$s। ପୁଣି ଖୋଲି ଚେଷ୍ଟା କରନ୍ତୁ।</string>
     <string name="open_the_check_again">ଯାଞ୍ଚ ପୁଣି ଖୋଲନ୍ତୁ</string>
     <string name="verified_choose_a_plan">ଆପଣଙ୍କ ବ୍ୟବସାୟ ଯାଞ୍ଚ ହୋଇଛି। ନମ୍ବର ପାଇବାକୁ ଏକ ପ୍ଲାନ୍ ବାଛନ୍ତୁ।</string>
+    <string name="number_release_warning">ଆପଣଙ୍କ ପ୍ଲାନ୍ ଶେଷ ହୋଇଛି। %2$s ରୁ ଆପଣଙ୍କ ନମ୍ବର %1$s ଚାଲିଯାଇପାରେ। ଏହାକୁ ରଖିବାକୁ ଏକ ପ୍ଲାନ୍ ବାଛନ୍ତୁ।</string>
     <string name="number_being_set_up">ଆପଣଙ୍କ ନମ୍ବର ସେଟ୍ ହେଉଛି। କିଛି ମିନିଟ୍ ଲାଗିବ।</string>
     <string name="business_individual">ବ୍ୟକ୍ତିଗତ</string>
     <string name="business_proprietorship">ଏକକ ମାଲିକାନା</string>

@@ -485,6 +485,7 @@
     <string name="identity_check_failed_for">આની ચકાસણી સફળ ન થઈ: %1$s. ફરી ખોલીને પ્રયાસ કરો.</string>
     <string name="open_the_check_again">ચકાસણી ફરી ખોલો</string>
     <string name="verified_choose_a_plan">તમારો વ્યવસાય ચકાસાઈ ગયો છે. નંબર મેળવવા પ્લાન પસંદ કરો.</string>
+    <string name="number_release_warning">તમારો પ્લાન પૂરો થઈ ગયો છે. %2$s થી તમારો નંબર %1$s જઈ શકે છે. તેને રાખવા પ્લાન પસંદ કરો.</string>
     <string name="number_being_set_up">તમારો નંબર સેટ થઈ રહ્યો છે. થોડી મિનિટ લાગશે.</string>
     <string name="business_individual">વ્યક્તિગત</string>
     <string name="business_proprietorship">એકમાત્ર માલિકી</string>

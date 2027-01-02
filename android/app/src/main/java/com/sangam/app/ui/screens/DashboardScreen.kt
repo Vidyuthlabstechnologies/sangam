@@ -38,6 +38,8 @@ import com.sangam.app.network.FirebaseSession
 import com.sangam.app.network.RealtimeClient
 import com.sangam.app.network.WorkflowResponse
 import com.sangam.app.ui.navigation.Routes
+import com.sangam.app.util.ServerTime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -84,6 +86,21 @@ fun DashboardScreen(
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var wsState by remember { mutableStateOf("") }
+    // The number and the date it may be given up, when the plan has ended.
+    var numberAtRisk by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    LaunchedEffect(Unit) {
+        try {
+            val phone = ApiClient.onboardingApi.phoneStatus()
+            val number = phone["number"] as? String
+            val date = phone["release_on"] as? String
+            numberAtRisk = if (number != null && date != null) number to date else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Asked again the next time this screen opens.
+        }
+    }
 
     suspend fun refresh() {
         try {
@@ -191,6 +208,10 @@ fun DashboardScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            numberAtRisk?.let { (number, date) ->
+                item { NumberReleaseWarning(number, date, onClick = onNavigateToOnboarding) }
+            }
+
             item {
                 Card(
                     onClick = onNavigateToOnboarding,
@@ -361,6 +382,31 @@ private fun ShortcutGrid(items: List<Shortcut>) {
                     }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** The plan ended, so the business will lose its number unless it pays again. */
+@Composable
+private fun NumberReleaseWarning(number: String, date: String, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                str(R.string.number_release_warning, number, ServerTime.day(date)),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(str(R.string.choose_a_plan), style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
             }
         }
     }

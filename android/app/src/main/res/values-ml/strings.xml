@@ -485,6 +485,7 @@
     <string name="identity_check_failed_for">ഇവയുടെ പരിശോധന വിജയിച്ചില്ല: %1$s. വീണ്ടും തുറന്ന് ശ്രമിക്കുക.</string>
     <string name="open_the_check_again">പരിശോധന വീണ്ടും തുറക്കുക</string>
     <string name="verified_choose_a_plan">നിങ്ങളുടെ ബിസിനസ് സ്ഥിരീകരിച്ചു. നമ്പർ ലഭിക്കാൻ ഒരു പ്ലാൻ തിരഞ്ഞെടുക്കുക.</string>
+    <string name="number_release_warning">നിങ്ങളുടെ പ്ലാൻ അവസാനിച്ചു. %2$s മുതൽ നിങ്ങളുടെ നമ്പർ %1$s നഷ്ടപ്പെട്ടേക്കാം. അത് നിലനിർത്താൻ ഒരു പ്ലാൻ തിരഞ്ഞെടുക്കുക.</string>
     <string name="number_being_set_up">നിങ്ങളുടെ നമ്പർ സജ്ജമാക്കുന്നു. ഏതാനും മിനിറ്റ് എടുക്കും.</string>
     <string name="business_individual">വ്യക്തി</string>
     <string name="business_proprietorship">ഏക ഉടമസ്ഥത</string>

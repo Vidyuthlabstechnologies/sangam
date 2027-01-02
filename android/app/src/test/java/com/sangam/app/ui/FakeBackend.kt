@@ -14,6 +14,9 @@ import okhttp3.mockwebserver.RecordedRequest
 object FakeBackend {
     private var server: MockWebServer? = null
 
+    /** The date the business may lose its number, or null while its plan runs. */
+    var releaseOn: String? = null
+
     fun start(context: Context) {
         if (server != null) return
         val s = MockWebServer()
@@ -51,7 +54,7 @@ object FakeBackend {
              "licences":[{"id":"l1","licence_type":"Form 20B","licence_number":"KA-B12-345","issuing_authority":"Drugs Control, Karnataka","issue_date":"2022-01-01","expiry_date":"2026-12-01","verified":true,"extraction_confidence":0.97,"is_expired":false,"days_until_expiry":17}],"has_expired_licence":false,"is_qualifiable":true}"""
         path == "/onboarding/business/me" -> """{"tenant_id":"t1","status":"ACTIVE","assigned_did":"+918041234567","business_name":"Ramesh Traders","gstin":"29ABCDE1234F1Z5","primary_language":"kn-IN","dlt_entity_id":null,"caller_id":null,"retention_days":90}"""
         path == "/onboarding/agent/me" -> """{"business_name":"Ramesh Traders","greeting":"Namaskara, Ramesh Traders.","status":"READY"}"""
-        path == "/onboarding/phone" -> """{"status":"ready","number":"+918041234567","failed_documents":[]}"""
+        path == "/onboarding/phone" -> """{"status":"ready","number":"+918041234567","failed_documents":[],"release_on":${releaseOn?.let { "\"$it\"" }}}"""
         path == "/billing/plans" -> """{"charge_first":true,"stores":["play","apple"],"plans":[{"product_id":"vyapar","name":"Vyapar Starter","days":30,"price_inr":2499,"kind":"subscription"}]}"""
         path == "/billing/me" -> """{"tenant_id":"t1","plan_id":"vyapar","plan_valid_until":"2027-02-01T00:00:00","assigned_did":"+918041234567","paid":true}"""
         path == "/campaigns/do-not-call" -> """[{"id":"d1","phone":"+919845055555","reason":"opted_out","created_at":"2026-12-04T09:15:00"},{"id":"d2","phone":"+919845066666","reason":"manual","created_at":"2026-12-03T13:40:00"}]"""

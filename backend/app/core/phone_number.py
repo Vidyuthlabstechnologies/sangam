@@ -15,7 +15,7 @@ import hashlib
 import hmac
 import logging
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -131,6 +131,8 @@ def view(row: VobizAccount | None, tenant: TenantWalletModel | None) -> dict[str
         "number": row.number if row and row.number_ready_at else None,
         "business_type": row.business_type if row else None,
         "failed_documents": failed,
+        # The app warns the owner with this date (UTC) until they have a plan again.
+        "release_on": release_on(row, tenant),
     }
 
 
@@ -400,10 +402,22 @@ async def _in_use(session: AsyncSession, row: VobizAccount) -> bool:
     return bool(row.sub_auth_id) and _paid(await TenantService(session).get(row.tenant_id))
 
 
+def _release_due(row: VobizAccount) -> datetime | None:
+    """When an unpaid number may be given back. None while nothing is counting down."""
+    days = settings.number_release_after_days
+    if days <= 0 or row.unpaid_since is None or row.number_bought_at is None:
+        return None
+    return max(row.unpaid_since + timedelta(days=days), row.number_bought_at + MINIMUM_RENTAL)
+
+
+def release_on(row: VobizAccount | None, tenant: TenantWalletModel | None) -> str | None:
+    due = _release_due(row) if row is not None and row.sub_auth_id and not _paid(tenant) else None
+    return max(due, now()).date().isoformat() if due else None
+
+
 async def release_unused(session: AsyncSession, limit: int = 20) -> int:
     """Scheduler: stop renting numbers nobody has paid for in a while. Returns how many."""
-    days = settings.number_release_after_days
-    if days <= 0:
+    if settings.number_release_after_days <= 0:
         return 0
     rented = (
         await session.scalars(select(VobizAccount).where(VobizAccount.number_bought_at.is_not(None)))
@@ -415,11 +429,7 @@ async def release_unused(session: AsyncSession, limit: int = 20) -> int:
             row.unpaid_since = now()
     await session.commit()
 
-    due = [
-        row for row in rented
-        if row.unpaid_since and row.unpaid_since <= now() - timedelta(days=days)
-        and row.number_bought_at and row.number_bought_at <= now() - MINIMUM_RENTAL
-    ]
+    due = [row for row in rented if (when := _release_due(row)) and when <= now()]
     released = 0
     # Longest untouched first, so numbers Vobiz keeps refusing do not hold up the rest.
     for row in sorted(due, key=lambda r: r.updated_at)[:limit]:
