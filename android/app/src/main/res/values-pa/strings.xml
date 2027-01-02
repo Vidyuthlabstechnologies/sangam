@@ -171,7 +171,7 @@
     <string name="malayalam">ਮਲਿਆਲਮ</string>
     <string name="telugu">ਤੇਲਗੂ</string>
     <string name="step_3">ਕਦਮ 3</string>
-    <string name="step_4_your_agent_s_number">ਕਦਮ 4 · ਤੁਹਾਡੇ ਏਜੰਟ ਦਾ ਨੰਬਰ</string>
+    <string name="step_4_your_agent_s_number">ਤੁਹਾਡੇ ਏਜੰਟ ਦਾ ਨੰਬਰ</string>
     <string name="not_live">ਲਾਈਵ ਨਹੀਂ</string>
     <string name="no_number_yet">ਹਾਲੇ ਨੰਬਰ ਨਹੀਂ</string>
     <string name="call_my_agent_to_test_it">ਟੈਸਟ ਲਈ ਮੇਰੇ ਏਜੰਟ ਨੂੰ ਕਾਲ ਕਰੋ</string>
@@ -402,7 +402,10 @@
     <string name="on_call_now">ਹੁਣ ਕਾਲ \'ਤੇ (%1$s)</string>
     <string name="call_campaigns">ਕਾਲ ਮੁਹਿੰਮਾਂ</string>
     <string name="call_a_list_of_customers">ਗਾਹਕਾਂ ਦੀ ਸੂਚੀ ਨੂੰ ਕਾਲ ਕਰੋ</string>
-    <string name="paste_your_website_get_number">ਆਪਣੀ ਵੈੱਬਸਾਈਟ ਦਿਓ ਅਤੇ ਅਜਿਹਾ ਨੰਬਰ ਲਓ ਜਿਸ ਤੇ ਤੁਹਾਡਾ ਏਜੰਟ ਜਵਾਬ ਦੇਵੇ। ਲਗਭਗ ਇੱਕ ਮਿੰਟ ਲੱਗਦਾ ਹੈ।</string>
+    <string name="paste_your_website_get_number">ਕਾਰੋਬਾਰ ਬਾਰੇ ਦੱਸੋ ਜਾਂ ਵੈੱਬਸਾਈਟ ਜੋੜੋ। ਨੰਬਰ ਚਾਲੂ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਜਵਾਬ ਦੇਖੋ ਅਤੇ ਤਸਦੀਕ ਪੂਰੀ ਕਰੋ।</string>
+    <string name="desk_website">ਵੈੱਬਸਾਈਟ (ਵਿਕਲਪਿਕ)</string>
+    <string name="desk_describe">ਕਾਰੋਬਾਰ ਬਾਰੇ ਦੱਸੋ</string>
+    <string name="desk_preview">ਝਲਕ ਦੇਖੋ</string>
     <string name="agent_ready_number_next">%1$s ਲਈ ਤੁਹਾਡਾ ਏਜੰਟ ਤਿਆਰ ਹੈ। ਅਸੀਂ ਤੁਹਾਡਾ ਕਾਰੋਬਾਰੀ ਨੰਬਰ ਸੈੱਟ ਕਰਕੇ ਲਾਈਵ ਕਾਲਿੰਗ ਚਾਲੂ ਕਰਾਂਗੇ।</string>
     <string name="your_agent_ready_number_next">ਤੁਹਾਡਾ ਏਜੰਟ ਤਿਆਰ ਹੈ। ਅਸੀਂ ਤੁਹਾਡਾ ਕਾਰੋਬਾਰੀ ਨੰਬਰ ਸੈੱਟ ਕਰਕੇ ਲਾਈਵ ਕਾਲਿੰਗ ਚਾਲੂ ਕਰਾਂਗੇ।</string>
     <string name="go_live">ਲਾਈਵ ਕਰੋ</string>

@@ -474,3 +474,33 @@ async def test_own_engine_campaign_call_reports_back_to_the_backend(
     assert contact.transcript[1] == {"role": "user", "content": "Yes. Then stop calling."}
     dnc = await db_session.scalar(select(DoNotCallEntry.phone).where(DoNotCallEntry.tenant_id == own_tenant))
     assert dnc == "+919876500000"
+
+
+async def test_previous_attempt_cannot_settle_retry(client, auth_headers, own_tenant, clock, fake_engine, db_session):
+    c = await _started(client, auth_headers, n=2, max_attempts=2)
+    a = await _contact(db_session, c, "+919876500000")
+    old = str(a.call_id)
+    assert (await _event(client, a.id, attempt_id=old, status="busy")).status_code == 200
+    await db_session.refresh(a)
+    new = str(a.call_id)
+    assert old != new
+    await _event(client, a.id, attempt_id=old, status="busy")
+    await db_session.refresh(a)
+    assert a.status == "dialing"
+    await _event(client, a.id, attempt_id=new, final_vars={"visit_booked": "Yes"})
+    for _ in range(2):
+        await _event(client, a.id, attempt_id=new, billed_seconds=60)
+    await db_session.refresh(a)
+    assert a.succeeded and a.duration_seconds == 60
+    tenant = await TenantService(db_session).get(own_tenant)
+    await db_session.refresh(tenant)
+    assert tenant.total_seconds_consumed == 60
+
+
+async def test_success_field_never_overrides_opt_out(client, auth_headers, own_tenant, clock, fake_engine, db_session):
+    c = await _started(client, auth_headers, n=2, success_variable="opt_out", success_values=["booked"])
+    a = await _contact(db_session, c, "+919876500000")
+    await _event(client, a.id, final_vars={"goal_achieved": True, "opt_out": True})
+    await db_session.refresh(a)
+    assert a.opted_out
+    assert await db_session.scalar(select(DoNotCallEntry.phone).where(DoNotCallEntry.tenant_id == own_tenant)) == a.phone

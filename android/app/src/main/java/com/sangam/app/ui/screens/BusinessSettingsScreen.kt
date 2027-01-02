@@ -42,7 +42,7 @@ import retrofit2.HttpException
  * TRAI ids promotional campaigns need, how long call transcripts are kept
  * (DPDP), and the do-not-call list, including "forget this person".
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun BusinessSettingsScreen(onBack: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
@@ -52,6 +52,7 @@ fun BusinessSettingsScreen(onBack: () -> Unit = {}) {
     var name by remember { mutableStateOf("") }
     var gstin by remember { mutableStateOf("") }
     var dlt by remember { mutableStateOf("") }
+    var profile by remember { mutableStateOf<com.sangam.app.network.BusinessProfileDto?>(null) }
     var callerId by remember { mutableStateOf("") }
     var retention by remember { mutableStateOf(90) }
     var saving by remember { mutableStateOf(false) }
@@ -68,6 +69,7 @@ fun BusinessSettingsScreen(onBack: () -> Unit = {}) {
         loadError = null
         try {
             val b = ApiClient.businessApi.myBusiness()
+            profile = b
             name = b.business_name
             gstin = b.gstin.orEmpty()
             dlt = b.dlt_entity_id.orEmpty()
@@ -112,6 +114,24 @@ fun BusinessSettingsScreen(onBack: () -> Unit = {}) {
                 }
             }
 
+            profile?.let { business ->
+                item {
+                    OwnerPanel(str(R.string.owner_billing), business.business_name) {
+                        val status = when (business.plan_status) {
+                            "active" -> str(R.string.active)
+                            "expired" -> str(R.string.owner_expired)
+                            "none" -> str(R.string.inactive)
+                            else -> "—"
+                        }
+                        Text(listOfNotNull(business.plan_id?.replaceFirstChar { it.uppercase() }, status).joinToString(" · "))
+                        business.total_minutes_consumed?.let {
+                            OwnerMetric(str(R.string.owner_minutes), java.text.NumberFormat.getNumberInstance().format(it),
+                                Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+            if (profile == null) return@LazyColumn
             item { SectionTitle(str(R.string.bs_business)) }
             item {
                 OutlinedTextField(
@@ -154,7 +174,7 @@ fun BusinessSettingsScreen(onBack: () -> Unit = {}) {
 
             item { SectionTitle(str(R.string.bs_keep_transcripts_for)) }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(30, 90, 180, 365).forEach { days ->
                         FilterChip(
                             selected = retention == days,
@@ -187,6 +207,7 @@ fun BusinessSettingsScreen(onBack: () -> Unit = {}) {
                                         retention_days = retention,
                                     )
                                 )
+                                if (name.trim().length >= 2) profile = profile?.copy(business_name = name.trim())
                                 str(R.string.bs_saved)
                             } catch (e: Exception) {
                                 serverMessage(e, str(R.string.bs_save_action))
@@ -194,7 +215,7 @@ fun BusinessSettingsScreen(onBack: () -> Unit = {}) {
                             saving = false
                         }
                     },
-                    enabled = !saving,
+                    enabled = !saving && name.trim().length >= 2,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (saving) str(R.string.bs_saving) else str(R.string.bs_save)) }
                 saveMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = SangamMuted) }
@@ -283,7 +304,8 @@ fun BusinessSettingsScreen(onBack: () -> Unit = {}) {
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+    Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
 }
 
 /**

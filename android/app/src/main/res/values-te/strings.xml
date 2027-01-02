@@ -171,7 +171,7 @@
     <string name="malayalam">మలయాళం</string>
     <string name="telugu">తెలుగు</string>
     <string name="step_3">దశ 3</string>
-    <string name="step_4_your_agent_s_number">దశ 4 · మీ ఏజెంట్ నంబర్</string>
+    <string name="step_4_your_agent_s_number">మీ ఏజెంట్ నంబర్</string>
     <string name="not_live">యాక్టివ్ కాదు</string>
     <string name="no_number_yet">ఇంకా నంబర్ లేదు</string>
     <string name="call_my_agent_to_test_it">పరీక్షించడానికి నా ఏజెంట్‌కు కాల్ చేయండి</string>
@@ -402,7 +402,10 @@
     <string name="on_call_now">ఇప్పుడు కాల్‌లో (%1$s)</string>
     <string name="call_campaigns">కాల్ క్యాంపెయిన్లు</string>
     <string name="call_a_list_of_customers">కస్టమర్ల జాబితాకు కాల్ చేయండి</string>
-    <string name="paste_your_website_get_number">మీ వెబ్‌సైట్ ఇవ్వండి, మీ ఏజెంట్ సమాధానం ఇచ్చే నంబర్ పొందండి. సుమారు ఒక నిమిషం పడుతుంది.</string>
+    <string name="paste_your_website_get_number">మీ వ్యాపారం గురించి చెప్పండి లేదా వెబ్‌సైట్ జోడించండి. నంబర్‌ను ప్రారంభించే ముందు సమాధానాలు సమీక్షించి ధృవీకరణ పూర్తి చేయండి.</string>
+    <string name="desk_website">వెబ్‌సైట్ (ఐచ్ఛికం)</string>
+    <string name="desk_describe">మీ వ్యాపారం గురించి చెప్పండి</string>
+    <string name="desk_preview">ప్రివ్యూ చూడండి</string>
     <string name="agent_ready_number_next">%1$s కోసం మీ ఏజెంట్ సిద్ధంగా ఉంది. మేము మీ వ్యాపార నంబర్ సెటప్ చేసి లైవ్ కాలింగ్ ఆన్ చేస్తాము.</string>
     <string name="your_agent_ready_number_next">మీ ఏజెంట్ సిద్ధంగా ఉంది. మేము మీ వ్యాపార నంబర్ సెటప్ చేసి లైవ్ కాలింగ్ ఆన్ చేస్తాము.</string>
     <string name="go_live">లైవ్ చేయండి</string>

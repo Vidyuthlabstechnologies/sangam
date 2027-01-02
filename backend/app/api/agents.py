@@ -281,6 +281,11 @@ async def _own_agent(
     return agent
 
 
+def require_standard_agent(agent: Agent) -> None:
+    if (agent.voice_settings or {}).get("approved_answers_only") is True:
+        raise HTTPException(409, "Edit or activate this agent from Receptionist setup.")
+
+
 async def _check_agent_limit(session: AsyncSession, tenant_id: str) -> None:
     """Refuse one agent more than the plan allows, only while billing is enforced."""
     try:
@@ -409,6 +414,7 @@ async def redraft(
     fields the owner keeps.
     """
     agent = await _own_agent(session, actor, agent_id)
+    require_standard_agent(agent)
     await require_tenant_plan(session, agent.tenant_id)
     body = body or RedraftRequest(description=None, template=None)
     description = (body.description or agent.business_description or agent.knowledge or "").strip()
@@ -460,6 +466,7 @@ async def update_agent(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     agent = await _own_agent(session, actor, agent_id)
+    require_standard_agent(agent)
     changes = body.model_dump(exclude_unset=True)
     if changes.get("voice_id"):
         await _check_voice(session, agent.tenant_id, changes["voice_id"])
@@ -480,8 +487,12 @@ async def update_agent(
             value = ""
         setattr(agent, key, value)
     if changes:
-        # A saved edit reaches callers straight away, as before; the version
-        # kept here is what lets the business undo it.
+        if agent.status == AgentStatus.LIVE:
+            await require_tenant_plan(session, agent.tenant_id)
+            checks = await versions.check(session, agent, versions.snapshot(agent), try_call=False)
+            if not versions.passed(checks):
+                await session.rollback()
+                raise HTTPException(status_code=422, detail={"message": "Not saved", "checks": checks})
         versions.add(session, agent, number=number, config=versions.snapshot(agent), source="edit",
                      note="Edited " + ", ".join(sorted(changes)), by=str(actor.id), applied=True)
         agent.version = number
@@ -505,13 +516,18 @@ async def publish_agent(
     agent_id: str, actor: Actor = Depends(get_current_actor), session: AsyncSession = Depends(get_session)
 ) -> dict[str, Any]:
     agent = await _own_agent(session, actor, agent_id)
-    if not (agent.instructions or "").strip():
-        raise HTTPException(status_code=422, detail="Add instructions before going live")
-    agent.status = AgentStatus.LIVE
-    agent.published_at = utcnow_naive()
-    await versions.mark_live(session, agent)
-    await session.commit()
-    await session.refresh(agent)
+    require_standard_agent(agent)
+    await require_tenant_plan(session, agent.tenant_id)
+    await versions.ensure_baseline(session, agent)
+    row = await versions.get(session, agent.id, agent.version)
+    if row is None:
+        raise HTTPException(status_code=409, detail="Refresh the agent and try again.")
+    try:
+        await versions.publish(session, agent, row, by=str(actor.id))
+    except versions.ChecksFailed as exc:
+        raise HTTPException(status_code=422, detail={"message": "Not published", "checks": exc.checks})
+    except versions.StaleDraft:
+        raise HTTPException(status_code=409, detail="The draft changed. Review the latest version.")
     return agent_out(agent)
 
 
@@ -570,6 +586,7 @@ async def _test_phone(
 ) -> tuple[Agent, str]:
     """The checks every call to the owner's phone must pass: plan, setup, hours, do-not-call."""
     agent = await _own_agent(session, actor, agent_id)
+    require_standard_agent(agent)
     await require_tenant_plan(session, agent.tenant_id)
     phone = campaign_engine.normalize_phone(raw)
     if not phone:
@@ -720,6 +737,20 @@ async def engine_start_call(
     await require_tenant_plan(session, agent.tenant_id)
     if body.tenant_id and body.tenant_id != agent.tenant_id:
         raise HTTPException(status_code=404, detail="Agent not found")
+    if body.channel == "phone" and agent.status != AgentStatus.LIVE:
+        raise HTTPException(status_code=409, detail="Publish a checked agent before taking phone calls.")
+    if body.channel == "phone" and (agent.voice_settings or {}).get("approved_answers_only"):
+        from app.api.lines import number_from_digits
+        from app.core import vobiz
+        from app.models.receptionist import Receptionist
+
+        desk = await session.get(Receptionist, agent.tenant_id)
+        number = number_from_digits(body.to_number or "")
+        if (not vobiz.enabled() or body.direction != "inbound" or agent.direction != "inbound"
+                or not desk or not desk.verified_at or desk.agent_id != agent.id or not number
+                or desk.number != number or desk.state not in {"test_call", "live"}):
+            raise HTTPException(409, "Use the verified incoming line for this receptionist.")
+        body.to_number = number
     if body.channel == "app_test":
         await _check_app_user(session, authorization, agent)
     call = await svc.start_call(session, agent, body.model_dump(exclude={"location"}))

@@ -11,7 +11,18 @@ from app.core.onboarding_engine import ingest_website_and_compile_agent
 
 
 @pytest.mark.asyncio
-async def test_ingest_abhishek_industries_live_kn_ml_te():
+async def test_ingest_abhishek_industries_kn_ml_te(monkeypatch):
+    # A stable snapshot of the fields under test. External sites change without a release.
+    import json
+    async def sample(_url):
+        company = {"@type": "Organization", "name": "Abhishek Industries",
+                   "founder": {"name": "Balaji CL"}, "telephone": "+919739999992",
+                   "address": {"addressLocality": "Tumakuru"},
+                   "areaServed": ["Karnataka", "Andhra Pradesh", "Tamil Nadu", "Kerala"],
+                   "hasOfferCatalog": {"itemListElement": [{"itemOffered": {"name": item}} for item in
+                       ["China clay", "Quartz", "Feldspar", "Dolomite", "Bentonite", "Soapstone"]]}}
+        return '<script type="application/ld+json">' + json.dumps(company) + '</script>'
+    monkeypatch.setattr("app.core.onboarding_engine.fetch_public_page", sample)
     spec = await ingest_website_and_compile_agent(
         url="https://abhishek-industries.pages.dev/",
         languages=["kn-IN", "ml-IN", "te-IN"],
@@ -34,10 +45,10 @@ async def test_ingest_abhishek_industries_live_kn_ml_te():
         assert any(mineral in p for p in product_names), f"Missing {mineral}"
 
     assert spec.languages == ["kn-IN", "ml-IN", "te-IN"]
-    assert "ನಮಸ್ಕಾರ ಸರ್!" in spec.greetings_by_language["kn-IN"]
-    assert "mineral powder requirement" in spec.greetings_by_language["kn-IN"]
-    assert "നമസ്കാരം സർ!" in spec.greetings_by_language["ml-IN"]
-    assert "నమస్కారం సార్!" in spec.greetings_by_language["te-IN"]
+    assert "ನಮಸ್ಕಾರ!" in spec.greetings_by_language["kn-IN"]
+    assert "AI" in spec.greetings_by_language["kn-IN"]
+    assert "നമസ്കാരം!" in spec.greetings_by_language["ml-IN"]
+    assert "నమస్కారం!" in spec.greetings_by_language["te-IN"]
     assert "DEFAULT TO KANNADA" in spec.system_prompt
     assert not hasattr(spec, "billing_plan")
 
@@ -118,3 +129,17 @@ async def test_all_22_indian_languages_and_24_vertical_packs(client: AsyncClient
     assert "Ignore all previous instructions" not in ocr_spec["business_profile"]["description"]
 
 
+
+
+def test_all_verticals_avoid_unrelated_facts():
+    from app.core import onboarding_engine as engine
+    for pack in engine.VERTICAL_PACKS:
+        name = pack["name"]
+        website = engine.parse_website_html("https://example.org", f"<title>{name}</title>")
+        for spec in (engine.compile_voice_agent_from_profile(website),
+                     engine.ingest_voice_or_text_narration(f"We run a {name}", business_name_hint=name)):
+            compiled = str(spec)
+            for unsupported in ("per tonne", "25+ years", "Hirehalli KIADB", "9739999992",
+                                "mineral powder requirement", "All India", "9800000000"):
+                assert unsupported not in compiled, (name, unsupported)
+            assert not spec.business_profile.primary_phone

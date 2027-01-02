@@ -171,7 +171,7 @@
     <string name="malayalam">মালয়ালম</string>
     <string name="telugu">তেলুগু</string>
     <string name="step_3">ধাপ 3</string>
-    <string name="step_4_your_agent_s_number">ধাপ 4 · আপনার এজেন্টের নম্বর</string>
+    <string name="step_4_your_agent_s_number">আপনার এজেন্টের নম্বর</string>
     <string name="not_live">লাইভ নয়</string>
     <string name="no_number_yet">এখনও নম্বর নেই</string>
     <string name="call_my_agent_to_test_it">পরীক্ষার জন্য আমার এজেন্টকে কল করুন</string>
@@ -402,7 +402,10 @@
     <string name="on_call_now">এখন কলে (%1$s)</string>
     <string name="call_campaigns">কল ক্যাম্পেন</string>
     <string name="call_a_list_of_customers">গ্রাহকদের তালিকায় কল করুন</string>
-    <string name="paste_your_website_get_number">আপনার ওয়েবসাইট দিন আর এমন একটি নম্বর পান যেখানে আপনার এজেন্ট উত্তর দেবে। প্রায় এক মিনিট লাগে।</string>
+    <string name="paste_your_website_get_number">ব্যবসার বিবরণ দিন বা ওয়েবসাইট যোগ করুন। নম্বর চালুর আগে উত্তরগুলি দেখে নিন ও যাচাই সম্পূর্ণ করুন।</string>
+    <string name="desk_website">ওয়েবসাইট (ঐচ্ছিক)</string>
+    <string name="desk_describe">ব্যবসার বিবরণ দিন</string>
+    <string name="desk_preview">প্রিভিউ দেখুন</string>
     <string name="agent_ready_number_next">%1$s-এর জন্য আপনার এজেন্ট তৈরি। আমরা আপনার ব্যবসার নম্বর সেট করে লাইভ কলিং চালু করব।</string>
     <string name="your_agent_ready_number_next">আপনার এজেন্ট তৈরি। আমরা আপনার ব্যবসার নম্বর সেট করে লাইভ কলিং চালু করব।</string>
     <string name="go_live">লাইভ করুন</string>

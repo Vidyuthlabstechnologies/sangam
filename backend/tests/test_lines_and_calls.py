@@ -3,7 +3,7 @@
 What these pin: only admins stock or read the pool; POST /lines takes a free
 pool number (409 with a clear message when none is free) and returns the
 forwarding codes for it; the agent must be the business's own and must answer
-calls; DELETE frees the number so another line can take it; another business's
+calls; DELETE retires the number; another business's
 line is a 404; the engine lookup needs the call-engine secret (503 unset, 401
 wrong), accepts Plivo's digits, and marks the line active; call history is
 tenant-scoped, newest first, cursor-paged by 30, masks numbers in the list and
@@ -45,7 +45,7 @@ async def tid(current_actor):
 
 @pytest_asyncio.fixture
 async def agent(db_session, tid):
-    row = Agent(tenant_id=tid, name="Front desk", direction="inbound", instructions="Answer calls.")
+    row = Agent(tenant_id=tid, status="live", name="Front desk", direction="inbound", instructions="Answer calls.")
     db_session.add(row)
     await db_session.commit()
     return row
@@ -152,7 +152,7 @@ async def test_agent_must_be_own_and_answer_calls(
         "/lines", json={"business_number": _mobile(), "agent_id": their_agent.id, "label": ""}, headers=auth_headers
     )
     assert r.status_code == 422
-    dialler = Agent(tenant_id=tid, name="Dialler", direction="outbound", instructions="x")
+    dialler = Agent(tenant_id=tid, status="live", name="Dialler", direction="outbound", instructions="x")
     db_session.add(dialler)
     await db_session.commit()
     r = await client.post(
@@ -167,11 +167,11 @@ async def test_agent_must_be_own_and_answer_calls(
     assert (await db_session.get(PlivoNumber, pool_number)).assigned_line_id is None
 
 
-async def test_patch_and_delete_free_the_number(client, auth_headers, agent, pool_number, db_session, tid):
+async def test_patch_and_delete_retire_the_number(client, auth_headers, agent, pool_number, db_session, tid):
     line = (await client.post(
         "/lines", json={"business_number": _mobile(), "agent_id": agent.id, "label": "Old"}, headers=auth_headers
     )).json()
-    second = Agent(tenant_id=tid, name="Evening desk", direction="both", instructions="x")
+    second = Agent(tenant_id=tid, status="live", name="Evening desk", direction="both", instructions="x")
     db_session.add(second)
     await db_session.commit()
 
@@ -187,13 +187,15 @@ async def test_patch_and_delete_free_the_number(client, auth_headers, agent, poo
     freed = line["forward_to_number"]
     number = await db_session.get(PlivoNumber, freed)
     await db_session.refresh(number)
-    assert number.assigned_line_id is None
+    assert number.assigned_line_id == line["id"]
 
-    # The freed number can be given to a new line beside the deleted row.
+    # Old forwarding could still be active. Do not give it to the next business.
+    await db_session.execute(delete(PlivoNumber).where(PlivoNumber.assigned_line_id.is_(None)))
+    await db_session.commit()
     again = await client.post(
         "/lines", json={"business_number": _mobile(), "agent_id": agent.id, "label": ""}, headers=auth_headers
     )
-    assert again.status_code == 201, again.text
+    assert again.status_code == 409, again.text
 
 
 async def test_another_business_line_is_404(client, auth_headers, other_tenant, db_session):

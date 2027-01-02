@@ -200,7 +200,12 @@ fun VoiceAgentsScreen(onBack: () -> Unit = {}) {
             if (calls.isNotEmpty()) {
                 item {
                     Spacer(Modifier.height(8.dp))
-                    Text(str(R.string.recent_calls), style = MaterialTheme.typography.titleMedium)
+                    OwnerPanel(str(R.string.recent_calls), str(R.string.all, calls.size)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OwnerMetric(str(R.string.finished), calls.count { it.status == "completed" }.toString(), Modifier.weight(1f))
+                            OwnerMetric(str(R.string.failed), calls.count { it.status == "failed" }.toString(), Modifier.weight(1f))
+                        }
+                    }
                 }
                 items(calls, key = { it.id }) { call ->
                     CallRow(call = call, onClick = { transcriptFor = call })
@@ -300,8 +305,8 @@ private fun CallRow(call: VoiceAgentCallDto, onClick: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = CardDefaults.outlinedCardBorder(),
     ) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column {
                 Text(displayPhone(call.user_phone), fontWeight = FontWeight.Bold)
                 Text(
                     ServerTime.label(call.created_at),
@@ -312,8 +317,8 @@ private fun CallRow(call: VoiceAgentCallDto, onClick: () -> Unit) {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = SangamCrimson)
                 }
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(statusLabel(call.status), style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(statusLabel(call.status), modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                 call.duration_seconds?.let {
                     Text(formatSeconds(it.toInt()), style = MaterialTheme.typography.bodySmall, color = SangamMuted)
                 }

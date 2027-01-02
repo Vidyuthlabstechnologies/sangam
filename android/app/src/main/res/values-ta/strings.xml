@@ -171,7 +171,7 @@
     <string name="malayalam">மலையாளம்</string>
     <string name="telugu">தெலுங்கு</string>
     <string name="step_3">படி 3</string>
-    <string name="step_4_your_agent_s_number">படி 4 · உங்கள் ஏஜெண்டின் எண்</string>
+    <string name="step_4_your_agent_s_number">உங்கள் ஏஜெண்டின் எண்</string>
     <string name="not_live">செயலில் இல்லை</string>
     <string name="no_number_yet">இன்னும் எண் இல்லை</string>
     <string name="call_my_agent_to_test_it">சோதிக்க என் ஏஜெண்டை அழை</string>
@@ -402,7 +402,10 @@
     <string name="on_call_now">இப்போது அழைப்பில் (%1$s)</string>
     <string name="call_campaigns">அழைப்பு பிரச்சாரங்கள்</string>
     <string name="call_a_list_of_customers">வாடிக்கையாளர் பட்டியலை அழை</string>
-    <string name="paste_your_website_get_number">உங்கள் இணையதளத்தைக் கொடுங்கள், உங்கள் ஏஜெண்ட் பதிலளிக்கும் எண்ணைப் பெறுங்கள். சுமார் ஒரு நிமிடம் ஆகும்.</string>
+    <string name="paste_your_website_get_number">உங்கள் தொழிலை விவரிக்கவும் அல்லது இணையதளத்தைச் சேர்க்கவும். எண்ணை இயக்கும் முன் பதில்களைச் சரிபார்த்து அடையாளத்தை உறுதிசெய்யவும்.</string>
+    <string name="desk_website">இணையதளம் (விருப்பம்)</string>
+    <string name="desk_describe">உங்கள் தொழிலை விவரிக்கவும்</string>
+    <string name="desk_preview">முன்னோட்டம்</string>
     <string name="agent_ready_number_next">%1$s க்கான உங்கள் ஏஜெண்ட் தயார். உங்கள் வணிக எண்ணை அமைத்து நேரடி அழைப்புகளை இயக்குவோம்.</string>
     <string name="your_agent_ready_number_next">உங்கள் ஏஜெண்ட் தயார். உங்கள் வணிக எண்ணை அமைத்து நேரடி அழைப்புகளை இயக்குவோம்.</string>
     <string name="go_live">நேரலைக்குச் செல்லுங்கள்</string>

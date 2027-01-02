@@ -217,13 +217,14 @@ class CallState:
     """What one call has said and done so far, for the guard and the safety net.
 
     The guard may let a number through only if it is in the facts or in
-    `guard_context()`: the opening line, the caller's words, every tool
+    `guard_context()`: the opening line, every tool
     result and the knowledge passages search_knowledge returned.
     The `turn_*` fields cover one caller turn, from the moment it goes to
     the LLM until the next one does (tool follow-ups belong to the same turn).
     """
 
     facts: list[dict[str, Any]] = field(default_factory=list)
+    approved_answers_only: bool = False
     language: str = "hi"
     extra_languages: list[str] = field(default_factory=list)
     opening_line: str = ""
@@ -244,7 +245,7 @@ class CallState:
             live = LiveDialect(runtime.dialect, runtime.language, list(runtime.extra_languages))
             live = live if live.enabled else None
         return cls(
-            facts=list(runtime.facts), language=runtime.language,
+            facts=list(runtime.facts), language=runtime.language, approved_answers_only=runtime.approved_answers_only,
             extra_languages=list(runtime.extra_languages), opening_line=runtime.opening_line,
             live=live,
         )
@@ -260,9 +261,7 @@ class CallState:
         self.net_pending = True
 
     def guard_context(self) -> list[str]:
-        pieces = [self.opening_line, *self.caller_lines]
-        if self.turn_caller_text:
-            pieces.append(self.turn_caller_text)
+        pieces = [self.opening_line]
         for result in self.tool_results:
             say = str(result.get("say") or "")
             if say:
@@ -305,6 +304,18 @@ class TurnStart(FrameProcessor):
                 logger.warning(f"turn start failed ({exc.__class__.__name__}); turn goes on unhinted")
         if switch is not None:
             await self._switch(switch)
+        if (self.state.approved_answers_only and direction == FrameDirection.DOWNSTREAM
+                and isinstance(frame, LLMContextFrame)):
+            # Consume the context here. A free-form model never gets the turn.
+            from agent_brain.frontdesk import answer
+            question = self.state.turn_caller_text
+            if question:
+                reply, unknown = answer(question, self.state.facts, self.state.language)
+                self.state.turn_caller_text = ""
+                if unknown and self.on_event:
+                    self.on_event("needs_answer", question=question)
+                await self.push_frame(TTSSpeakFrame(reply))
+            return
         await self.push_frame(frame, direction)
 
     async def _switch(self, switch: Any) -> None:
@@ -502,8 +513,8 @@ class ReplyGuard(FrameProcessor):
                 max_words=self.limits.max_words or 10000,
             )
         except Exception as exc:  # noqa: BLE001 - a broken guard must not silence the call
-            logger.warning(f"reply guard failed ({exc.__class__.__name__}); sentence sent as is")
-            return sentence.strip()
+            logger.warning(f"reply guard failed ({exc.__class__.__name__})")
+            return None
         if result.unverified:
             logger.info(f"reply guard dropped a sentence with unverified numbers {result.unverified}")
             return None
@@ -1113,13 +1124,12 @@ def build_worker(
     pipeline = Pipeline(
         [
             transport.input(),
-            *([Warmup(llm, runtime.system_prompt)] if tuning.warm_llm else []),
+            *([Warmup(llm, runtime.system_prompt)] if tuning.warm_llm and not runtime.approved_answers_only else []),
             stt,
             tap,
             user_agg,
             turn_start,
-            llm,
-            guard,
+            *([] if runtime.approved_answers_only else [llm, guard]),
             tts,
             fixed_lines.CachedLinePlayer(),
             *([LeadTrim()] if tuning.trim_lead else []),

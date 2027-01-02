@@ -26,7 +26,7 @@ _PAN = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")
 _UDYAM = re.compile(r"\bUDYAM-[A-Z]{2}-\d{2}-\d{7}\b")
 _CIN = re.compile(r"\b[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}\b")
 # Aadhaar (12 digits) and the 16-digit virtual id, however they are spaced.
-_AADHAAR = re.compile(r"(?<!\d)(?:\d[ \-]?){11}(?:(?:\d[ \-]?){4})?\d(?!\d)")
+_AADHAAR = re.compile(r"(?<!\d)(?:\d[\s\-\u200b\u2010-\u2015]*){11}(?:(?:\d[\s\-\u200b\u2010-\u2015]*){4})?\d(?!\d)")
 
 _GST_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
@@ -107,6 +107,7 @@ async def read_document(session: AsyncSession, data: bytes, filename: str) -> di
         raise ValueError("We could not read any text. Take a clearer photo.")
     text = hide_aadhaar(text)
     fields = find_identifiers(text)
+    text = _PAN.sub("[PAN removed]", text)
     kind = "other"
     try:
         result = await sarvam.llm_complete(
@@ -115,11 +116,12 @@ async def read_document(session: AsyncSession, data: bytes, filename: str) -> di
             max_tokens=4096,
         )
         parsed = DocumentIntelligence._parse_json(result.content)
-        kind = str(parsed.get("kind") or "other")[:20]
+        if parsed.get("kind") in ("gst", "udyam", "incorporation", "licence", "visiting_card", "brochure"):
+            kind = parsed["kind"]
         for key in _READ_KEYS:
             value = parsed.get(key)
             if isinstance(value, str) and value.strip():
-                fields[key] = hide_aadhaar(value.strip())[:300]
+                fields[key] = _PAN.sub("[PAN removed]", hide_aadhaar(value.strip()))[:300]
     except Exception:
         # The registration numbers above are still worth having.
         logger.warning("The document's text could not be structured")

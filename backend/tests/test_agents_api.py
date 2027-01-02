@@ -175,6 +175,7 @@ async def test_internal_routes_need_the_secret(client, monkeypatch):
 
 async def test_engine_call_lifecycle(client, auth_headers, business, engine_headers, db_session):
     agent = await make_agent(client, auth_headers, record_calls=True)
+    assert (await client.post(f"/agents/{agent['id']}/publish", headers=auth_headers)).status_code == 200
     r = await client.get(f"/internal/agents/{agent['id']}/runtime", headers=engine_headers)
     rt = r.json()
     assert rt["record_calls"] and rt["recording_notice"] and rt["handover_number"] == "+919812345678"
@@ -237,6 +238,7 @@ async def test_engine_call_lifecycle(client, auth_headers, business, engine_head
 
 async def test_unanswered_call_ends_as_no_answer(client, auth_headers, business, engine_headers):
     agent = await make_agent(client, auth_headers, direction="outbound")
+    assert (await client.post(f"/agents/{agent['id']}/publish", headers=auth_headers)).status_code == 200
     r = await client.post("/internal/calls", json={"agent_id": agent["id"], "direction": "outbound",
                                                    "to_number": "9812345670"}, headers=engine_headers)
     call_id = r.json()["call_id"]
@@ -249,6 +251,7 @@ async def test_erasure_wipes_own_engine_calls(client, auth_headers, business, en
     from app.core import compliance
 
     agent = await make_agent(client, auth_headers)
+    assert (await client.post(f"/agents/{agent['id']}/publish", headers=auth_headers)).status_code == 200
     r = await client.post("/internal/calls", json={"agent_id": agent["id"], "from_number": "+919900000009"},
                           headers=engine_headers)
     call_id = r.json()["call_id"]

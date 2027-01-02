@@ -171,7 +171,7 @@
     <string name="malayalam">മലയാളം</string>
     <string name="telugu">തെലുങ്ക്</string>
     <string name="step_3">ഘട്ടം 3</string>
-    <string name="step_4_your_agent_s_number">ഘട്ടം 4 · ഏജന്റിന്റെ നമ്പർ</string>
+    <string name="step_4_your_agent_s_number">ഏജന്റിന്റെ നമ്പർ</string>
     <string name="not_live">സജീവമല്ല</string>
     <string name="no_number_yet">ഇതുവരെ നമ്പറില്ല</string>
     <string name="call_my_agent_to_test_it">പരീക്ഷിക്കാൻ എന്റെ ഏജന്റിനെ വിളിക്കുക</string>
@@ -402,7 +402,10 @@
     <string name="on_call_now">ഇപ്പോൾ കോളിൽ (%1$s)</string>
     <string name="call_campaigns">കോൾ ക്യാമ്പെയ്‌നുകൾ</string>
     <string name="call_a_list_of_customers">ഉപഭോക്തൃ പട്ടികയെ വിളിക്കുക</string>
-    <string name="paste_your_website_get_number">നിങ്ങളുടെ വെബ്സൈറ്റ് നൽകൂ, നിങ്ങളുടെ ഏജന്റ് മറുപടി നൽകുന്ന ഒരു നമ്പർ നേടൂ. ഏകദേശം ഒരു മിനിറ്റ് മതി.</string>
+    <string name="paste_your_website_get_number">നിങ്ങളുടെ ബിസിനസ് വിവരിക്കുക അല്ലെങ്കിൽ വെബ്‌സൈറ്റ് ചേർക്കുക. നമ്പർ സജീവമാക്കും മുമ്പ് മറുപടികൾ പരിശോധിച്ച് സ്ഥിരീകരണം പൂർത്തിയാക്കുക.</string>
+    <string name="desk_website">വെബ്‌സൈറ്റ് (ഓപ്ഷണൽ)</string>
+    <string name="desk_describe">ബിസിനസ് വിവരിക്കുക</string>
+    <string name="desk_preview">പ്രിവ്യൂ കാണുക</string>
     <string name="agent_ready_number_next">%1$s നുള്ള നിങ്ങളുടെ ഏജന്റ് തയ്യാറാണ്. ഞങ്ങൾ നിങ്ങളുടെ ബിസിനസ് നമ്പർ സജ്ജമാക്കി ലൈവ് കോളിംഗ് ഓണാക്കും.</string>
     <string name="your_agent_ready_number_next">നിങ്ങളുടെ ഏജന്റ് തയ്യാറാണ്. ഞങ്ങൾ നിങ്ങളുടെ ബിസിനസ് നമ്പർ സജ്ജമാക്കി ലൈവ് കോളിംഗ് ഓണാക്കും.</string>
     <string name="go_live">ലൈവ് ആക്കൂ</string>

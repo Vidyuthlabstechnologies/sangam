@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,9 +7,15 @@ plugins {
     id("com.google.gms.google-services")
 }
 
+fun buildConfigString(value: String): String {
+    val escaped = value.replace("\\", "\\\\").replace("\"", "\\\"")
+    return "\"$escaped\""
+}
+
 android {
     namespace = "com.sangam.app"
-    compileSdk = 35
+    compileSdk = 36
+    buildToolsVersion = "35.0.0"
     ndkVersion = "27.1.12297006"
 
     defaultConfig {
@@ -15,16 +23,12 @@ android {
         // from `namespace` (the Kotlin package, which stays com.sangam.app).
         applicationId = "com.mldynamic.sangamitra"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         // CI passes VERSION_CODE (it must rise with every Play upload) and VERSION_NAME.
         versionCode = ((project.findProperty("VERSION_CODE") as String?) ?: System.getenv("VERSION_CODE"))
             ?.toIntOrNull() ?: 100
         versionName = (project.findProperty("VERSION_NAME") as String?) ?: System.getenv("VERSION_NAME") ?: "1.0.0"
 
-        fun buildConfigString(value: String): String {
-            val escaped = value.replace("\\", "\\\\").replace("\"", "\\\"")
-            return "\"$escaped\""
-        }
         // Optional fallback for Google Sign-In. Normally read from
         // default_web_client_id, which google-services.json provides once
         // Google is enabled as a Firebase Authentication provider.
@@ -83,15 +87,15 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
             val configuredApi = (project.findProperty("API_BASE_URL") as String?) ?: System.getenv("API_BASE_URL")
-            val releaseApi = when {
-                configuredApi.isNullOrBlank() -> "https://api.unconfigured.invalid"
-                configuredApi.startsWith("https://") -> configuredApi
-                releaseTaskRequested -> throw GradleException(
-                    "Release API_BASE_URL must be https. Refusing a cleartext default."
-                )
-                else -> "https://api.unconfigured.invalid"
+            val endpoint = runCatching { URI(configuredApi.orEmpty().trim()) }.getOrNull()
+            val valid = endpoint != null && endpoint.scheme == "https" && !endpoint.host.isNullOrBlank() &&
+                !endpoint.host.endsWith(".invalid", ignoreCase = true) && endpoint.userInfo == null &&
+                endpoint.query == null && endpoint.fragment == null
+            if (!valid && releaseTaskRequested) {
+                throw GradleException("Set API_BASE_URL to the HTTPS backend before building a release.")
             }
-            buildConfigField("String", "API_BASE_URL", "\"$releaseApi\"")
+            val releaseApi = if (valid) endpoint.toString() else "https://api.unconfigured.invalid"
+            buildConfigField("String", "API_BASE_URL", buildConfigString(releaseApi))
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

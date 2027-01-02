@@ -197,6 +197,7 @@ async def test_engine_call_opens_in_the_area_dialect_and_logs_switches(
     client, auth_headers, business, engine_headers, db_session
 ):
     agent = await make_agent(client, auth_headers)
+    assert (await client.post(f"/agents/{agent['id']}/publish", headers=auth_headers)).status_code == 200
     start = {"agent_id": agent["id"], "tenant_id": business, "direction": "outbound",
              "to_number": "+919912345678", "engine_call_id": "dial-1", "location": {"pincode": "520001"}}
     r = await client.post("/internal/calls", json=start, headers=engine_headers)
@@ -226,6 +227,7 @@ async def test_engine_call_opens_in_the_area_dialect_and_logs_switches(
 @pytest.mark.asyncio
 async def test_a_bad_dialect_event_is_ignored(client, auth_headers, business, engine_headers, db_session):
     agent = await make_agent(client, auth_headers)
+    assert (await client.post(f"/agents/{agent['id']}/publish", headers=auth_headers)).status_code == 200
     r = await client.post("/internal/calls", headers=engine_headers, json={
         "agent_id": agent["id"], "direction": "outbound", "to_number": "+919912345678"})
     call_id = r.json()["call_id"]

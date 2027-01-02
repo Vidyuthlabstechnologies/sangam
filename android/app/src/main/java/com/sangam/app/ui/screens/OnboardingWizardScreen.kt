@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -204,20 +205,16 @@ fun OnboardingWizardScreen(
 
     var selectedMascot by remember { mutableStateOf(prefs.getString("selected_mascot", "kite") ?: "kite") }
     var currentPose by remember { mutableStateOf("idle") }
-    var selectedPack by remember { mutableStateOf<String?>(null) }
     // Until the owner picks one: the business's language if known, else the app's own language.
     val pickedLanguage = remember { prefs.getString("agent_language", null) }
     val ui = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language.let { if (it == "or") "od" else it }
     var selectedLanguage by remember {
         mutableStateOf(pickedLanguage ?: AGENT_LANGUAGES.firstOrNull { it.first.startsWith("$ui-") }?.first ?: "hi-IN")
     }
-    var targetUrl by remember { mutableStateOf("") }
-    var urlError by remember { mutableStateOf<String?>(null) }
-    var description by remember { mutableStateOf("") }
     var statusBanner by remember {
-        mutableStateOf(str(R.string.paste_your_website_or_google_maps))
+        mutableStateOf("")
     }
-    var isBusy by remember { mutableStateOf(false) }
+    var hasReceptionist by remember { mutableStateOf(false) }
 
     // Live provisioned agent state. Null means "not set up yet".
     var deployedPhone by remember { mutableStateOf<String?>(null) }
@@ -231,6 +228,7 @@ fun OnboardingWizardScreen(
     LaunchedEffect(Unit) {
         try {
             val w = ApiClient.onboardingApi.getMyBusiness()
+            if (hasReceptionist) return@LaunchedEffect
             (w["assigned_did"] as? String)?.takeIf { it.isNotBlank() }?.let { deployedPhone = it }
             (w["business_name"] as? String)?.takeIf { it.isNotBlank() }?.let { deployedBusiness = it }
             (w["primary_language"] as? String)?.takeIf { it.isNotBlank() }?.let { code ->
@@ -283,70 +281,6 @@ fun OnboardingWizardScreen(
             statusBanner = str(R.string.playing_a_sample_call, label)
         } catch (_: Exception) {
             playingAudioAsset = null
-        }
-    }
-
-    fun buildFromUrl() {
-        val url = targetUrl.trim().let { if (it.isNotEmpty() && !it.contains("://")) "https://$it" else it }
-        if (url.isEmpty() || !android.util.Patterns.WEB_URL.matcher(url).matches()) {
-            urlError = str(R.string.enter_a_link_like_yourshop_in)
-            return
-        }
-        urlError = null
-        scope.launch {
-            isBusy = true
-            currentPose = "scanning"
-            statusBanner = str(R.string.reading_your_page_and_building_your)
-            try {
-                val res = ApiClient.onboardingApi.ingestUrl(
-                    UrlIngestRequestDto(
-                        url = url,
-                        languages = listOf(selectedLanguage, "en-IN").distinct(),
-                        mascot_id = selectedMascot,
-                        category_id = selectedPack,
-                    )
-                )
-                currentPose = "celebration"
-                val biz = res["business_name"]?.toString()?.takeIf { it.isNotBlank() }
-                if (biz != null) deployedBusiness = biz
-                statusBanner = deployedPhone?.let { str(R.string.agent_for_updated_calls_use_it, biz ?: str(R.string.your_business), displayPhone(it)) }
-                    ?: str(R.string.agent_ready_number_next, biz ?: str(R.string.your_business))
-            } catch (e: Exception) {
-                currentPose = "guidance"
-                statusBanner = friendlyError(e, str(R.string.read_that_link))
-            } finally {
-                isBusy = false
-            }
-        }
-    }
-
-    fun buildFromDescription() {
-        val text = description.trim()
-        if (text.length < 20) {
-            statusBanner = str(R.string.write_a_sentence_or_two_about)
-            return
-        }
-        scope.launch {
-            isBusy = true
-            currentPose = "listening"
-            statusBanner = str(R.string.building_your_agent_from_your_description)
-            try {
-                ApiClient.onboardingApi.ingestVoice(
-                    VoiceNarrationRequestDto(
-                        transcript = text,
-                        language_code = selectedLanguage,
-                        mascot_id = selectedMascot,
-                    )
-                )
-                currentPose = "celebration"
-                // A business that already has its number is live; say so instead of promising setup.
-                statusBanner = deployedPhone?.let { str(R.string.agent_updated_calls_use_it, displayPhone(it)) }
-                    ?: str(R.string.your_agent_ready_number_next)
-            } catch (e: Exception) {
-                currentPose = "guidance"
-                statusBanner = friendlyError(e, str(R.string.build_your_agent))
-            }
-            isBusy = false
         }
     }
 
@@ -471,7 +405,7 @@ fun OnboardingWizardScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // Status line: the one place every action reports back, read aloud by TalkBack.
-            item {
+            if (statusBanner.isNotBlank()) item {
                 Surface(
                     color = SangamAlabaster,
                     shape = RoundedCornerShape(12.dp),
@@ -492,101 +426,53 @@ fun OnboardingWizardScreen(
                             color = SangamObsidian,
                             modifier = Modifier.weight(1f),
                         )
-                        if (isBusy) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        }
                     }
                 }
             }
 
             // 1. Business details
             item {
-                SetupSection(step = str(R.string.step_1), title = str(R.string.tell_us_about_your_business)) {
-                    Text(str(R.string.your_agent_answers_in), style = MaterialTheme.typography.labelLarge, color = SangamZinc)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
-                    ) {
-                        AGENT_LANGUAGES.forEach { (code, label) ->
-                            FilterChip(
-                                selected = selectedLanguage == code,
-                                onClick = {
+                ReceptionistSetup(selectedLanguage, avatar = {
+                    MascotAvatar(mascotId = selectedMascot, pose = currentPose, sizeDp = 58)
+                }, languagePicker = {
+                    var choosingLanguage by remember { mutableStateOf(false) }
+                    Box {
+                        OutlinedButton(onClick = { choosingLanguage = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                            val label = AGENT_LANGUAGES.firstOrNull { it.first == selectedLanguage }?.second
+                            Icon(Icons.Default.Language, null, Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(str(R.string.your_agent_answers_in) + " " + (label ?: selectedLanguage), Modifier.weight(1f))
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
+                        DropdownMenu(expanded = choosingLanguage, onDismissRequest = { choosingLanguage = false }) {
+                            AGENT_LANGUAGES.forEach { (code, label) ->
+                                DropdownMenuItem(text = { Text(label) }, onClick = {
                                     selectedLanguage = code
                                     prefs.edit().putString("agent_language", code).apply()
-                                },
-                                label = { Text(label) },
-                            )
+                                    choosingLanguage = false
+                                })
+                            }
                         }
                     }
 
-                    OutlinedTextField(
-                        value = targetUrl,
-                        onValueChange = { targetUrl = it; urlError = null },
-                        label = { Text(str(R.string.website_or_google_maps_link)) },
-                        placeholder = { Text("yourshop.in") },
-                        leadingIcon = { Icon(Icons.Default.Language, contentDescription = null) },
-                        isError = urlError != null,
-                        supportingText = urlError?.let { msg -> { Text(msg) } },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = { if (!isBusy) buildFromUrl() }),
-                    )
-                    PrimaryButton(
-                        onClick = { buildFromUrl() },
-                        enabled = !isBusy,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                    ) {
-                        Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(str(R.string.build_my_agent_from_this_link))
-                    }
-
-                    Text(
-                        str(R.string.no_website_describe_your_business_instead),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = SangamZinc,
-                    )
-                    OutlinedTextField(
-                        value = description,
-                        onValueChange = { description = it },
-                        label = { Text(str(R.string.what_you_sell_timings_area)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 2,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    )
-                    SecondaryButton(
-                        onClick = { buildFromDescription() },
-                        enabled = !isBusy,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                    ) {
-                        Text(str(R.string.build_from_my_description))
-                    }
-
-                    Text(str(R.string.type_of_business_optional), style = MaterialTheme.typography.labelLarge, color = SangamZinc)
-                    // Wraps instead of scrolling sideways: half-cut chips hid that more existed.
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        VERTICAL_PACK_CHIPS.forEach { (packId, packTitle) ->
-                            FilterChip(
-                                selected = selectedPack == packId,
-                                onClick = { selectedPack = if (selectedPack == packId) null else packId },
-                                label = { Text(str(packTitle)) },
-                            )
+                }) { saved ->
+                    if (saved.agent_id != null) {
+                        deployedBusiness = saved.business_name
+                        deployedPhone = saved.number.takeIf { saved.state == "live" }
+                        if (!hasReceptionist) {
+                            AGENT_LANGUAGES.firstOrNull { it.first.substringBefore("-") == saved.language }
+                                ?.let { selectedLanguage = it.first }
                         }
+                        hasReceptionist = true
+                        defaultLanguage = selectedLanguage
+                        currentPose = if (saved.state == "live") "celebration" else "guidance"
                     }
                 }
             }
 
             // 2. Look and voice
             item {
-                SetupSection(step = str(R.string.step_2), title = str(R.string.choose_how_your_agent_looks)) {
+                SetupSection(step = str(R.string.optional), title = str(R.string.choose_how_your_agent_looks)) {
                     // Two per row: four in a row squeezes names into one letter per line on small phones.
                     AVAILABLE_MASCOTS.chunked(2).forEach { pair ->
                         Row(
@@ -664,44 +550,8 @@ fun OnboardingWizardScreen(
                 }
             }
 
-            // 3. Going live (no in-app purchases; the team sets up the number)
-            item {
-                SetupSection(step = str(R.string.step_3), title = str(R.string.go_live)) {
-                    Text(
-                        if (deployedPhone != null) str(R.string.your_business_number_is_live) else str(R.string.get_your_business_number),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        str(R.string.team_assigns_your_number),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SangamZinc,
-                    )
-                    SecondaryButton(
-                        onClick = {
-                            val subject = "Sangamitra: set up my business number"
-                            val body = "Business: ${deployedBusiness ?: ""}\nAccount: ${TokenManager.getActorId() ?: ""}"
-                            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$SUPPORT_EMAIL")).apply {
-                                putExtra(Intent.EXTRA_SUBJECT, subject)
-                                putExtra(Intent.EXTRA_TEXT, body)
-                            }
-                            try {
-                                context.startActivity(intent)
-                            } catch (_: Exception) {
-                                statusBanner = str(R.string.write_to_get_your_number, SUPPORT_EMAIL)
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                    ) {
-                        Text(str(R.string.email_us_to_go_live))
-                    }
-                }
-            }
-
-            // 4. The number and call forwarding
-            item {
+            // Forwarding is for legacy lines. ReceptionistSetup shows its own number and state.
+            if (!hasReceptionist && deployedPhone != null) item {
                 val phone = deployedPhone
                 val dial = phone?.let(::dialable)
                 OutlinedCard(
@@ -878,17 +728,18 @@ fun OnboardingWizardScreen(
 /** A titled card. The step label is a heading for TalkBack's heading navigation. */
 @Composable
 private fun SetupSection(step: String, title: String, content: @Composable ColumnScope.() -> Unit) {
-    OutlinedCard(
-        colors = CardDefaults.outlinedCardColors(containerColor = SangamPureWhite),
-        border = BorderStroke(1.dp, SangamBorder),
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
-                Text(step.uppercase(), style = MaterialTheme.typography.labelLarge, color = SangamZinc)
-                Text(title, style = MaterialTheme.typography.titleLarge)
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    OutlinedCard(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().toggleable(expanded, role = Role.Button) { expanded = it }
+            .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(step, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(title, style = MaterialTheme.typography.titleMedium)
             }
-            content()
+            Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
         }
+        if (expanded) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
 

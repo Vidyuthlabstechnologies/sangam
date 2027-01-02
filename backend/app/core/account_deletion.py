@@ -30,6 +30,8 @@ async def purge_tenant_records(session: AsyncSession, tenant_id: str) -> List[st
     the agent bindings that would let the tenant id place calls again.
     """
     from app.models.agent_version import AgentVersion
+    from app.models.receptionist import OwnerQuestion, Receptionist
+    from app.models.phone_line import PhoneLine
     from app.models.business_setup import BusinessSetup
     from app.models.campaign import CallCampaign, CampaignContact, DoNotCallEntry
     from app.models.phone_verification import PhoneVerification
@@ -40,6 +42,9 @@ async def purge_tenant_records(session: AsyncSession, tenant_id: str) -> List[st
     deleted: List[str] = []
     campaign_ids = select(CallCampaign.id).where(CallCampaign.tenant_id == tenant_id)
     steps = (
+        ("owner_questions", delete(OwnerQuestion).where(OwnerQuestion.tenant_id == tenant_id)),
+        ("receptionists", delete(Receptionist).where(Receptionist.tenant_id == tenant_id)),
+        ("phone_lines", delete(PhoneLine).where(PhoneLine.tenant_id == tenant_id)),
         ("agent_versions", delete(AgentVersion).where(AgentVersion.tenant_id == tenant_id)),
         ("business_setup", delete(BusinessSetup).where(BusinessSetup.tenant_id == tenant_id)),
         ("campaign_contacts", delete(CampaignContact).where(CampaignContact.campaign_id.in_(campaign_ids))),
