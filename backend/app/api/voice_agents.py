@@ -558,11 +558,10 @@ def _validate_or_404(value: str) -> str:
 # ---------------------------------------------------------------------------
 
 def _webhook_url(request: Request, token: str) -> str:
+    from app.core.public_url import public_api_base
+
     path = request.app.url_path_for("samvaad_outbound_webhook", token=token)
-    base = (settings.public_base_url or "").strip().rstrip("/")
-    if base:
-        return f"{base}{path}"
-    return str(request.url_for("samvaad_outbound_webhook", token=token))
+    return f"{public_api_base(request)}{path}"
 
 
 @router.post("/calls", response_model=CallOut, status_code=202)

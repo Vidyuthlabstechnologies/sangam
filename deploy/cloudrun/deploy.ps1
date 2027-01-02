@@ -554,6 +554,12 @@ Invoke-Cloud "gcloud run deploy $Service --source backend --add-cloudsql-instanc
 Step 'Checking the service and scheduling campaign ticks'
 if (-not $DryRun) {
     $url = gcloud run services describe $Service --project $ProjectId --region $Region --format='value(status.url)'
+    # Webhook and connector callback URLs must name this service, not a Host header.
+    if ($url -match '^https://') {
+        Invoke-Cloud "gcloud run services update $Service --update-env-vars PUBLIC_BASE_URL=$url" {
+            gcloud run services update $Service --project $ProjectId --region $Region --update-env-vars "PUBLIC_BASE_URL=$url"
+        }
+    }
     $testUrl = $url
     if ($NoTraffic -and $serviceExists) {
         $traffic = gcloud run services describe $Service --project $ProjectId --region $Region --format=json | ConvertFrom-Json
