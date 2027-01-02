@@ -41,7 +41,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from agent_brain import languages as L
 from agent_brain import templates
-from app.api.dependencies import get_current_actor
+from app.api.dependencies import authenticate, get_current_actor
 from app.api.onboarding import resolve_tenant
 from app.config import settings
 from app.core import agent_service as svc
@@ -770,7 +770,7 @@ async def _check_app_user(session: AsyncSession, authorization: str | None, agen
     scheme, _, token = (authorization or "").partition(" ")
     if scheme.lower() != "bearer" or not token.strip():
         raise HTTPException(status_code=401, detail="Sign in to test this agent")
-    actor = await get_current_actor(
+    actor = await authenticate(
         HTTPAuthorizationCredentials(scheme="Bearer", credentials=token.strip()), session
     )
     await resolve_tenant(session, actor, agent.tenant_id)  # 404 for another business's agent

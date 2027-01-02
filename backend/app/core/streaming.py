@@ -128,7 +128,7 @@ class StreamManager:
         ws: WebSocket,
         raw: str,
         can_subscribe: Optional[Callable] = None,
-        can_transcribe: Optional[Callable] = None,
+        refuse_transcription: Optional[Callable] = None,
     ) -> None:
         actor_id = ""
         try:
@@ -158,10 +158,11 @@ class StreamManager:
                     await self._send(ws, "error", {"message": "Not allowed to subscribe to this workflow"})
             elif event == "voice_chunk":
                 # Transcription is paid. Without a plan check from the route, refuse.
-                if can_transcribe is not None and await can_transcribe(actor_id):
-                    await self._handle_voice_chunk(ws, actor_id, data)
+                refused = PLAN_NEEDED if refuse_transcription is None else await refuse_transcription(actor_id)
+                if refused:
+                    await self._send(ws, "error", {"message": refused})
                 else:
-                    await self._send(ws, "error", {"message": PLAN_NEEDED})
+                    await self._handle_voice_chunk(ws, actor_id, data)
             else:
                 await self._send(ws, "error", {"message": f"Unknown event: {event}"})
         except json.JSONDecodeError:

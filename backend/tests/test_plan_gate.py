@@ -6,6 +6,7 @@ admin can approve a plan, and an expired one counts as none; and the agent
 rings a phone only after that phone was read a code that came back.
 """
 import json
+import time
 import uuid
 from datetime import datetime, timedelta
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ import pytest_asyncio
 from app.api import agents as agents_api
 from app.config import settings
 from app.core import campaign_engine as engine
+from app.core.plan_access import PLAN_NEEDED
 from app.core.tenants import TenantService
 from app.models.actor import Role
 
@@ -175,9 +177,9 @@ async def test_socket_transcription_needs_a_plan(monkeypatch):
         return value
 
     await manager.handle_message(ws, chunk)  # no check supplied: refuse
-    await manager.handle_message(ws, chunk, can_transcribe=lambda _a: answer(False))
+    await manager.handle_message(ws, chunk, refuse_transcription=lambda _a: answer("No plan"))
     assert calls == [] and [m["event"] for m in ws.sent[1:]] == ["error", "error"]
-    await manager.handle_message(ws, chunk, can_transcribe=lambda _a: answer(True))
+    await manager.handle_message(ws, chunk, refuse_transcription=lambda _a: answer(None))
     assert len(calls) == 1 and ws.sent[-1]["event"] == "voice_transcript"
     await manager.disconnect(ws)
 
@@ -190,8 +192,8 @@ async def test_the_main_socket_checks_the_plan(monkeypatch, test_engine, db_sess
 
     checks = []
 
-    async def handle(_ws, _raw, can_subscribe=None, can_transcribe=None):
-        checks.append(await can_transcribe(str(current_actor.id)))
+    async def handle(_ws, _raw, can_subscribe=None, refuse_transcription=None):
+        checks.append(await refuse_transcription(str(current_actor.id)))
 
     class Socket(_Socket):
         headers: dict = {}
@@ -222,7 +224,11 @@ async def test_the_main_socket_checks_the_plan(monkeypatch, test_engine, db_sess
     await _approve(db_session, tenant)
     async with sessions() as s:
         await ws_api.websocket_endpoint(Socket(), token="t", session=s)
-    assert checks == [False, True]
+    assert checks == [PLAN_NEEDED, None]
+
+    # The pace is counted in the database, so another instance sees it too.
+    monkeypatch.setattr(ws_api, "MAX_STT_PER_MINUTE", 0)
+    assert "slow down" in await ws_api._refuse_transcription(str(current_actor.id))
 
 
 async def test_sockets_and_transcription_pace_are_capped_per_person():
@@ -252,7 +258,7 @@ async def test_hourly_limits_are_counted_in_the_database(test_engine, monkeypatc
     from app.core import rate_limit
 
     clock = [7_200_000.0]
-    monkeypatch.setattr(rate_limit.time, "time", lambda: clock[0])
+    monkeypatch.setattr(rate_limit, "time", SimpleNamespace(time=lambda: clock[0], monotonic=time.monotonic))
     sessions = async_sessionmaker(test_engine)
     key = f"k-{uuid.uuid4()}"
 
@@ -271,3 +277,29 @@ async def test_responses_carry_browser_protections(client):
         assert headers["x-content-type-options"] == "nosniff"
         assert headers["x-frame-options"] == "DENY"
         assert "max-age" in headers["strict-transport-security"]
+
+
+async def test_paid_ai_pace_holds_across_instances(client, monkeypatch):
+    """Clearing the in-process counters stands in for reaching another instance."""
+    from app.core import rate_limit, sarvam
+    from tests.test_security_hardening import _user
+
+    async def translate(self, **_kw):  # translate has no fixture; never call Sarvam from a test
+        return SimpleNamespace(translated_text="hi", source_language_code="en-IN")
+
+    monkeypatch.setattr(sarvam.SarvamAI, "translate", translate)
+    monkeypatch.setattr(settings, "require_approved_plan", False)
+    monkeypatch.setattr(settings, "rate_limit_per_minute_ai", 2)
+    monkeypatch.setattr(rate_limit, "time", SimpleNamespace(time=lambda: 7_200_000.0, monotonic=time.monotonic))
+    headers, _ = await _user(client, f"pace-{uuid.uuid4().hex[:8]}")
+    other, _ = await _user(client, f"pace-{uuid.uuid4().hex[:8]}")
+
+    async def call(who):
+        rate_limit._memory._buckets.clear()
+        r = await client.post("/ai/translate", json={"text": "hi", "target_language_code": "kn-IN"}, headers=who)
+        return r.status_code
+
+    assert [await call(headers) for _ in range(3)] == [200, 200, 429]
+    assert await call(other) == 200
+    rate_limit._memory._buckets.clear()
+    assert (await client.get("/auth/me", headers=headers)).status_code == 200

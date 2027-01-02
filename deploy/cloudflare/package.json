@@ -8,7 +8,10 @@
     "deploy": "cf deploy"
   },
   "devDependencies": {
-    "cf": "1.0.0-beta.28",
-    "wrangler": "4.160.0"
+    "cf": "1.4.0",
+    "wrangler": "4.177.0"
+  },
+  "overrides": {
+    "ws": "8.23.4"
   }
 }

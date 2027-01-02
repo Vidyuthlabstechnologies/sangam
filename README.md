@@ -8,7 +8,7 @@ Sangam is an AI-native coordination platform that enables organizations, AI agen
 sangam/
 ├── backend/          # Python FastAPI + Temporal (workflow engine)
 ├── android/          # Jetpack Compose (Material 3 Expressive)
-├── web/              # React 19 + Refine + shadcn/ui
+├── web/              # React 19 + shadcn/ui
 ├── k8s/              # Kubernetes manifests (ArgoCD-ready)
 ├── sdk/
 │   ├── python/       # Python SDK

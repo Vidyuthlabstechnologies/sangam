@@ -1,6 +1,6 @@
 # Backend on Cloud Run + Cloud SQL (Mumbai)
 
-Runs the FastAPI backend in `backend/` on Google Cloud Run with a Cloud SQL Postgres 17, both in Mumbai (`asia-south1`), in project `vidyuthlabs-514315`. Application data, database backups and the secrets the script creates stay in India. Firebase Authentication (project `sangamitra-ai`) is a global Google service and stays as it is. Redis is not needed (rate limits stay in-process); Temporal, RabbitMQ, MinIO and Qdrant are not touched at startup.
+Runs the FastAPI backend in `backend/` on Google Cloud Run with a Cloud SQL Postgres 17, both in Mumbai (`asia-south1`), in project `vidyuthlabs-514315`. Application data, database backups and the secrets the script creates stay in India. Firebase Authentication (project `sangamitra-ai`) is a global Google service and stays as it is. Redis is not needed (limits on paid AI and calls are counted in Postgres; general flood limits stay in-process); Temporal, RabbitMQ, MinIO and Qdrant are not touched at startup.
 
 There is no billing in the app any more (no Play Billing, RevenueCat or Razorpay). Calling is gated by agent bindings, which only an admin creates.
 
