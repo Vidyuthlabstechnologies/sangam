@@ -25,7 +25,7 @@ from app.models.samvaad import SamvaadAgentBinding, SamvaadCallAttempt
 from app.models.campaign import CallCampaign, CampaignContact, DoNotCallEntry
 from app.models.agent import Agent, AgentCall, AgentToolCall
 from app.models.agent_version import AgentVersion
-from app.models.receptionist import OwnerQuestion, Receptionist
+from app.models.receptionist import OwnerQuestion, Receptionist, ReservedNumber
 from app.models.business_setup import BusinessSetup
 from app.models.phone_line import PhoneLine, PlivoNumber
 from app.models.voice import VoiceClone, VoiceConsentChallenge
@@ -61,7 +61,7 @@ __all__ = [
     "SamvaadAgentBinding",
     "CallCampaign", "CampaignContact", "DoNotCallEntry",
     "SamvaadCallAttempt",
-    "Agent", "AgentCall", "AgentToolCall", "AgentVersion", "BusinessSetup", "OwnerQuestion", "Receptionist",
+    "Agent", "AgentCall", "AgentToolCall", "AgentVersion", "BusinessSetup", "OwnerQuestion", "Receptionist", "ReservedNumber",
     "PhoneLine", "PlivoNumber",
     "VoiceClone", "VoiceConsentChallenge",
     "DialectObservation", "DialectCorpusSample",

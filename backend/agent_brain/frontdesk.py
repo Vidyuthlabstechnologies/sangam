@@ -97,6 +97,80 @@ def intent(text: str) -> str:
     return _ALIASES.get(phrase, phrase)
 
 
+# Owner-inbox answers keep the caller's wording as the label. A later paraphrase
+# should reuse that approved answer without guessing a different fee.
+_ASKED = re.compile(
+    r"\?|^(?:is|are|do|does|can|could|will|what|when|where|how|please)\b",
+    re.IGNORECASE,
+)
+_TOPIC_STOP = {
+    "a",
+    "an",
+    "the",
+    "is",
+    "are",
+    "do",
+    "does",
+    "did",
+    "you",
+    "your",
+    "we",
+    "our",
+    "also",
+    "too",
+    "please",
+    "can",
+    "could",
+    "will",
+    "would",
+    "what",
+    "when",
+    "where",
+    "how",
+    "much",
+    "many",
+    "offer",
+    "offers",
+    "have",
+    "has",
+    "any",
+    "for",
+    "of",
+    "to",
+    "and",
+    "or",
+    "in",
+    "on",
+    "at",
+    "fee",
+    "fees",
+    "price",
+    "prices",
+    "charge",
+    "charges",
+    "cost",
+    "rs",
+    "inr",
+    "rupee",
+    "rupees",
+}
+
+
+def topics(text: str) -> set[str]:
+    found: set[str] = set()
+    for token in key(text).split():
+        if token.isdigit() or token in _TOPIC_STOP:
+            continue
+        if token.endswith("s") and len(token) > 3:
+            token = token[:-1]
+        found.add(token)
+    return found
+
+
+def _amounts(text: str) -> set[str]:
+    return set(re.findall(r"\d+", key(text)))
+
+
 def answer(
     question: str, facts: list[dict[str, str]], language: str
 ) -> tuple[str, bool]:
@@ -109,6 +183,23 @@ def answer(
     }
     if len(matches) == 1:
         return matches.pop(), False
+    asked = topics(question)
+    asked_amounts = _amounts(question)
+    if asked:
+        related = set()
+        for fact in facts:
+            label = fact["label"].strip()
+            value = fact["value"].strip()
+            if not value or not _ASKED.search(label):
+                continue
+            if not (topics(label) & asked):
+                continue
+            value_amounts = _amounts(value)
+            if asked_amounts and value_amounts and asked_amounts != value_amounts:
+                continue
+            related.add(value)
+        if len(related) == 1:
+            return related.pop(), False
     if wanted in {"hi", "hello", "namaste", "ನಮಸ್ಕಾರ", "नमस्ते", "నమస్కారం"}:
         return {
             "en": "Hello. How can I help?",
