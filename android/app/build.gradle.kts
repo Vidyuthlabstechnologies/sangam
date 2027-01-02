@@ -39,6 +39,11 @@ android {
         buildConfigField("String", "PRIVACY_POLICY_URL", buildConfigString(urlSetting("PRIVACY_POLICY_URL")))
         buildConfigField("String", "TERMS_URL", buildConfigString(urlSetting("TERMS_URL")))
         buildConfigField("String", "ACCOUNT_DELETION_URL", buildConfigString(urlSetting("ACCOUNT_DELETION_URL")))
+        // The web app, for "Manage on the web" links (subscription, invoices). Optional.
+        buildConfigField("String", "WEB_APP_URL", buildConfigString(urlSetting("WEB_APP_URL")))
+        // The call engine (separate Cloud Run service) that serves the in-app voice test.
+        // Empty falls back to the API base URL.
+        buildConfigField("String", "CALL_ENGINE_URL", buildConfigString(urlSetting("CALL_ENGINE_URL")))
     }
 
     val releaseStorePassword = (project.findProperty("SANGAM_KEYSTORE_PASSWORD") as String?)
