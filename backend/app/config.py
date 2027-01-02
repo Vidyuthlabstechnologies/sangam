@@ -207,6 +207,9 @@ class Settings(BaseSettings):
     vobiz_auth_id: Optional[str] = None
     vobiz_auth_token: Optional[str] = None
     vobiz_api_base: str = "https://api.vobiz.ai/api"
+    # Encrypts each business's Vobiz sub-account token in the database. Any long
+    # random string; changing it makes stored tokens unreadable.
+    vobiz_token_key: Optional[str] = None
 
 
     # Public legal pages (/legal/privacy, /legal/terms, /legal/delete-account).
@@ -284,6 +287,8 @@ def validate_production_settings(s: Settings) -> None:
         problems.append("Set PLAY_SERVICE_ACCOUNT_JSON or Apple App Store keys so purchases can be verified")
     if not (s.vobiz_auth_id or "").strip() or not (s.vobiz_auth_token or "").strip():
         problems.append("Set VOBIZ_AUTH_ID and VOBIZ_AUTH_TOKEN so paid businesses receive a real number")
+    if len((s.vobiz_token_key or "").strip()) < 32:
+        problems.append("Set VOBIZ_TOKEN_KEY (32+ random characters) to store each business's phone keys")
     if not (s.sarvam_api_key or "").strip():
         problems.append("Set SARVAM_API_KEY so production speech and language calls are live")
     if not (s.sarvam_samvaad_api_key or "").strip():
