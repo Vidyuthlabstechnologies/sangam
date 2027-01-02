@@ -30,8 +30,15 @@ from app.models.phone_line import PhoneLine, PlivoNumber
 from app.models.voice import VoiceClone, VoiceConsentChallenge
 from app.models.dialect import DialectCorpusSample, DialectObservation
 from app.models.phone_verification import PhoneVerification
+from app.models.connector import (
+    ConnectorAccount,
+    ConnectorAgentAction,
+    ConnectorExecution,
+    ConnectorTenant,
+)
 
 __all__ = [
+    "ConnectorAccount", "ConnectorAgentAction", "ConnectorExecution", "ConnectorTenant",
     "Workflow", "WorkflowPhase", "WorkflowState", "WaitingEvent",
     "Actor", "ActorType", "Role", "Permission",
     "Approval", "ApprovalStatus", "ApprovalStrategy",
