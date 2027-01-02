@@ -19,6 +19,9 @@ async def test_privacy_policy_is_public_and_names_every_processor(client: AsyncC
         "DPDP",
         "Firebase",
         "Sarvam",
+        "Google Play",
+        "Vobiz",
+        "purchase token",
         "Mumbai",
         "microphone",
         "Aadhaar",
@@ -33,7 +36,8 @@ async def test_terms_page_is_public(client: AsyncClient):
     resp = await client.get("/legal/terms")
     assert resp.status_code == 200
     assert "Terms of use" in resp.text
-    assert "does not sell anything in-app" in resp.text
+    assert "sold in the app through Google Play" in resp.text
+    assert f"over for {settings.number_release_after_days} days" in resp.text
     assert settings.legal_contact_email in resp.text
 
 

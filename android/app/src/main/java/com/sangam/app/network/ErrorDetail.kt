@@ -11,9 +11,14 @@ import retrofit2.HttpException
  * lets you read once, so call it at most once per exception.
  */
 fun HttpException.serverDetail(): String? = try {
-    val body = response()?.errorBody()?.string().orEmpty()
+    // Peek: string() would empty the body, and a second reader would find nothing.
+    val body = response()?.errorBody()?.source()?.peek()?.readUtf8().orEmpty()
     val detail = JSONObject(body).opt("detail")
     (detail as? String)?.trim()?.takeIf { it.isNotEmpty() && it.length <= 200 && !it.contains('\n') }
 } catch (_: Exception) {
     null
 }
+
+/** The server refused because the business has no plan (PLAN_NEEDED in backend/app/core/plan_access.py). */
+fun HttpException.needsPlan(): Boolean =
+    code() == 403 && serverDetail().orEmpty().startsWith("Your plan is not approved")

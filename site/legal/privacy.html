@@ -15,9 +15,11 @@ Protection (DPDP) Act 2023 (India) and the Google Play User Data policy.</p>
 <tr><td>Audio from your microphone, only while you record a voice instruction in the app</td>
 <td>To turn your spoken instruction into text and a workflow. The app asks for microphone permission first.</td></tr>
 <tr><td>Notification token (Firebase Cloud Messaging)</td>
-<td>To send you call, payment and service alerts on this device.</td></tr>
-<tr><td>Purchase records (plan, amount, Google Play order id)</td>
-<td>To credit your wallet and keep invoices.</td></tr>
+<td>To send you call and service alerts on this device.</td></tr>
+<tr><td>Purchase records (plan, end date and Google Play purchase token, which we store encrypted for subscriptions)</td>
+<td>To confirm your plan with Google Play, and to see when it renews, ends or is refunded. We never receive your card or UPI details.</td></tr>
+<tr><td>Business name, type and email address for your phone number</td>
+<td>To open your phone account and its identity check. You give your identity documents to Vobiz on its own page; we receive only the result.</td></tr>
 </table>
 <p>We do not collect your location, contacts, photos or advertising ID, and the app shows no ads.
 We do not sell your personal data.</p>
@@ -25,9 +27,10 @@ We do not sell your personal data.</p>
 <h2>Who processes it for us</h2>
 <ul>
 <li><strong>Google Firebase</strong> (Authentication, Cloud Firestore, Cloud Messaging): sign-in, a small user profile record and push notifications.</li>
-<li><strong>Google Play</strong> and <strong>RevenueCat</strong>: purchases and subscriptions are handled by Google Play Billing; RevenueCat validates each purchase and tells our servers it happened.</li>
 <li><strong>Sarvam AI</strong>: speech-to-text, text-to-speech and language models that run the voice assistant and transcribe your recorded instructions.</li>
-<li><strong>Razorpay</strong>: card and UPI payments in builds not distributed through Google Play.</li>
+<li><strong>Google Play</strong>: takes payment for plans. Our servers ask Google Play whether a purchase is valid, renewed or refunded.</li>
+<li><strong>Vobiz</strong>: provides your business phone number, runs the identity check and carries calls.</li>
+<li><strong>Google Cloud</strong> (Mumbai region, asia-south1): our servers and database, which are hosted in India.</li>
 </ul>
 <p>Data is encrypted in transit with HTTPS. On your device, sign-in tokens are kept in
 Android encrypted storage.</p>
@@ -42,8 +45,9 @@ owner who deployed the assistant.</p>
 <h2>How long we keep data</h2>
 <p>We keep your data while your account is active. When you delete your account (see below) we
 erase your business profile, phone-number binding, tool connections, workflows, vendor documents,
-callback requests and notification tokens. Payment and invoice ledger entries are kept for at least
-6 years because Indian GST law requires it; they are detached from your business name and GSTIN.</p>
+callback requests, purchase records and notification tokens. A purchase token is erased earlier, when its
+subscription ends or is refunded. Invoice ledger entries from earlier paid plans, if any, are
+kept for at least 6 years because Indian GST law requires it; they are detached from your business name and GSTIN.</p>
 
 <h2>Your rights</h2>
 <p>Under the DPDP Act you may ask to access, correct or erase your personal data, withdraw

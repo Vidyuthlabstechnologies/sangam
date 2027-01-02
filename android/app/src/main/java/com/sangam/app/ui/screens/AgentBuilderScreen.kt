@@ -34,7 +34,6 @@ import com.sangam.app.network.ConnectorDto
 import com.sangam.app.network.PhoneNumbers
 import com.sangam.app.network.firstLineSaysAi
 import com.sangam.app.network.isNotDeployedYet
-import com.sangam.app.network.serverDetail
 import com.sangam.app.ui.components.BackButton
 import com.sangam.app.ui.components.ErrorState
 import com.sangam.app.ui.components.FitText
@@ -309,8 +308,7 @@ fun AgentBuilderScreen(agentId: String?, onBack: () -> Unit, onSaved: (String) -
         if (e is HttpException && (e.code() == 503 || e.isNotDeployedYet())) {
             info = str(R.string.agents_call_engine_not_ready)
         } else {
-            message = (e as? HttpException)?.takeIf { it.code() == 403 }?.serverDetail()
-                ?: friendlyError(e, str(R.string.agents_call_me_action))
+            message = friendlyError(e, str(R.string.agents_call_me_action))
         }
     }
 

@@ -65,8 +65,8 @@ async def test_delegate_by_a_third_party_is_refused(db_session, make_approval):
 
 
 @pytest.mark.asyncio
-async def test_delegate_by_the_approver_swaps_the_slot_and_is_audited(db_session, make_approval):
-    me, other, delegate_to = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+async def test_delegate_by_the_approver_swaps_the_slot_and_is_audited(db_session, make_approval, sample_actors):
+    me, other, delegate_to = sample_actors[0].id, uuid.uuid4(), uuid.uuid4()
     approval = await make_approval([me, other])
 
     await ApprovalEngine(db_session).delegate(approval.id, me, delegate_to, acting_actor_id=me)
@@ -133,8 +133,8 @@ async def test_escalate_by_a_non_approver_is_refused(db_session, make_approval):
 
 
 @pytest.mark.asyncio
-async def test_escalate_by_a_required_approver_works_and_is_audited(db_session, make_approval):
-    me, boss = uuid.uuid4(), uuid.uuid4()
+async def test_escalate_by_a_required_approver_works_and_is_audited(db_session, make_approval, sample_actors):
+    me, boss = sample_actors[0].id, uuid.uuid4()
     approval = await make_approval([me])
 
     await ApprovalEngine(db_session).escalate(approval.id, boss, "need sign-off", acting_actor_id=me)

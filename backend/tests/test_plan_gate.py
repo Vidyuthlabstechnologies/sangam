@@ -175,6 +175,9 @@ class _Socket:
     async def send_text(self, text):
         self.sent.append(json.loads(text))
 
+    async def send_denial_response(self, response):
+        self.refused = response.status_code
+
 
 async def test_socket_transcription_needs_a_plan(monkeypatch):
     from app.core import sarvam
@@ -256,7 +259,7 @@ async def test_sockets_and_transcription_pace_are_capped_per_person():
     sockets = [_Socket() for _ in range(MAX_SOCKETS_PER_ACTOR)]
     assert all([await manager.connect(s, "a") for s in sockets])
     extra = _Socket()
-    assert not await manager.connect(extra, "a") and not extra.accepted and extra.closed == 1013
+    assert not await manager.connect(extra, "a") and not extra.accepted and extra.refused == 503
     assert await manager.connect(_Socket(), "b")
 
     for i in range(MAX_STT_PER_MINUTE):

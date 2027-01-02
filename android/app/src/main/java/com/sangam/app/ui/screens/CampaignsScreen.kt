@@ -41,6 +41,7 @@ import com.sangam.app.ui.theme.SangamMuted
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.sangam.app.network.needsPlan
 import com.sangam.app.network.serverDetail
 import retrofit2.HttpException
 
@@ -449,7 +450,7 @@ private fun readText(context: Context, uri: Uri): String? = try {
 fun describeCampaignError(e: Exception): String = when (e) {
     is HttpException -> {
         val detail = e.serverDetail()
-        when (e.code()) {
+        if (e.needsPlan()) str(R.string.calling_not_switched_on) else when (e.code()) {
             402 -> str(R.string.calling_not_switched_on)
             404 -> str(R.string.that_campaign_or_agent_is_not)
             409, 422 -> localizedCampaignDetail(detail) ?: str(R.string.check_the_campaign_details_and_try)

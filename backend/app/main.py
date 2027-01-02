@@ -103,6 +103,7 @@ async def _ensure_added_columns() -> None:
         ("tenant_wallets", "dialect_training_opt_in", "BOOLEAN"),
         ("store_purchases", "token_encrypted", "TEXT"),
         ("store_purchases", "checked_at", "TIMESTAMP"),
+        ("vobiz_accounts", "unpaid_since", "TIMESTAMP"),
     )
     try:
         async with engine.begin() as conn:

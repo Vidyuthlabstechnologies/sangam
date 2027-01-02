@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sangam.app.network.needsPlan
 import com.sangam.app.network.serverDetail
 import retrofit2.HttpException
 import java.io.IOException
@@ -51,7 +52,9 @@ fun friendlyError(e: Throwable?, action: String = str(R.string.load_this)): Stri
     is SocketTimeoutException -> str(R.string.the_connection_is_slow_could_not, action)
     is IOException -> str(R.string.no_connection_to_sangamitra_check_your)
     is HttpException -> when (e.code()) {
-        401, 403 -> str(R.string.your_session_has_expired_sign_out)
+        401 -> str(R.string.your_session_has_expired_sign_out)
+        403 -> if (e.needsPlan()) str(R.string.calling_not_switched_on)
+            else e.serverDetail() ?: str(R.string.your_session_has_expired_sign_out)
         402 -> str(R.string.calling_not_switched_on)
         404 -> str(R.string.could_not_it_may_have_been, action)
         429 -> str(R.string.too_many_requests_wait_a_minute)

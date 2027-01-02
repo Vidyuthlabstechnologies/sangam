@@ -35,6 +35,7 @@ import androidx.core.content.ContextCompat
 import com.sangam.app.network.ApiClient
 import com.sangam.app.network.OutboundCallRequest
 import com.sangam.app.network.PhoneNumbers
+import com.sangam.app.network.needsPlan
 import com.sangam.app.network.serverDetail
 import com.sangam.app.util.ServerTime
 import com.sangam.app.network.TranscriptMessageDto
@@ -475,6 +476,8 @@ private fun describeError(e: Exception): String = when (e) {
     is HttpException -> when (e.code()) {
         400, 422 -> str(R.string.check_the_phone_number_use_the)
         402 -> str(R.string.calling_not_switched_on)
+        403 -> if (e.needsPlan()) str(R.string.calling_not_switched_on)
+            else str(R.string.something_went_wrong_try_again, e.code())
         404 -> str(R.string.this_agent_is_not_set_up)
         409 -> {
             val detail = e.serverDetail().orEmpty()

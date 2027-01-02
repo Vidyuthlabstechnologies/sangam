@@ -169,6 +169,11 @@ class VobizClient:
 
     async def owner_of(self, e164: str) -> str | None:
         """The account that holds a number we bought: ours, a sub-account's, or None."""
+        held = await self.holding(e164)
+        return held[0] if held else None
+
+    async def holding(self, e164: str) -> tuple[str, str] | None:
+        """(the account that holds a number we bought, its status), or None."""
         if settings.use_fixtures:
             return None
         data = await self._call(
@@ -176,7 +181,7 @@ class VobizClient:
         )
         for item in data.get("items") or []:
             if isinstance(item, dict) and item.get("e164") == e164:
-                return str(item.get("account_id") or self.auth_id)
+                return str(item.get("account_id") or self.auth_id), str(item.get("status") or "")
         return None
 
     async def buy_number(self, e164: str) -> None:
@@ -198,6 +203,24 @@ class VobizClient:
             f"/account/{self.auth_id}/numbers/{quote(e164, safe='')}/assign-subaccount",
             what="give the number to the business",
             json={"sub_account_id": sub_auth_id},
+        )
+
+    async def unassign_number(self, e164: str) -> None:
+        """Back to the main account. Vobiz refuses for 15 days after the number's last call."""
+        if settings.use_fixtures:
+            return
+        await self._call(
+            "DELETE",
+            f"/account/{self.auth_id}/numbers/{quote(e164, safe='')}/assign-subaccount",
+            what="take the number back from the business",
+        )
+
+    async def release_number(self, e164: str) -> None:
+        """Stop renting it. Vobiz lets us cancel this for 24 hours."""
+        if settings.use_fixtures:
+            return
+        await self._call(
+            "DELETE", f"/Account/{self.auth_id}/numbers/{quote(e164, safe='')}", what="release the number"
         )
 
     async def create_application(

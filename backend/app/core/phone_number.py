@@ -28,6 +28,7 @@ from app.config import settings
 from app.core.billing import plan_is_active
 from app.core.tenants import TenantService
 from app.core.vobiz import VobizClient
+from app.models.phone_line import PhoneLine
 from app.models.sangamitra_release import (
     TenantAgentProfile,
     TenantWalletModel,
@@ -48,6 +49,8 @@ FROM_SETUP = {"individual": "individual", "proprietor": "proprietorship", "compa
 NUMBER_SETTLE = timedelta(minutes=2)
 POLL_EVERY = timedelta(minutes=2)
 CLAIM_FOR = timedelta(minutes=3)
+# Vobiz charges a fee for giving up an 080 number in its first six months.
+MINIMUM_RENTAL = timedelta(days=185)
 
 
 def now():
@@ -382,5 +385,95 @@ async def forget(session: AsyncSession, tenant_id: str) -> bool:
         row.email = ""
         row.token_encrypted = None
         row.sub_auth_id = None
+        # A new signup gets a new sub-account, which needs its own hand-over.
+        row.application_id = None
+        row.number_assigned = False
         row.number_ready_at = None
     return True
+
+
+# ---- giving a number back ------------------------------------------------------
+
+
+async def _in_use(session: AsyncSession, row: VobizAccount) -> bool:
+    """Forgotten rows have no sub-account: their business deleted its account."""
+    return bool(row.sub_auth_id) and _paid(await TenantService(session).get(row.tenant_id))
+
+
+async def release_unused(session: AsyncSession, limit: int = 20) -> int:
+    """Scheduler: stop renting numbers nobody has paid for in a while. Returns how many."""
+    days = settings.number_release_after_days
+    if days <= 0:
+        return 0
+    rented = (
+        await session.scalars(select(VobizAccount).where(VobizAccount.number_bought_at.is_not(None)))
+    ).all()
+    for row in rented:
+        if await _in_use(session, row):
+            row.unpaid_since = None
+        elif row.unpaid_since is None:
+            row.unpaid_since = now()
+    await session.commit()
+
+    due = [
+        row for row in rented
+        if row.unpaid_since and row.unpaid_since <= now() - timedelta(days=days)
+        and row.number_bought_at and row.number_bought_at <= now() - MINIMUM_RENTAL
+    ]
+    released = 0
+    # Longest untouched first, so numbers Vobiz keeps refusing do not hold up the rest.
+    for row in sorted(due, key=lambda r: r.updated_at)[:limit]:
+        if not await _claim(session, row):
+            continue
+        try:
+            if not await _in_use(session, row):  # paid since we looked?
+                await _give_back(session, row)
+                released += 1
+        except HTTPException as exc:
+            logger.warning("Number for account %s is not released yet: %s", row.id, exc.detail)
+            row.last_error = str(exc.detail)[:200]
+        finally:
+            await _release(session, row)
+    return released
+
+
+async def _give_back(session: AsyncSession, row: VobizAccount) -> None:
+    client, number = VobizClient(), str(row.number)
+    held = await client.holding(number)
+    if held is None and not settings.use_fixtures:
+        # Keep the row: it is our only record of what we may be paying for.
+        raise HTTPException(status_code=502, detail="Vobiz does not list this number")
+    if held is not None and held[1] not in ("pending_release", "released"):
+        if held[0] != client.auth_id:
+            # Saved first: if they pay again before this is done, the number is handed over anew.
+            row.number_assigned = False
+            row.number_ready_at = None
+            await session.commit()
+            await client.unassign_number(number)
+        try:
+            await client.release_number(number)
+        except HTTPException:
+            # The reply may have been lost after Vobiz did it.
+            again = await client.holding(number)
+            if again is None or again[1] not in ("pending_release", "released"):
+                raise
+
+    tenant = await TenantService(session).get(row.tenant_id)
+    if tenant is not None:
+        tenant.assigned_did = None if tenant.assigned_did == number else tenant.assigned_did
+        tenant.caller_id = None if tenant.caller_id == number else tenant.caller_id
+    profile = await session.scalar(
+        select(TenantAgentProfile).where(TenantAgentProfile.tenant_id == row.tenant_id)
+    )
+    if profile is not None and profile.assigned_did == number:
+        profile.assigned_did = None
+    # Someone else may rent this number next; their callers must not reach this business.
+    await session.execute(
+        update(PhoneLine)
+        .where(PhoneLine.forward_to_number == number, PhoneLine.deleted_at.is_(None))
+        .values(deleted_at=now(), enabled=False)
+    )
+    row.number = row.number_bought_at = row.number_ready_at = row.unpaid_since = None
+    row.number_assigned = False
+    row.last_error = ""
+    logger.info("Released the number of account %s", row.id)

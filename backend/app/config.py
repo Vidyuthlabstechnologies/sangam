@@ -210,6 +210,9 @@ class Settings(BaseSettings):
     # Encrypts each business's Vobiz sub-account token in the database. Any long
     # random string; changing it makes stored tokens unreadable.
     vobiz_token_key: Optional[str] = None
+    # A rented number is given back this many days after its plan ended, or its
+    # business deleted the account. 0 keeps every number.
+    number_release_after_days: int = 30
 
 
     # Public legal pages (/legal/privacy, /legal/terms, /legal/delete-account).
