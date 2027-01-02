@@ -61,6 +61,10 @@ def test_production_accepts_firebase():
             play_service_account_json='{"client_email":"play@example.test"}',
             vobiz_auth_id="vobiz-id",
             vobiz_auth_token="vobiz-token",
+            sarvam_api_key="sarvam-key",
+            sarvam_samvaad_api_key="samvaad-key",
+            samvaad_org_id="org",
+            samvaad_workspace_id="workspace",
         )
     )
 
@@ -120,8 +124,26 @@ def test_production_accepts_an_https_issuer():
             play_service_account_json='{"client_email":"play@example.test"}',
             vobiz_auth_id="vobiz-id",
             vobiz_auth_token="vobiz-token",
+            sarvam_api_key="sarvam-key",
+            sarvam_samvaad_api_key="samvaad-key",
+            samvaad_org_id="org",
+            samvaad_workspace_id="workspace",
         )
     )
+
+
+def test_production_refuses_missing_sarvam():
+    with pytest.raises(RuntimeError, match="SARVAM_API_KEY"):
+        validate_production_settings(
+            _settings(
+                environment="production",
+                firebase_project_id="sangamitra-ai",
+                database_url="postgresql+asyncpg://sangam:correct-horse@postgres:5432/sangam",
+                play_service_account_json='{"client_email":"play@example.test"}',
+                vobiz_auth_id="vobiz-id",
+                vobiz_auth_token="vobiz-token",
+            )
+        )
 
 
 @pytest.mark.asyncio

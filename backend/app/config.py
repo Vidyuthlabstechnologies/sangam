@@ -249,6 +249,12 @@ def validate_production_settings(s: Settings) -> None:
         problems.append("Set PLAY_SERVICE_ACCOUNT_JSON or Apple App Store keys so purchases can be verified")
     if not (s.vobiz_auth_id or "").strip() or not (s.vobiz_auth_token or "").strip():
         problems.append("Set VOBIZ_AUTH_ID and VOBIZ_AUTH_TOKEN so paid businesses receive a real number")
+    if not (s.sarvam_api_key or "").strip():
+        problems.append("Set SARVAM_API_KEY so production speech and language calls are live")
+    if not (s.sarvam_samvaad_api_key or "").strip():
+        problems.append("Set SARVAM_SAMVAAD_API_KEY so production voice agents are live")
+    elif not ((s.samvaad_org_id or "").strip() and (s.samvaad_workspace_id or "").strip()):
+        problems.append("Set SAMVAAD_ORG_ID and SAMVAAD_WORKSPACE_ID so production voice agents can place calls")
     if database_password(s.database_url) == "sangam":
         problems.append("DATABASE_URL must not use the default Postgres password")
     if problems:

@@ -156,6 +156,145 @@ def test_expired_play_subscription_is_rejected():
     assert err.value.status_code == 402
 
 
+def test_unsigned_apple_jws_is_rejected():
+    from fastapi import HTTPException
+
+    from app.core.billing import _decode_apple_jws
+
+    with pytest.raises(HTTPException) as err:
+        _decode_apple_jws("eyJhbGciOiJFUzI1NiJ9.eyJwcm9kdWN0SWQiOiJ2eWFwYXIifQ.sig")
+    assert err.value.status_code == 402
+
+
+def _apple_test_chain():
+    import base64
+    from datetime import datetime, timedelta, timezone
+
+    import jwt
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    def name(cn: str):
+        return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
+
+    def issue(subject, issuer, subject_key, issuer_key, ca: bool):
+        now = datetime.now(timezone.utc)
+        return (
+            x509.CertificateBuilder()
+            .subject_name(subject)
+            .issuer_name(issuer)
+            .public_key(subject_key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(days=1))
+            .not_valid_after(now + timedelta(days=30))
+            .add_extension(x509.BasicConstraints(ca=ca, path_length=None), critical=True)
+            .sign(issuer_key, hashes.SHA256())
+        )
+
+    root_key = ec.generate_private_key(ec.SECP256R1())
+    mid_key = ec.generate_private_key(ec.SECP256R1())
+    leaf_key = ec.generate_private_key(ec.SECP256R1())
+    root = issue(name("Test Root"), name("Test Root"), root_key, root_key, True)
+    mid = issue(name("Test Mid"), name("Test Root"), mid_key, root_key, True)
+    leaf = issue(name("Test Leaf"), name("Test Mid"), leaf_key, mid_key, False)
+    x5c = [
+        base64.b64encode(cert.public_bytes(serialization.Encoding.DER)).decode("ascii")
+        for cert in (leaf, mid, root)
+    ]
+    pem = leaf_key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    return root, x5c, pem
+
+
+def test_apple_jws_with_trusted_chain_is_accepted():
+    import jwt
+
+    from app.core.billing import _decode_apple_jws
+
+    root, x5c, pem = _apple_test_chain()
+    token = jwt.encode({"productId": "vyapar", "bundleId": "com.example.app"}, pem, algorithm="ES256", headers={"x5c": x5c})
+    payload = _decode_apple_jws(token, trusted_roots=[root])
+    assert payload["productId"] == "vyapar"
+
+
+def test_apple_jws_with_untrusted_chain_is_rejected():
+    import jwt
+    from fastapi import HTTPException
+
+    from app.core.billing import _decode_apple_jws
+
+    _root, x5c, pem = _apple_test_chain()
+    token = jwt.encode({"productId": "vyapar"}, pem, algorithm="ES256", headers={"x5c": x5c})
+    with pytest.raises(HTTPException) as err:
+        _decode_apple_jws(token)
+    assert err.value.status_code == 402
+
+
+def test_expired_apple_subscription_payload_is_rejected(monkeypatch):
+    from app.config import settings
+    from app.core.billing import _apple_expiry, _assert_apple_purchase
+    from app.models.sangamitra_release import utcnow_naive
+
+    monkeypatch.setattr(settings, "apple_bundle_id", "com.example.app")
+    payload = {
+        "bundleId": "com.example.app",
+        "productId": "vyapar",
+        "transactionId": "1001",
+        "expiresDate": 1,
+    }
+    _assert_apple_purchase(payload, "vyapar", "1001")
+    assert _apple_expiry(payload, "vyapar") <= utcnow_naive()
+
+
+@pytest.mark.asyncio
+async def test_same_play_token_refreshes_an_expired_plan(
+    client, auth_headers, current_actor, db_session, _enforce_billing
+):
+    from datetime import timedelta
+
+    from app.models.sangamitra_release import utcnow_naive
+
+    tid = str(current_actor.id)
+    await TenantService(db_session).get_or_create(tid, owner_actor_id=current_actor.id, business_name="Clinic")
+    await db_session.commit()
+    first = await client.post(
+        "/billing/play/verify",
+        json={"product_id": "vyapar", "purchase_token": "fixture:vyapar:renew-1"},
+        headers=auth_headers,
+    )
+    assert first.status_code == 200
+    tenant = await TenantService(db_session).get(tid)
+    tenant.plan_valid_until = utcnow_naive() - timedelta(days=1)
+    await db_session.commit()
+
+    expired = await client.get("/billing/me", headers=auth_headers)
+    assert expired.json()["paid"] is False
+
+    renewed = await client.post(
+        "/billing/play/verify",
+        json={"product_id": "vyapar", "purchase_token": "fixture:vyapar:renew-1"},
+        headers=auth_headers,
+    )
+    assert renewed.status_code == 200
+    me = await client.get("/billing/me", headers=auth_headers)
+    assert me.json()["paid"] is True
+
+
+@pytest.mark.asyncio
+async def test_unpaid_business_cannot_spend_sarvam_ai(client, auth_headers, _enforce_billing):
+    resp = await client.post(
+        "/ai/llm",
+        json={"messages": [{"role": "user", "content": "hello"}]},
+        headers=auth_headers,
+    )
+    assert resp.status_code == 402
+
+
 @pytest.mark.asyncio
 async def test_vobiz_without_credentials_fails_closed(monkeypatch):
     from fastapi import HTTPException
