@@ -22,6 +22,9 @@ data class BusinessProfileDto(
     val caller_id: String?,
     val retention_days: Int?,
     val assigned_did: String?,
+    val plan_id: String? = null,
+    val plan_status: String? = null,
+    val total_minutes_consumed: Double? = null,
 )
 
 /** Only non-null fields are sent, so a blank box does not clear a saved value by accident. */

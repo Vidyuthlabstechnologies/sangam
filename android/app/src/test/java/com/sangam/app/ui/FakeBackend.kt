@@ -52,7 +52,7 @@ object FakeBackend {
         path == "/receptionist/preview" && method == "POST" ->
             """{"business_name":"Test Clinic","language":"en","facts":[{"label":"Services","value":"Dental care"}],"warnings":[],"questions":[]}"""
         path == "/receptionist" -> """{"state":"new","version":0,"verification_available":false}"""
-        path == "/onboarding/business/me" -> """{"tenant_id":"t1","status":"ACTIVE","assigned_did":"+918041234567","business_name":"Ramesh Traders","gstin":"29ABCDE1234F1Z5","primary_language":"kn-IN","dlt_entity_id":null,"caller_id":null,"retention_days":90}"""
+        path == "/onboarding/business/me" -> """{"tenant_id":"t1","status":"ACTIVE","assigned_did":"+918041234567","business_name":"Ramesh Traders","gstin":"29ABCDE1234F1Z5","primary_language":"kn-IN","dlt_entity_id":null,"caller_id":null,"plan_id":"starter","plan_status":"active","total_minutes_consumed":124.5,"retention_days":90}"""
         path == "/campaigns/do-not-call" -> """[{"id":"d1","phone":"+919845055555","reason":"opted_out","created_at":"2026-12-04T09:15:00"},{"id":"d2","phone":"+919845066666","reason":"manual","created_at":"2026-12-03T13:40:00"}]"""
         path == "/onboarding/plans" -> null
         path == "/agent-callbacks" -> """[

@@ -93,15 +93,6 @@ fun CampaignsScreen(onBack: () -> Unit = {}, onOpenCampaign: (String) -> Unit = 
                 },
             )
         },
-        floatingActionButton = {
-            if (!creating) {
-                ExtendedFloatingActionButton(
-                    onClick = { creating = true },
-                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text(str(R.string.new_campaign)) },
-                )
-            }
-        },
     ) { padding ->
         // System back closes the form first, like its Cancel button.
         BackHandler(enabled = creating) { creating = false }
@@ -124,34 +115,45 @@ fun CampaignsScreen(onBack: () -> Unit = {}, onOpenCampaign: (String) -> Unit = 
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(str(R.string.hundreds_of_calls_at_once), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            str(R.string.give_your_agent_a_list_and),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SangamMuted,
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                demoBusy = true
-                                error = null
-                                scope.launch {
-                                    try {
-                                        val c = ApiClient.campaignApi.demo(CampaignDemoRequest())
-                                        onOpenCampaign(c.id)
-                                    } catch (e: Exception) {
-                                        error = describeCampaignError(e)
-                                    }
-                                    demoBusy = false
-                                }
-                            },
-                            enabled = !demoBusy,
-                        ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (demoBusy) str(R.string.starting) else str(R.string.try_a_simulation_no_real_calls))
+                val real = campaigns.filterNot { it.isSimulation }
+                OwnerPanel(str(R.string.overview), str(R.string.your_campaigns)) {
+                    if (!loading && error == null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OwnerMetric(str(R.string.calling), real.count { it.isRunning && it.hold_reason == null }.toString(), Modifier.weight(1f))
+                            OwnerMetric(str(R.string.simulation), (campaigns.size - real.size).toString(), Modifier.weight(1f))
                         }
+                    }
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = OwnerGold, contentColor = OwnerInk),
+                        onClick = { creating = true },
+                        enabled = !loading && !demoBusy,
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(str(R.string.new_campaign))
+                    }
+                    TextButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.textButtonColors(contentColor = androidx.compose.ui.graphics.Color.White),
+                        onClick = {
+                            demoBusy = true
+                            error = null
+                            scope.launch {
+                                try {
+                                    val c = ApiClient.campaignApi.demo(CampaignDemoRequest())
+                                    onOpenCampaign(c.id)
+                                } catch (e: Exception) {
+                                    error = describeCampaignError(e)
+                                }
+                                demoBusy = false
+                            }
+                        },
+                        enabled = !demoBusy,
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (demoBusy) str(R.string.starting) else str(R.string.try_a_simulation_no_real_calls))
                     }
                 }
             }
@@ -159,9 +161,6 @@ fun CampaignsScreen(onBack: () -> Unit = {}, onOpenCampaign: (String) -> Unit = 
                 item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
             }
             error?.let { item { Text(it, color = SangamCrimson) } }
-            if (campaigns.isNotEmpty()) {
-                item { Text(str(R.string.your_campaigns), style = MaterialTheme.typography.titleMedium) }
-            }
             items(campaigns, key = { it.id }) { c ->
                 CampaignRow(c, onClick = { onOpenCampaign(c.id) })
             }
@@ -172,12 +171,10 @@ fun CampaignsScreen(onBack: () -> Unit = {}, onOpenCampaign: (String) -> Unit = 
 
 @Composable
 private fun CampaignRow(c: CampaignDto, onClick: () -> Unit) {
-    ElevatedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(c.name, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                CampaignStatusChip(c)
-            }
+            CampaignStatusChip(c)
+            Text(c.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             LinearProgressIndicator(
                 progress = { (c.success_count.toFloat() / c.target_count.coerceAtLeast(1)).coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth(),
@@ -229,8 +226,8 @@ private fun NewCampaignForm(
     var pitch by remember { mutableStateOf("") }
     var business by remember { mutableStateOf("") }
     var language by remember { mutableStateOf("Hindi") }
-    var concurrency by remember { mutableFloatStateOf(50f) }
-    var simulate by remember { mutableStateOf(agents.isEmpty()) }
+    var concurrency by remember { mutableFloatStateOf(1f) }
+    var simulate by remember { mutableStateOf(true) }
     var agent by remember { mutableStateOf(agents.firstOrNull()) }
     var consent by remember { mutableStateOf(false) }
     var csv by remember { mutableStateOf("") }
@@ -280,12 +277,12 @@ private fun NewCampaignForm(
                 modifier = Modifier.fillMaxWidth())
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(goal, { goal = it }, label = { Text(str(R.string.one_success_is)) }, singleLine = true,
-                    modifier = Modifier.weight(2f))
+                    modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(target, { target = it.filter(Char::isDigit).take(5) }, label = { Text(str(R.string.target)) },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f))
+                    modifier = Modifier.fillMaxWidth())
             }
         }
         item {
@@ -330,7 +327,11 @@ private fun NewCampaignForm(
                             Text(str(R.string.plays_the_calls_out_without_dialling),
                                 style = MaterialTheme.typography.bodySmall, color = SangamMuted)
                         }
-                        Switch(checked = simulate, onCheckedChange = { simulate = it || agents.isEmpty() })
+                        Switch(checked = simulate, enabled = agents.isNotEmpty(), onCheckedChange = {
+                            simulate = it
+                            consent = false
+                            concurrency = 1f
+                        })
                     }
                     if (!simulate) {
                         CampaignPicker(str(R.string.voice_agent), agent?.label ?: "", agents.map { it.label }) { agent = agents[it] }
@@ -409,7 +410,11 @@ private fun NewCampaignForm(
                 ) {
                     Icon(Icons.Default.Campaign, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (busy) str(R.string.starting) else str(R.string.start_calling))
+                    Text(when {
+                        busy -> str(R.string.starting)
+                        simulate -> str(R.string.try_a_simulation_no_real_calls)
+                        else -> str(R.string.start_calling)
+                    })
                 }
             }
         }

@@ -121,3 +121,19 @@ async def test_agent_rings_a_phone_only_after_its_code_came_back(
     r = await client.post(base, json=phone, headers=auth_headers)
     assert r.status_code == 200, r.text
     assert placed[-1]["agent_id"] == agent["id"] and placed[-1]["to"] == "+919812345678"
+
+
+async def test_owner_plan_summary_tracks_approval(client, auth_headers, tenant, db_session):
+    async def summary():
+        response = await client.get("/onboarding/business/me", headers=auth_headers)
+        assert response.status_code == 200
+        data = response.json()
+        return data["plan_id"], data["plan_status"], data["total_minutes_consumed"]
+
+    assert await summary() == (None, "none", 0)
+    await _approve(db_session, tenant, until=datetime(2020, 1, 1))
+    assert await summary() == ("starter", "expired", 0)
+    await _approve(db_session, tenant)
+    await TenantService(db_session).record_usage(tenant, 90)
+    await db_session.commit()
+    assert await summary() == ("starter", "active", 1.5)

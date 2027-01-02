@@ -3,4 +3,7 @@
     <string name="desk_example">পুনেতে ফোন সারাই করি। সোম থেকে শনি সকাল ১০টা থেকে সন্ধ্যা ৭টা।</string>
     <string name="desk_review">উত্তরগুলি যাচাই করুন</string>
     <string name="desk_pending">আপনার উত্তর প্রয়োজন</string>
+    <string name="owner_billing">প্ল্যান ও ব্যবহার</string>
+    <string name="owner_minutes">এখন পর্যন্ত কলের মিনিট</string>
+    <string name="owner_expired">মেয়াদ শেষ</string>
 </resources>

@@ -163,11 +163,11 @@ fun CallInboxScreen(
                 navigationIcon = { BackButton(onBack) },
                 actions = {
                     IconButton(
-                        enabled = leads.isNotEmpty(),
+                        enabled = filteredLeads.isNotEmpty(),
                         onClick = {
                             val csv = buildString {
                                 appendLine("Caller Name,Phone,Service,Language,Urgency,Preferred Time,Status,Notes")
-                                leads.forEach {
+                                filteredLeads.forEach {
                                     // Escaped: these fields hold what callers said, and must not run as formulas.
                                     appendLine(csvRow(it.callerName, it.callerPhone, it.service, it.language, it.urgency, it.preferredTime, it.status, it.notes))
                                 }
@@ -195,6 +195,16 @@ fun CallInboxScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (!loading && leads.isNotEmpty()) {
+                item {
+                    OwnerPanel(str(R.string.your_calls), str(R.string.all, leads.size)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OwnerMetric(str(R.string.label_new), leads.count { it.status == "new" }.toString(), Modifier.weight(1f))
+                            OwnerMetric(str(R.string.contacted), leads.count { it.status == "contacted" }.toString(), Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
             actionError?.let { msg ->
                 item {
                     Text(
@@ -209,6 +219,7 @@ fun CallInboxScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
+                    shape = RoundedCornerShape(16.dp),
                     label = { Text(str(R.string.search_name_phone_or_notes)) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     modifier = Modifier.fillMaxWidth(),
@@ -217,14 +228,15 @@ fun CallInboxScreen(
             }
 
             item {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     listOf("all" to str(R.string.all, leads.size), "new" to str(R.string.label_new), "contacted" to str(R.string.contacted), "closed" to str(R.string.closed)).forEach { (key, label) ->
                         FilterChip(
                             selected = selectedFilter == key,
                             onClick = { selectedFilter = key },
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = OwnerInk,
+                                selectedLabelColor = SangamPureWhite),
                             label = { Text(label) },
                         )
                     }

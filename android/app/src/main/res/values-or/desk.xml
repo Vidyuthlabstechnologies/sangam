@@ -3,4 +3,7 @@
     <string name="desk_example">ଆମେ ପୁଣେରେ ଫୋନ୍ ମରାମତି କରୁ। ସୋମରୁ ଶନି ସକାଳ ୧୦ରୁ ସନ୍ଧ୍ୟା ୭।</string>
     <string name="desk_review">ଉତ୍ତର ଯାଞ୍ଚ କରନ୍ତୁ</string>
     <string name="desk_pending">ଆପଣଙ୍କ ଉତ୍ତର ଆବଶ୍ୟକ</string>
+    <string name="owner_billing">ପ୍ଲାନ ଓ ବ୍ୟବହାର</string>
+    <string name="owner_minutes">ଏପର୍ଯ୍ୟନ୍ତ କଲ୍ ମିନିଟ୍</string>
+    <string name="owner_expired">ମିଆଦ ଶେଷ</string>
 </resources>

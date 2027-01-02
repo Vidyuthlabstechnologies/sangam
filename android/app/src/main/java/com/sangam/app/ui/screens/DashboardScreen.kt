@@ -205,13 +205,13 @@ fun DashboardScreen(
             item {
                 val desk = summary
                 val openQuestions = desk?.questions?.size ?: 0
-                val amber = Color(0xFFFFBC58)
+                val amber = OwnerGold
                 Card(
                     onClick = onNavigateToOnboarding,
                     shape = RoundedCornerShape(22.dp),
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFF102F3A),
+                        containerColor = OwnerInk,
                         contentColor = Color.White,
                     ),
                 ) {
@@ -264,7 +264,7 @@ fun DashboardScreen(
 
             item {
                 Text(
-                    str(R.string.overview),
+                    str(R.string.workflows),
                     style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier
                         .padding(top = 8.dp)
