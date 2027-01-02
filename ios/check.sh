@@ -16,7 +16,14 @@ if [[ ${1:-} == --staging ]]; then
     }
 fi
 mkdir -p Generated
-xcodegen generate
+spec=project.yml
+if [[ ! -f GoogleService-Info.plist ]]; then
+    # Xcode fails on a listed resource that is absent, so leave it out.
+    spec=.project-without-firebase-config.yml
+    trap 'rm -f "$PWD/$spec"' EXIT
+    sed '/- path: GoogleService-Info.plist/,/buildPhase: resources/d' project.yml >"$spec"
+fi
+xcodegen generate --spec "$spec"
 xcodebuild -project Sangamitra.xcodeproj -scheme Sangamitra -configuration Debug \
     -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData \
     "API_BASE_URL=${API_BASE_URL:-https://api.unconfigured.invalid}" CODE_SIGNING_ALLOWED=NO build
