@@ -97,6 +97,11 @@ class TenantService:
             tenant.metering_key = None
             tenant.deployment_status = STATUS_DELETED
             deleted += ["business_profile", "assigned_did_binding"]
+        # Imported here: phone_number builds on this module.
+        from app.core import phone_number
+
+        if await phone_number.forget(self.session, tenant_id):
+            deleted.append("phone_account")
         conns = (
             await self.session.execute(
                 select(ComposioConnectionModel).where(ComposioConnectionModel.tenant_id == tenant_id)

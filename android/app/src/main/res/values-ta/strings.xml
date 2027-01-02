@@ -413,10 +413,10 @@
     <string name="go_live">நேரலைக்குச் செல்லுங்கள்</string>
     <string name="your_business_number_is_live">உங்கள் வணிக எண் இயங்குகிறது.</string>
     <string name="get_your_business_number">உங்கள் வணிக எண்ணைப் பெறுங்கள்</string>
-    <string name="team_assigns_your_number">முதலில் Google Play இல் செலுத்துங்கள். Play கட்டணத்தை உறுதிசெய்த பிறகு Vobiz இலிருந்து உங்கள் +91 எண்ணை வாடகைக்கு எடுத்து நேரலை அழைப்புகளை இயக்குகிறோம். ஏஜெண்ட்டை உருவாக்குவது இலவசம்.</string>
+    <string name="team_assigns_your_number">முதலில் உங்கள் வணிகத்தைச் சரிபார்க்கவும், பிறகு Google Play மூலம் பணம் செலுத்தவும். அதன் பிறகு Vobiz-இடமிருந்து உங்களுக்கான +91 எண்ணை வாடகைக்கு எடுத்து நேரலை அழைப்புகளைத் தொடங்குவோம். ஏஜென்ட் உருவாக்குவது இலவசம்.</string>
     <string name="write_to_get_your_number">உங்கள் எண்ணைப் பெற %1$s க்கு எழுதுங்கள்.</string>
     <string name="email_us_to_go_live">நேரலைக்கு மின்னஞ்சல் அனுப்புங்கள்</string>
-    <string name="number_appears_once_set_up">Play கட்டணத்தை உறுதிசெய்த பிறகு உங்கள் +91 எண் இங்கே தோன்றும்.</string>
+    <string name="number_appears_once_set_up">உங்கள் வணிகம் சரிபார்க்கப்பட்டு Play பணத்தை உறுதிசெய்த பிறகு உங்கள் +91 எண் இங்கே தெரியும்.</string>
     <string name="phone_number_hint">10 இலக்க மொபைல் எண், வெளிநாட்டுக்கு +நாட்டுக் குறியீடு</string>
     <string name="phone_number_not_valid">இது சரியான எண்ணாகத் தெரியவில்லை</string>
     <string name="calling_not_switched_on">முதலில் Google Play இல் செலுத்துங்கள். கட்டணத்திற்குப் பிறகு எண்ணை எடுத்து அழைப்புகளைத் தொடங்குகிறோம்.</string>
@@ -476,4 +476,24 @@
     <string name="bs_export_action">முடிவுகளை ஏற்றுமதி செய்ய</string>
     <string name="bs_export_results">முடிவுகளை ஏற்றுமதி செய் (CSV)</string>
     <string name="nav_workflows">வொர்க்ஃப்ளோ</string>
+    <string name="verify_your_business">உங்கள் வணிகத்தைச் சரிபார்க்கவும்</string>
+    <string name="verify_business_hint">எங்கள் தொலைபேசி நிறுவனமான Vobiz தனது பக்கத்தில் உங்கள் ஆவணங்களைச் சரிபார்க்கிறது: PAN, மற்றும் Aadhaar அல்லது GST. Sangamitra உங்கள் Aadhaar எண்ணைப் பார்ப்பதே இல்லை.</string>
+    <string name="what_kind_of_business">இது எந்த வகை வணிகம்?</string>
+    <string name="email_for_the_check">மின்னஞ்சல் (காலியாக விட்டால் கணக்கில் உள்ளது)</string>
+    <string name="documents_being_checked">Vobiz உங்கள் ஆவணங்களைச் சரிபார்க்கிறது.</string>
+    <string name="identity_check_failed">சரிபார்ப்பு தோல்வியடைந்தது. மீண்டும் திறந்து ஆவணங்களை மறுபடியும் பதிவேற்றவும்.</string>
+    <string name="identity_check_failed_for">இவற்றின் சரிபார்ப்பு தோல்வியடைந்தது: %1$s. மீண்டும் திறந்து முயற்சிக்கவும்.</string>
+    <string name="open_the_check_again">சரிபார்ப்பை மீண்டும் திறக்கவும்</string>
+    <string name="verified_choose_a_plan">உங்கள் வணிகம் சரிபார்க்கப்பட்டது. எண்ணைப் பெற ஒரு திட்டத்தைத் தேர்வுசெய்யவும்.</string>
+    <string name="number_being_set_up">உங்கள் எண் அமைக்கப்படுகிறது. சில நிமிடங்கள் ஆகும்.</string>
+    <string name="business_individual">தனிநபர்</string>
+    <string name="business_proprietorship">தனியுரிமை நிறுவனம்</string>
+    <string name="business_private_limited">Private limited company</string>
+    <string name="business_llp">LLP</string>
+    <string name="business_partnership">கூட்டாண்மை</string>
+    <string name="business_public_limited">Public limited company</string>
+    <string name="business_trust">அறக்கட்டளை</string>
+    <string name="business_society">சங்கம்</string>
+    <string name="business_huf">Hindu undivided family (HUF)</string>
+    <string name="business_government">அரசு</string>
 </resources>

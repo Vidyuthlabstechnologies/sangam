@@ -39,6 +39,21 @@ async function request<T>(
   return response.json();
 }
 
+export interface PhoneSignup {
+  status:
+    | "not_started"
+    | "identity_check_pending"
+    | "identity_check_failed"
+    | "payment_needed"
+    | "setting_up"
+    | "ready";
+  message: string;
+  number: string | null;
+  business_type: string | null;
+  suggested_business_type: string | null;
+  verification_url: string | null;
+}
+
 export const api = {
   workflows: {
     list: (params?: Record<string, string>) =>
@@ -85,6 +100,12 @@ export const api = {
     previewTurn: (data: { caller_utterance: string; caller_language?: string }) =>
       request<any>("/onboarding/preview-turn", { method: "POST", body: JSON.stringify(data) }),
     myBusiness: () => request<any>("/onboarding/business/me"),
+  },
+  phone: {
+    status: () => request<PhoneSignup>("/onboarding/phone"),
+    start: (data: { business_type: string; email?: string }) =>
+      request<PhoneSignup>("/onboarding/phone", { method: "POST", body: JSON.stringify(data) }),
+    retry: () => request<PhoneSignup>("/onboarding/phone/retry", { method: "POST", body: JSON.stringify({}) }),
   },
   billing: {
     plans: () => request<any>("/billing/plans"),

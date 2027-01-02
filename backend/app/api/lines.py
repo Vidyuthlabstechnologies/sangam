@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import get_current_actor
 from app.api.internal_auth import require_call_engine_secret
 from app.api.onboarding import _is_admin, resolve_tenant
+from app.core import phone_number
 from app.core.campaign_engine import normalize_phone
 from app.core.plan_access import require_tenant_plan
 from app.db.session import get_session
@@ -181,6 +182,12 @@ async def create_line(
     if not business_number:
         raise HTTPException(status_code=422, detail="Enter the business's Indian number, such as 9876543210")
     await _answering_agent(session, tid, body.agent_id)
+    # A business that got its own number forwards to it; others use the pool.
+    own = await phone_number.get(session, tid)
+    if own is not None and own.number_ready_at is None:
+        raise HTTPException(status_code=409, detail="Your number is not ready yet. Finish the identity check first.")
+    if own is not None and own.number == business_number:
+        raise HTTPException(status_code=422, detail="That is one of our numbers, not the business's")
     if await session.get(PlivoNumber, business_number) is not None:
         raise HTTPException(status_code=422, detail="That is one of our numbers, not the business's")
     taken = await session.scalar(
@@ -193,30 +200,41 @@ async def create_line(
     if taken is not None:
         raise HTTPException(status_code=409, detail="This number already has a line")
 
-    # Oldest free number first. SKIP LOCKED (Postgres) lets two businesses
-    # adding lines at once take different numbers instead of waiting.
-    free = await session.scalar(
-        select(PlivoNumber)
-        .where(PlivoNumber.assigned_line_id.is_(None))
-        .order_by(PlivoNumber.created_at, PlivoNumber.number)
-        .limit(1)
-        .with_for_update(skip_locked=True)
-    )
-    if free is None:
-        raise HTTPException(status_code=409, detail=NO_FREE_NUMBER)
+    free: PlivoNumber | None = None
+    if own is not None:
+        used = await session.scalar(
+            select(PhoneLine.id).where(PhoneLine.forward_to_number == own.number, PhoneLine.deleted_at.is_(None))
+        )
+        if used is not None:
+            raise HTTPException(status_code=409, detail="Your number already answers a line. Delete that line first.")
+        forward_to = str(own.number)
+    else:
+        # Oldest free number first. SKIP LOCKED (Postgres) lets two businesses
+        # adding lines at once take different numbers instead of waiting.
+        free = await session.scalar(
+            select(PlivoNumber)
+            .where(PlivoNumber.assigned_line_id.is_(None))
+            .order_by(PlivoNumber.created_at, PlivoNumber.number)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
+        if free is None:
+            raise HTTPException(status_code=409, detail=NO_FREE_NUMBER)
+        forward_to = free.number
 
     line = PhoneLine(
         tenant_id=tid,
         business_number=business_number,
-        forward_to_number=free.number,
+        forward_to_number=forward_to,
         label=body.label.strip(),
         agent_id=body.agent_id,
     )
     session.add(line)
-    await session.flush()
-    free.assigned_line_id = line.id
-    free.assigned_at = utcnow_naive()
     try:
+        await session.flush()
+        if free is not None:
+            free.assigned_line_id = line.id
+            free.assigned_at = utcnow_naive()
         await session.commit()
     except IntegrityError:
         # Another request took the same number (SQLite has no row locks).

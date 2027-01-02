@@ -82,6 +82,7 @@ param(
     [string]$SamvaadOrgId = '',
     [string]$SamvaadWorkspaceId = '',
     [string]$PlivoFromNumber = '',
+    [string]$VobizFromNumber = '',
     # Path to the Google service account JSON that reads Play purchases. Stored once.
     [string]$PlayServiceAccountFile = ''
 )
@@ -336,6 +337,7 @@ function Invoke-ComponentDeploy($Component, [string]$Stage, [bool]$Candidate, [h
         }
         'call-engine' {
             if ($PlivoFromNumber) { $argsList += @('-PlivoFromNumber', $PlivoFromNumber) }
+            if ($VobizFromNumber) { $argsList += @('-VobizFromNumber', $VobizFromNumber) }
             if ($Urls['backend']) { $argsList += @('-BackendUrl', $Urls['backend']) }
         }
         'web' {

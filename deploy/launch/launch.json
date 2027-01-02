@@ -49,18 +49,24 @@
       "getIt": "Sarvam dashboard > Voice Agents > Settings > API Key. Org and workspace ids are in the address bar: /orgs/<org>/workspaces/<workspace>"
     },
     {
-      "env": "VOBIZ_AUTH_ID", "name": "sangam-vobiz-auth-id", "services": ["backend"],
+      "env": "VOBIZ_AUTH_ID", "name": "sangam-vobiz-auth-id", "services": ["backend", "call-engine"],
       "kind": "provider", "format": "^[A-Za-z0-9_-]{8,}$",
       "required": { "staging": false, "production": true },
       "what": "Vobiz account id. A number is rented after a business pays. The backend will not start in production without it.",
       "getIt": "Vobiz console, API credentials"
     },
     {
-      "env": "VOBIZ_AUTH_TOKEN", "name": "sangam-vobiz-auth-token", "services": ["backend"],
+      "env": "VOBIZ_AUTH_TOKEN", "name": "sangam-vobiz-auth-token", "services": ["backend", "call-engine"],
       "kind": "provider", "format": "^\\S{16,}$",
       "required": { "staging": false, "production": true },
       "what": "Vobiz auth token, next to the account id.",
       "getIt": "Vobiz console, API credentials"
+    },
+    {
+      "env": "VOBIZ_TOKEN_KEY", "name": "sangam-vobiz-token-key", "services": ["backend"],
+      "kind": "generate", "format": "^[A-Za-z0-9_-]{32,}$",
+      "required": { "staging": false, "production": true },
+      "what": "Encrypts each business's Vobiz sub-account token in the database. Random. Never change it: stored tokens become unreadable."
     },
     {
       "env": "PLAY_SERVICE_ACCOUNT_JSON", "name": "sangam-play-service-account", "services": ["backend"],
@@ -134,6 +140,7 @@
     { "env": "SAMVAAD_WORKSPACE_ID", "service": "backend", "param": "-SamvaadWorkspaceId", "required": true },
     { "env": "CALL_ENGINE_URL", "service": "backend", "from": "call-engine SERVICE_URL", "required": false },
     { "env": "PLIVO_FROM_NUMBER", "service": "call-engine", "param": "-PlivoFromNumber", "required": false },
+    { "env": "VOBIZ_FROM_NUMBER", "service": "call-engine", "param": "-VobizFromNumber", "required": false },
     { "env": "COMPOSIO_AUTH_CONFIGS", "service": "backend", "required": false },
     { "env": "VOICE_CLONE_LIMIT_PER_TENANT", "service": "backend", "default": 5, "required": false },
     { "env": "VOICE_CONSENT_TTL_MINUTES", "service": "backend", "default": 15, "required": false },
