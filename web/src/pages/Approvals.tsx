@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Card, CardHeader, CardTitle, CardContent } from "../components/ui/card";
 import { Button } from "../components/ui/button";
 import { api } from "../lib/api";
@@ -21,11 +21,7 @@ export function Approvals() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    fetchApprovals();
-  }, []);
-
-  const fetchApprovals = async () => {
+  const fetchApprovals = useCallback(async () => {
     try {
       const res = await api.workflows.list({ page_size: "50" });
       const allApprovals = (res.items || []).flatMap((wf: any) =>
@@ -37,7 +33,11 @@ export function Approvals() {
       setError(err instanceof Error ? err.message : "Could not load approvals");
     }
     setLoading(false);
-  };
+  }, []);
+
+  useEffect(() => {
+    void fetchApprovals();
+  }, [fetchApprovals]);
 
   const statusColors: Record<string, string> = {
     pending: "bg-yellow-100 text-yellow-800",

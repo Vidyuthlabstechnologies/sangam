@@ -166,6 +166,7 @@ export function Onboarding() {
         <CardContent className="space-y-2 text-sm">
           <p>
             Building the agent is free. Live calls and a phone number start only after Google Play or Apple confirms payment.
+            Pay in the Sangamitra Android app with Google Play.
             {billing?.plan_id ? ` Current plan: ${billing.plan_id}.` : " No active plan yet."}
           </p>
           <ul className="list-disc pl-5">
