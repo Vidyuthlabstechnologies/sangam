@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.plan_access import actor_has_plan
 from app.db.session import async_session_factory, get_session
 from app.core.oidc import InvalidAccessToken, link_actor, verify_access_token_async, websocket_token
 from app.core.streaming import stream_manager
@@ -61,6 +62,10 @@ async def voice_stream_endpoint(
     try:
         actor = await link_actor(session, await verify_access_token_async(websocket_token(ws.headers, token)))
     except InvalidAccessToken:
+        await ws.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+    if not await actor_has_plan(session, actor):
+        await session.close()
         await ws.close(code=status.WS_1008_POLICY_VIOLATION)
         return
     actor_id = str(actor.id)

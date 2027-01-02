@@ -23,8 +23,22 @@ from app.models.sangamitra_release import (
 )
 from app.models.samvaad import SamvaadAgentBinding, SamvaadCallAttempt
 from app.models.campaign import CallCampaign, CampaignContact, DoNotCallEntry
+from app.models.agent import Agent, AgentCall, AgentToolCall
+from app.models.agent_version import AgentVersion
+from app.models.business_setup import BusinessSetup
+from app.models.phone_line import PhoneLine, PlivoNumber
+from app.models.voice import VoiceClone, VoiceConsentChallenge
+from app.models.dialect import DialectCorpusSample, DialectObservation
+from app.models.phone_verification import PhoneVerification
+from app.models.connector import (
+    ConnectorAccount,
+    ConnectorAgentAction,
+    ConnectorExecution,
+    ConnectorTenant,
+)
 
 __all__ = [
+    "ConnectorAccount", "ConnectorAgentAction", "ConnectorExecution", "ConnectorTenant",
     "Workflow", "WorkflowPhase", "WorkflowState", "WaitingEvent",
     "Actor", "ActorType", "Role", "Permission",
     "Approval", "ApprovalStatus", "ApprovalStrategy",
@@ -46,4 +60,9 @@ __all__ = [
     "SamvaadAgentBinding",
     "CallCampaign", "CampaignContact", "DoNotCallEntry",
     "SamvaadCallAttempt",
+    "Agent", "AgentCall", "AgentToolCall", "AgentVersion", "BusinessSetup",
+    "PhoneLine", "PlivoNumber",
+    "VoiceClone", "VoiceConsentChallenge",
+    "DialectObservation", "DialectCorpusSample",
+    "PhoneVerification",
 ]

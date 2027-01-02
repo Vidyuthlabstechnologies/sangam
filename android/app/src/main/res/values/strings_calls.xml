@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Incoming calls (forwarding from the business's own number) -->
+    <string name="calls_incoming_title">Incoming calls</string>
+    <string name="calls_intro_title">Keep your number</string>
+    <string name="calls_intro_body">When you are busy or don\'t pick up, your calls forward to your AI agent. Your customers dial the same number as always.</string>
+    <string name="calls_refresh">Refresh</string>
+    <string name="calls_add_line">Add a number</string>
+    <string name="calls_your_numbers">Your numbers</string>
+    <string name="calls_no_lines">No number added yet. Add your shop or office number to let your AI agent answer when you can\'t.</string>
+    <string name="calls_answered_by">Answered by %1$s</string>
+    <string name="calls_agent_unknown">No agent chosen</string>
+    <string name="calls_last_call">Last call: %1$s</string>
+    <string name="calls_no_calls_yet">No calls yet</string>
+    <string name="calls_status_waiting">Waiting for forwarding</string>
+    <string name="calls_status_active">Answering calls</string>
+    <string name="calls_status_error">Needs attention</string>
+    <string name="calls_status_off">Turned off</string>
+    <string name="calls_line_on">AI answers this number</string>
+    <string name="calls_line_off">AI does not answer this number</string>
+    <string name="calls_show_codes">Forwarding codes</string>
+    <string name="calls_hide_codes">Hide codes</string>
+    <string name="calls_change_agent">Change agent</string>
+    <string name="calls_remove">Remove</string>
+    <string name="calls_remove_title">Remove this number?</string>
+    <string name="calls_remove_body">Your AI agent will stop answering %1$s. Also turn off forwarding on the phone with the cancel code, or callers will hear an error.</string>
+    <string name="calls_cancel">Cancel</string>
+    <string name="calls_save">Save</string>
+    <string name="calls_pick_agent_title">Who answers this number?</string>
+
+    <!-- Add form -->
+    <string name="calls_add_title">Add your number</string>
+    <string name="calls_field_number">Your business number</string>
+    <string name="calls_field_number_hint">The number your customers call</string>
+    <string name="calls_field_number_invalid">Enter a 10 digit Indian number</string>
+    <string name="calls_field_label">Name for this number (optional)</string>
+    <string name="calls_field_label_hint">For example: Shop phone</string>
+    <string name="calls_pick_agent">Which agent answers?</string>
+    <string name="calls_no_inbound_agents">You have no agent that answers calls yet. Make one first, then come back.</string>
+    <string name="calls_create_agent">Make an agent</string>
+    <string name="calls_adding">Adding…</string>
+    <string name="calls_add_action">Add number</string>
+    <string name="calls_direction_both">Answers and calls</string>
+    <string name="calls_direction_inbound">Answers calls</string>
+
+    <!-- Forwarding setup -->
+    <string name="calls_setup_title">Turn on forwarding</string>
+    <string name="calls_setup_body">Use the phone that has this number. Tap Dial, then press call. Your operator shows a message when it is done.</string>
+    <string name="calls_forward_to">Calls forward to %1$s</string>
+    <string name="calls_recommended">Recommended: when busy, no answer or unreachable</string>
+    <string name="calls_recommended_body">You still get every call first. The AI answers only when you can\'t. Dial all three.</string>
+    <string name="calls_code_busy">When you are busy</string>
+    <string name="calls_code_no_answer">When you don\'t pick up</string>
+    <string name="calls_code_unreachable">When the phone is off or out of network</string>
+    <string name="calls_code_all">Forward all calls</string>
+    <string name="calls_all_body">Or send every call straight to the AI. Your phone will not ring.</string>
+    <string name="calls_turn_off_title">To turn forwarding off</string>
+    <string name="calls_turn_off_body">Dial this code from the same phone. Calls ring only on your phone again.</string>
+    <string name="calls_dial">Dial</string>
+    <string name="calls_copy">Copy</string>
+    <string name="calls_copied">Code copied</string>
+    <string name="calls_no_dialer">No phone app found to dial this code</string>
+    <string name="calls_dial_off_preview">Dial is off in preview, so your phone\'s forwarding is not changed.</string>
+    <string name="calls_landline_note">Landline or office number (EPABX)? These codes work only on mobile SIMs. Ask your phone operator or office phone vendor to forward calls to the number above.</string>
+    <string name="calls_codes_not_ready">The forwarding number is not ready yet. Refresh in a minute.</string>
+    <string name="calls_done">Done</string>
+
+    <!-- Actions for friendlyError -->
+    <string name="calls_action_load_lines">load your numbers</string>
+    <string name="calls_action_add_line">add this number</string>
+    <string name="calls_action_update_line">update this number</string>
+    <string name="calls_action_remove_line">remove this number</string>
+    <string name="calls_action_load_calls">load your calls</string>
+    <string name="calls_action_load_call">load this call</string>
+    <string name="calls_action_load_recording">load the recording</string>
+
+    <!-- Call history -->
+    <string name="calls_history_title">Call history</string>
+    <string name="calls_tab_all">All</string>
+    <string name="calls_tab_incoming">Incoming</string>
+    <string name="calls_tab_outgoing">Outgoing</string>
+    <string name="calls_empty">No calls here yet. Calls your agents answer or make show up here.</string>
+    <string name="calls_unknown_number">Unknown number</string>
+    <string name="calls_incoming_from">Incoming</string>
+    <string name="calls_outgoing_to">Outgoing</string>
+    <string name="calls_has_recording">Has a recording</string>
+    <string name="calls_load_more">Load more</string>
+    <string name="calls_outcome_completed">Done</string>
+    <string name="calls_outcome_no_answer">No answer</string>
+    <string name="calls_outcome_busy">Busy</string>
+    <string name="calls_outcome_failed">Failed</string>
+    <string name="calls_outcome_transferred">Passed to you</string>
+    <string name="calls_outcome_voicemail">Voicemail</string>
+
+    <!-- Call detail -->
+    <string name="calls_detail_title">Call</string>
+    <string name="calls_summary">Summary</string>
+    <string name="calls_what_caller_wanted">What the caller wanted</string>
+    <string name="calls_what_they_said">What they said</string>
+    <string name="calls_actions_taken">What the agent did</string>
+    <string name="calls_recording">Recording</string>
+    <string name="calls_play_recording">Play recording</string>
+    <string name="calls_downloading">Getting the recording…</string>
+    <string name="calls_play">Play</string>
+    <string name="calls_pause">Pause</string>
+    <string name="calls_recording_preview">Recording not available in preview</string>
+    <string name="calls_no_recording">No recording for this call</string>
+    <string name="calls_recording_failed">Could not play this recording</string>
+    <string name="calls_transcript">Conversation</string>
+    <string name="calls_no_transcript">No conversation text for this call</string>
+    <string name="calls_role_caller">Caller</string>
+    <string name="calls_role_agent">Agent</string>
+    <string name="calls_call_back">Call back</string>
+    <string name="calls_share_summary">Share summary</string>
+    <string name="calls_share_text">Call %1$s with %2$s, %3$s\n%4$s</string>
+    <string name="calls_duration_label">Length %1$s</string>
+    <string name="calls_yes">Yes</string>
+    <string name="calls_no">No</string>
+    <string name="calls_agent_label">Agent: %1$s</string>
+    <string name="calls_outcome_in_progress">On the call now</string>
+</resources>
