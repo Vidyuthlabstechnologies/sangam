@@ -28,6 +28,8 @@ from app.api.voice import router as voice_router
 from app.api.agent_callbacks import router as agent_callbacks_router
 from app.api.agent_callbacks import webhook_router as agent_webhook_router
 from app.api.onboarding import router as onboarding_router
+from app.api.phone import internal_router as phone_internal_router
+from app.api.phone import router as phone_router
 from app.api.business_setup import router as business_setup_router
 from app.api.legal import router as legal_router
 from app.api.voice_agents import router as voice_agents_router
@@ -125,6 +127,7 @@ async def _ensure_tables_and_seed() -> None:
     from app.db.base import Base
     from app.db.session import async_session_factory, engine
     from app.models import sangamitra_release  # noqa: F401  (registers the tables)
+    from app.models import vobiz_account  # noqa: F401
 
     try:
         async with engine.begin() as conn:
@@ -230,6 +233,8 @@ app.include_router(agent_callbacks_router)
 app.include_router(agent_webhook_router)
 app.include_router(onboarding_router)
 app.include_router(business_setup_router)
+app.include_router(phone_router)
+app.include_router(phone_internal_router)
 app.include_router(legal_router)
 app.include_router(voice_agents_router)
 app.include_router(voice_agents_webhook_router)

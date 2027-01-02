@@ -16,14 +16,18 @@ Routes:
     POST /plivo/transfer         Plivo fetches the Dial-a-person XML here on transfer
     POST /plivo/transfer/done    Plivo reports how the Dial to the person ended
     POST /plivo/recording        Plivo reports the finished recording
+    ...  /vobiz/*                the same routes for Vobiz (answer, ws, hangup, inbound,
+                                 inbound/hangup, transfer, transfer/done, recording)
     WS   /agents/{agent_id}/test the app's voice test (16 kHz PCM16 + JSON transcript)
     POST /sip/inbound            the SIP gateway asks who answers a call on a trunk DID (signed)
     POST /sip/events             the SIP gateway reports ringing / answered / ended (signed)
     WS   /sip/ws                 the SIP gateway streams one call's G.711 here (per-call token)
 
-Two carriers: Plivo, and our own operator SIP trunk (Jio / Airtel / BSNL /
+Three carriers: Plivo, Vobiz (a business that finished its identity check calls
+from its own number with its own sub-account keys, which the backend hands over
+per call), and our own operator SIP trunk (Jio / Airtel / BSNL /
 Tata enterprise SIP) ended on the SIP gateway VM (call_engine/sip/,
-deploy/sip-trunk/). `POST /calls` takes `carrier: "plivo" | "sip"`
+deploy/sip-trunk/). `POST /calls` takes `carrier: "plivo" | "vobiz" | "sip"`
 (default CALL_ENGINE_CARRIER, or the backend's choice for the agent); the
 same TRAI window, Indian-number check, slot cap, AI disclosure, recording
 notice and handover apply to both.
@@ -58,7 +62,7 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request, WebSocket, s
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, model_validator
 
-from call_engine import campaign, plivo
+from call_engine import campaign, plivo, vobiz
 from call_engine.agent import INDIAN_E164, AgentConfig
 from call_engine.backend_client import BackendClient, BackendError, EventQueue
 from call_engine.costs import CallUsage, Rates, phone_billed_seconds, price
@@ -83,7 +87,7 @@ HANDOVER_CALL_SECONDS = 1800
 # The `ended` event waits for both the end of the media stream and Plivo's
 # hangup callback (which carries the bill); if one never comes, it goes anyway.
 ENDED_WAIT_SECONDS = 20.0
-CARRIERS = ("plivo", "sip")
+CARRIERS = ("plivo", "vobiz", "sip")
 # How long a SIP handover may take: the person's phone rings for 30 s.
 SIP_TRANSFER_WAIT_SECONDS = 45.0
 # Called-number candidates tried per incoming SIP call (Request-URI, To, ...).
@@ -117,6 +121,12 @@ class Settings:
     # Empty: any caller ID the backend names is used (the operator still checks).
     sip_caller_ids: list[str] = field(default_factory=list)
     sip_default_caller_id: str = ""
+    # Vobiz main account: signs webhooks, and places calls for a business that
+    # has no number of its own (from vobiz_from_number).
+    vobiz_auth_id: str = ""
+    vobiz_auth_token: str = ""
+    vobiz_from_number: str = ""
+    vobiz_api_base: str = vobiz.DEFAULT_API_BASE
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -135,6 +145,10 @@ class Settings:
             sip_gateway_secret=os.getenv("SIP_GATEWAY_SECRET", ""),
             sip_caller_ids=[_e164(x) for x in os.getenv("SIP_CALLER_IDS", "").split(",") if x.strip()],
             sip_default_caller_id=_e164(os.getenv("SIP_DEFAULT_CALLER_ID", "")),
+            vobiz_auth_id=os.getenv("VOBIZ_AUTH_ID", ""),
+            vobiz_auth_token=os.getenv("VOBIZ_AUTH_TOKEN", ""),
+            vobiz_from_number=os.getenv("VOBIZ_FROM_NUMBER", ""),
+            vobiz_api_base=os.getenv("VOBIZ_API_BASE", "") or vobiz.DEFAULT_API_BASE,
         )
 
     def missing(self) -> list[str]:
@@ -150,6 +164,15 @@ class Settings:
 
     def missing_for(self, carrier: str) -> list[str]:
         """What a call on this carrier still needs."""
+        if carrier == "vobiz":
+            names = {
+                "VOBIZ_AUTH_ID": self.vobiz_auth_id,
+                "VOBIZ_AUTH_TOKEN": self.vobiz_auth_token,
+                "SARVAM_API_KEY": self.sarvam_api_key,
+                "CALL_ENGINE_PUBLIC_URL": self.public_url,
+                "CALL_ENGINE_SECRET": self.secret,
+            }
+            return [k for k, v in names.items() if not v]
         if carrier != "sip":
             return self.missing()
         names = {
@@ -227,6 +250,8 @@ class CallRecord:
     # "plivo" or "sip". On SIP, call_uuid is the gateway's call id.
     carrier: str = "plivo"
     caller_id: str | None = None
+    # Vobiz: the business's sub-account keys for this call (never shown or stored).
+    account: vobiz.Account | None = None
     # SIP: the gateway's media websocket while the call runs, and the handover waiting on it.
     media_socket: Any = None
     sip_transfer: asyncio.Future | None = None
@@ -284,9 +309,10 @@ class StartCall(BaseModel):
     agent_id: str | None = Field(default=None, max_length=64)
     tenant_id: str | None = Field(default=None, max_length=120)
     campaign_contact_id: str | None = Field(default=None, max_length=64)
-    # Which line dials: Plivo, or our own operator SIP trunk. Left out: the
-    # backend's choice for the agent, else CALL_ENGINE_CARRIER.
-    carrier: str | None = Field(default=None, description='"plivo" or "sip"')
+    # Which line dials: Plivo, Vobiz, or our own operator SIP trunk. Left out:
+    # the business's own Vobiz number if it has one, else the backend's choice
+    # for the agent, else CALL_ENGINE_CARRIER.
+    carrier: str | None = Field(default=None, description='"plivo", "vobiz" or "sip"')
     # SIP only: which of our trunk numbers to show (must be one the operator allotted).
     from_number: str | None = Field(default=None, max_length=20)
 
@@ -297,7 +323,7 @@ class StartCall(BaseModel):
         if self.carrier is not None:
             self.carrier = self.carrier.lower()
             if self.carrier not in CARRIERS:
-                raise ValueError('carrier must be "plivo" or "sip"')
+                raise ValueError('carrier must be "plivo", "vobiz" or "sip"')
         return self
 
 
@@ -440,9 +466,11 @@ def create_app(
     async def health() -> dict:
         missing = settings.missing()
         sip_missing = settings.missing_for("sip")
+        vobiz_missing = settings.missing_for("vobiz")
         return {
             "ok": True, "ready": not missing, "missing": missing, "backend": backend.configured,
             "sip": {"ready": not sip_missing, "missing": sip_missing},
+            "vobiz": {"ready": not vobiz_missing, "missing": vobiz_missing},
             "default_carrier": settings.default_carrier,
         }
 
@@ -457,6 +485,14 @@ def create_app(
     async def start(body: StartCall, x_call_engine_secret: str | None = Header(None)) -> dict:
         require_admin(x_call_engine_secret)
         carrier = body.carrier or settings.default_carrier
+        number: dict[str, Any] = {"status": "none"}
+        if body.carrier in (None, "vobiz") and body.tenant_id:
+            try:
+                number = await tenant_number(body.tenant_id)
+            except BackendError as exc:
+                raise backend_refused(exc) from exc
+            if number["status"] == "ready":
+                carrier = "vobiz"
         missing = settings.missing_for(carrier)
         if missing:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, f"not configured: {', '.join(missing)}")
@@ -469,6 +505,18 @@ def create_app(
             caller_id = settings.sip_caller_id(body.from_number)
             if caller_id is None:
                 raise HTTPException(422, "from_number is not one of our trunk numbers (SIP_CALLER_IDS)")
+        account: vobiz.Account | None = None
+        if carrier == "vobiz":
+            if number["status"] == "blocked":
+                # No calls for a business before its identity check has passed.
+                raise HTTPException(status.HTTP_409_CONFLICT, number["reason"])
+            if number["status"] == "ready":
+                account, caller_id = number["account"], number["caller_id"]
+            elif settings.vobiz_from_number:
+                caller_id = _e164(settings.vobiz_from_number)
+                account = main_account()
+            else:
+                raise HTTPException(status.HTTP_409_CONFLICT, "this business has no phone number to call from yet")
 
         if active_calls() >= settings.max_active_calls:
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "all call slots are busy, try again shortly")
@@ -490,7 +538,7 @@ def create_app(
             engine_id = uuid.uuid4().hex
             rec = CallRecord(call_id=engine_id, to=body.to, runtime=_placeholder_runtime())
             remember(rec)
-            from_number = caller_id if carrier == "sip" else _e164(settings.plivo_from_number)
+            from_number = caller_id if carrier != "plivo" else _e164(settings.plivo_from_number)
             try:
                 registered = await backend.register_call(
                     agent_id=str(body.agent_id),
@@ -514,7 +562,12 @@ def create_app(
             # The backend may name the line for this agent: its carrier and,
             # on the trunk, the business's own DID as caller ID.
             backend_carrier = str(registered.get("carrier") or "").lower()
-            if body.carrier is None and backend_carrier in CARRIERS and backend_carrier != carrier:
+            if (
+                body.carrier is None
+                and backend_carrier in ("plivo", "sip")
+                and backend_carrier != carrier
+                and number["status"] != "ready"
+            ):
                 carrier = backend_carrier
                 missing = settings.missing_for(carrier)
                 if missing:
@@ -530,6 +583,27 @@ def create_app(
         rec.carrier = carrier
         rec.usage.carrier = carrier
         rec.caller_id = caller_id
+        rec.account = account if carrier == "vobiz" else None
+        if carrier == "vobiz":
+            assert rec.account is not None and caller_id is not None
+            try:
+                rec.plivo_uuid = await vobiz.start_call(
+                    account=rec.account,
+                    from_number=caller_id,
+                    to_number=body.to,
+                    answer_url=call_url(rec, "/answer"),
+                    hangup_url=call_url(rec, "/hangup"),
+                    time_limit=call_time_limit(rec.runtime),
+                    api_base=settings.vobiz_api_base,
+                )
+            except Exception as exc:
+                rec.status = "failed"
+                log.warning("vobiz call failed for %s: %s", rec.call_id, exc.__class__.__name__)
+                rec.hangup_cause = "dial_failed"
+                rec.campaign_contact_id = None
+                send_ended(rec)
+                raise HTTPException(status.HTTP_502_BAD_GATEWAY, "the phone line refused the call") from exc
+            return {"call_id": rec.call_id, "status": rec.status, "carrier": carrier}
         if carrier == "sip":
             assert caller_id is not None
             try:
@@ -569,17 +643,37 @@ def create_app(
             raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown call")
         return rec.view(rates)
 
+    def main_account() -> vobiz.Account:
+        return vobiz.Account(settings.vobiz_auth_id, settings.vobiz_auth_token)
+
+    def call_url(rec: CallRecord, path: str) -> str:
+        """A per-call callback URL on this call's carrier routes."""
+        prefix = "/vobiz" if rec.carrier == "vobiz" else "/plivo"
+        return plivo.callback_url(settings.public_url, prefix + path, rec.call_id, settings.secret)
+
+    async def tenant_number(tenant_id: str) -> dict[str, Any]:
+        """The business's own Vobiz number: {"status": "ready" | "blocked" | "none", ...}.
+
+        Raises BackendError when it cannot be told, so a call is never placed
+        from the wrong number.
+        """
+        if settings.missing_for("vobiz") or not backend.configured:
+            return {"status": "none"}
+        return await backend.phone_number(tenant_id)
+
     def stream_xml(rec: CallRecord) -> str:
         """Answer XML for a call: the media stream, and the recording if the agent records."""
         recording = None
         if rec.runtime.record_calls:
-            recording = plivo.callback_url(settings.public_url, "/plivo/recording", rec.call_id, settings.secret)
+            recording = call_url(rec, "/recording")
+        path = "/vobiz/ws" if rec.carrier == "vobiz" else "/plivo/ws"
         return plivo.answer_xml(
-            plivo.ws_url(settings.public_url, rec.call_id, settings.secret),
+            plivo.ws_url(settings.public_url, rec.call_id, settings.secret, path=path),
             recording_callback=recording,
             max_record_seconds=call_time_limit(rec.runtime),
         )
 
+    @app.api_route("/vobiz/answer", methods=["GET", "POST"])
     @app.api_route("/plivo/answer", methods=["GET", "POST"])
     async def answer(request: Request, call: str, t: str | None = None) -> Response:
         rec = record_for(call, t)
@@ -607,6 +701,7 @@ def create_app(
         )
         hung_up(rec)
 
+    @app.post("/vobiz/hangup")
     @app.post("/plivo/hangup")
     async def hangup(request: Request, call: str, t: str | None = None) -> dict:
         rec = record_for(call, t)
@@ -632,9 +727,23 @@ def create_app(
             raise HTTPException(status.HTTP_403_FORBIDDEN, "bad Plivo signature")
         return form
 
+    async def vobiz_form(request: Request, path: str) -> dict[str, str]:
+        """The webhook's form fields, or 403 unless Vobiz signed it."""
+        url = settings.public_url.rstrip("/") + path
+        if not vobiz.signature_ok(settings.vobiz_auth_token, url, request.headers):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "bad Vobiz signature")
+        return {k: str(v) for k, v in (await request.form()).items()}
+
+    @app.post("/vobiz/inbound")
+    async def vobiz_inbound(request: Request) -> Response:
+        return await incoming(await vobiz_form(request, "/vobiz/inbound"), "vobiz")
+
     @app.post("/plivo/inbound")
     async def inbound(request: Request) -> Response:
-        form = await signed_form(request, "/plivo/inbound")
+        return await incoming(await signed_form(request, "/plivo/inbound"), "plivo")
+
+    async def incoming(form: dict[str, str], carrier: str) -> Response:
+        """A call to one of our lines: answer with its agent, or refuse it unanswered."""
         line_digits = digits(form.get("To", ""))
         # CALL_ENGINE_LINES first (inline agents, no backend needed), then the backend's lines.
         agent = settings.lines.get(line_digits)
@@ -660,6 +769,7 @@ def create_app(
                 plivo_uuid=call_uuid,
                 call_uuid=call_uuid,
             )
+            on_carrier(rec, carrier, form)
             remember(rec)
             return Response(content=stream_xml(rec), media_type="application/xml")
         assert line is not None
@@ -673,7 +783,18 @@ def create_app(
             plivo_uuid=call_uuid,
             call_uuid=call_uuid,
         )
+        on_carrier(rec, carrier, form)
         remember(rec)
+        if carrier == "vobiz" and line.get("tenant_id"):
+            # The call is on the business's sub-account, so its keys end or
+            # transfer it. Without them the call still goes ahead.
+            try:
+                number = await tenant_number(str(line["tenant_id"]))
+            except BackendError as exc:
+                log.warning("no keys for incoming call %s: %s", rec.call_id, exc)
+                number = {"status": "none"}
+            if number["status"] == "ready" and digits(number["caller_id"]) == line_digits:
+                rec.account = number["account"]
         try:
             registered = await backend.register_call(
                 agent_id=str(line["agent_id"]),
@@ -693,15 +814,28 @@ def create_app(
         rec.event("answered", plivo_call_uuid=call_uuid)
         return Response(content=stream_xml(rec), media_type="application/xml")
 
+    def on_carrier(rec: CallRecord, carrier: str, form: dict[str, str]) -> None:
+        rec.carrier = carrier
+        rec.usage.carrier = carrier
+        if carrier == "vobiz":
+            rec.caller_id = _e164(form.get("To", ""))
+
+    @app.post("/vobiz/inbound/hangup")
+    async def vobiz_inbound_hangup(request: Request) -> dict:
+        return inbound_ended(await vobiz_form(request, "/vobiz/inbound/hangup"))
+
     @app.post("/plivo/inbound/hangup")
     async def inbound_hangup(request: Request) -> dict:
-        form = await signed_form(request, "/plivo/inbound/hangup")
+        return inbound_ended(await signed_form(request, "/plivo/inbound/hangup"))
+
+    def inbound_ended(form: dict[str, str]) -> dict:
         uuid_ = form.get("CallUUID")
         rec = next((r for r in calls.values() if uuid_ and r.plivo_uuid == uuid_), None)
         if rec is not None:
             finish(rec, form)
         return {"ok": True}
 
+    @app.websocket("/vobiz/ws")
     @app.websocket("/plivo/ws")
     async def media(websocket: WebSocket, call: str, t: str | None = None) -> None:
         if not plivo.token_ok(settings.secret, call, t) or call not in calls:
@@ -744,6 +878,8 @@ def create_app(
                 on_handover_ready=ready,
                 run_tool=tool_runner(rec),
                 on_turn=turn_reporter(rec),
+                **({"vobiz_account": rec.account or main_account(), "vobiz_api_base": settings.vobiz_api_base}
+                   if rec.carrier == "vobiz" else {}),
             )
         finally:
             rec.handover = None
@@ -869,7 +1005,7 @@ def create_app(
     # ---- handover to a person ----------------------------------------------
 
     async def move_to_person(rec: CallRecord, number: str | None, by: str, reason: str) -> bool:
-        """Ask Plivo to move the call to our Dial XML. Records the outcome on the call."""
+        """Ask the carrier to move the call to our Dial XML. Records the outcome on the call."""
         if not number or not rec.call_uuid:
             rec.transfer = {**(rec.transfer or {}), "status": "failed", "error": "no number or call id"}
             rec.event("transfer", to=number, result="failed")
@@ -882,14 +1018,22 @@ def create_app(
             "requested_at": datetime.now(IST).isoformat(),
         }
         try:
-            await plivo.transfer_call(
-                auth_id=settings.plivo_auth_id,
-                auth_token=settings.plivo_auth_token,
-                call_uuid=rec.call_uuid,
-                aleg_url=plivo.callback_url(settings.public_url, "/plivo/transfer", rec.call_id, settings.secret),
-            )
+            if rec.carrier == "vobiz":
+                await vobiz.transfer_call(
+                    account=rec.account or main_account(),
+                    call_uuid=rec.call_uuid,
+                    aleg_url=call_url(rec, "/transfer"),
+                    api_base=settings.vobiz_api_base,
+                )
+            else:
+                await plivo.transfer_call(
+                    auth_id=settings.plivo_auth_id,
+                    auth_token=settings.plivo_auth_token,
+                    call_uuid=rec.call_uuid,
+                    aleg_url=call_url(rec, "/transfer"),
+                )
         except httpx.HTTPError as exc:
-            log.warning("plivo transfer failed for %s: %s", rec.call_id, exc)
+            log.warning("%s transfer failed for %s: %s", rec.carrier, rec.call_id, exc.__class__.__name__)
             rec.transfer["status"] = "failed"
             rec.transfer["error"] = "the phone line refused the transfer"
             rec.event("transfer", to=number, result="failed")
@@ -928,6 +1072,7 @@ def create_app(
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, "the phone line refused the transfer")
         return {"call_id": call_id, "transfer": rec.transfer["status"] if rec.transfer else None}
 
+    @app.post("/vobiz/transfer")
     @app.post("/plivo/transfer")
     async def transfer_xml(call: str, t: str | None = None) -> Response:
         rec = record_for(call, t)
@@ -935,13 +1080,13 @@ def create_app(
         if not number:
             return Response(content=plivo.hangup_xml("rejected"), media_type="application/xml")
         rec.transfer = {**(rec.transfer or {}), "number": number, "status": "dialling"}
-        xml = plivo.dial_xml(
-            number,
-            caller_id=settings.plivo_from_number,
-            action_url=plivo.callback_url(settings.public_url, "/plivo/transfer/done", rec.call_id, settings.secret),
-        )
+        dial_xml, caller_id = plivo.dial_xml, settings.plivo_from_number
+        if rec.carrier == "vobiz":
+            dial_xml, caller_id = vobiz.dial_xml, rec.caller_id or settings.vobiz_from_number
+        xml = dial_xml(number, caller_id=caller_id, action_url=call_url(rec, "/transfer/done"))
         return Response(content=xml, media_type="application/xml")
 
+    @app.post("/vobiz/transfer/done")
     @app.post("/plivo/transfer/done")
     async def transfer_done(request: Request, call: str, t: str | None = None) -> Response:
         rec = record_for(call, t)
@@ -961,6 +1106,7 @@ def create_app(
             xml = plivo.apology_xml(rec.runtime.handover_failed_line(), speak_locale(rec.runtime))
         return Response(content=xml, media_type="application/xml")
 
+    @app.post("/vobiz/recording")
     @app.post("/plivo/recording")
     async def recording(request: Request, call: str, t: str | None = None) -> dict:
         rec = record_for(call, t)

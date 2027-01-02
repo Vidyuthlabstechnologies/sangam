@@ -413,10 +413,10 @@
     <string name="go_live">লাইভ করুন</string>
     <string name="your_business_number_is_live">আপনার ব্যবসার নম্বর চালু হয়েছে।</string>
     <string name="get_your_business_number">আপনার ব্যবসার নম্বর নিন</string>
-    <string name="team_assigns_your_number">আগে Google Play দিয়ে পেমেন্ট করুন। Play পেমেন্ট নিশ্চিত করলে আমরা Vobiz থেকে আপনার +91 নম্বর ভাড়া নিই এবং লাইভ কল চালু করি। এজেন্ট বানানো ফ্রি থাকে।</string>
+    <string name="team_assigns_your_number">প্রথমে আপনার ব্যবসা যাচাই করুন, তারপর Google Play দিয়ে পেমেন্ট করুন। এরপর আমরা Vobiz থেকে আপনার নিজের +91 নম্বর ভাড়া নিই এবং লাইভ কল চালু করি। এজেন্ট বানানো ফ্রি থাকে।</string>
     <string name="write_to_get_your_number">আপনার নম্বর পেতে %1$s-এ লিখুন।</string>
     <string name="email_us_to_go_live">লাইভ হতে ইমেল করুন</string>
-    <string name="number_appears_once_set_up">Play পেমেন্ট নিশ্চিত করলে আপনার +91 নম্বর এখানে দেখা যাবে।</string>
+    <string name="number_appears_once_set_up">আপনার ব্যবসা যাচাই হলে এবং Play পেমেন্ট নিশ্চিত করলে আপনার +91 নম্বর এখানে দেখা যাবে।</string>
     <string name="phone_number_hint">১০ সংখ্যার মোবাইল নম্বর, বিদেশের জন্য +দেশের কোড</string>
     <string name="phone_number_not_valid">এটি সঠিক নম্বর মনে হচ্ছে না</string>
     <string name="calling_not_switched_on">আগে Google Play দিয়ে পেমেন্ট করুন। পেমেন্টের পর আমরা নম্বর নিই এবং কল শুরু করি।</string>
@@ -476,4 +476,24 @@
     <string name="bs_export_action">ফলাফল এক্সপোর্ট করা যায়নি</string>
     <string name="bs_export_results">ফলাফল এক্সপোর্ট করুন (CSV)</string>
     <string name="nav_workflows">ওয়ার্কফ্লো</string>
+    <string name="verify_your_business">আপনার ব্যবসা যাচাই করুন</string>
+    <string name="verify_business_hint">আমাদের ফোন সংস্থা Vobiz নিজের পেজে আপনার নথি যাচাই করে: PAN, এবং Aadhaar বা GST। Sangamitra আপনার Aadhaar নম্বর কখনও দেখে না।</string>
+    <string name="what_kind_of_business">এটি কী ধরনের ব্যবসা?</string>
+    <string name="email_for_the_check">ইমেল (ফাঁকা থাকলে অ্যাকাউন্টেরটি)</string>
+    <string name="documents_being_checked">Vobiz আপনার নথি যাচাই করছে।</string>
+    <string name="identity_check_failed">যাচাই সফল হয়নি। আবার খুলে নথিগুলি আর একবার আপলোড করুন।</string>
+    <string name="identity_check_failed_for">এগুলির যাচাই সফল হয়নি: %1$s। আবার খুলে চেষ্টা করুন।</string>
+    <string name="open_the_check_again">আবার যাচাই খুলুন</string>
+    <string name="verified_choose_a_plan">আপনার ব্যবসা যাচাই হয়েছে। নম্বর পেতে একটি প্ল্যান বেছে নিন।</string>
+    <string name="number_being_set_up">আপনার নম্বর চালু করা হচ্ছে। কয়েক মিনিট লাগবে।</string>
+    <string name="business_individual">ব্যক্তি</string>
+    <string name="business_proprietorship">একক মালিকানা</string>
+    <string name="business_private_limited">Private limited company</string>
+    <string name="business_llp">LLP</string>
+    <string name="business_partnership">অংশীদারি</string>
+    <string name="business_public_limited">Public limited company</string>
+    <string name="business_trust">ট্রাস্ট</string>
+    <string name="business_society">সোসাইটি</string>
+    <string name="business_huf">Hindu undivided family (HUF)</string>
+    <string name="business_government">সরকারি</string>
 </resources>

@@ -11,6 +11,8 @@ after the call is best effort and never raises into the call:
 - `run_tool`:      POST /internal/calls/{id}/tools/{name}; on any failure a short
                    fallback line with status "failed".
 - `lookup_line`:   GET /internal/lines/by-number/{digits} -> line or None.
+- `phone_number`:  GET /internal/phone-number?tenant_id= -> the business's own
+                   Vobiz number and sub-account keys. Raises BackendError.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from typing import Any
 
 import httpx
 
+from call_engine import vobiz
 from call_engine.runtime import tool_fallback_line
 
 log = logging.getLogger("call_engine")
@@ -149,6 +152,33 @@ class BackendClient:
         if not isinstance(data, dict) or not data.get("agent_id"):
             return None
         return data
+
+    async def phone_number(self, tenant_id: str) -> dict[str, Any]:
+        """The business's own number.
+
+        {"status": "ready", "caller_id": "+91...", "account": vobiz.Account},
+        {"status": "blocked", "reason": "..."} before its identity check has
+        passed, or {"status": "none"} when it never asked for one.
+        """
+        try:
+            resp = await self._http().get("/internal/phone-number", params={"tenant_id": tenant_id})
+        except httpx.HTTPError as exc:
+            raise BackendError(502, f"backend unreachable: {exc.__class__.__name__}") from exc
+        if resp.status_code == 404:  # a backend from before self-serve numbers
+            return {"status": "none"}
+        if resp.status_code >= 400:
+            raise BackendError(502, f"phone number lookup refused: {resp.status_code}")
+        try:
+            data = resp.json()
+            state = data.get("status")
+            if state == "ready":
+                account = vobiz.Account(str(data["auth_id"]), str(data["auth_token"]))
+                return {"status": "ready", "caller_id": str(data["caller_id"]), "account": account}
+        except (ValueError, KeyError, AttributeError) as exc:
+            raise BackendError(502, "backend sent a phone number it cannot use") from exc
+        if state == "blocked":
+            return {"status": "blocked", "reason": str(data.get("reason") or "the phone number is not ready")}
+        return {"status": "none"}
 
     # ---- during and after the call -------------------------------------------------
 

@@ -90,8 +90,9 @@ async def test_play_purchase_unlocks_calls_and_rents_a_number(
     assert paid.status_code == 200
     body = paid.json()
     assert body["plan_id"] == "vyapar"
-    assert body["assigned_did"]
-    assert body["provision"]["status"] == "assigned"
+    # No number is rented before the business has verified itself.
+    assert body["assigned_did"] is None
+    assert body["provision"]["status"] == "not_started"
 
     again = await client.post(
         "/billing/play/verify",
@@ -99,7 +100,7 @@ async def test_play_purchase_unlocks_calls_and_rents_a_number(
         headers=auth_headers,
     )
     assert again.status_code == 200
-    assert again.json()["assigned_did"] == body["assigned_did"]
+    assert again.json()["assigned_did"] is None
 
     call = await client.post(
         "/voice-agents/calls",
@@ -130,7 +131,7 @@ async def test_apple_purchase_is_accepted(client, auth_headers, current_actor, d
     )
     assert resp.status_code == 200
     assert resp.json()["plan_id"] == "personal"
-    assert resp.json()["assigned_did"]
+    assert resp.json()["provision"]["status"] == "not_started"
 
 
 def test_play_product_mismatch_is_rejected():
@@ -305,5 +306,5 @@ async def test_vobiz_without_credentials_fails_closed(monkeypatch):
     monkeypatch.setattr(settings, "vobiz_auth_id", "")
     monkeypatch.setattr(settings, "vobiz_auth_token", "")
     with pytest.raises(HTTPException) as err:
-        await VobizClient().rent_india_number("tenant-1")
+        await VobizClient().find_number("tenant-1")
     assert err.value.status_code == 503

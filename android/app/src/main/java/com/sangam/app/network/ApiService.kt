@@ -385,6 +385,15 @@ interface SangamOnboardingApi {
     @DELETE("/onboarding/compliance/account/{userId}")
     suspend fun deleteAccount(@Path("userId") userId: String): Map<String, Any>
 
+    @GET("/onboarding/phone")
+    suspend fun phoneStatus(): Map<String, Any>
+
+    @POST("/onboarding/phone")
+    suspend fun startPhoneCheck(@Body request: Map<String, String>): Map<String, Any>
+
+    @POST("/onboarding/phone/retry")
+    suspend fun retryPhoneCheck(@Body request: Map<String, String> = emptyMap()): Map<String, Any>
+
     @GET("/billing/plans")
     suspend fun billingPlans(): Map<String, Any>
 
