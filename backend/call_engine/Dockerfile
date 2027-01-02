@@ -13,5 +13,8 @@ RUN pip install --no-cache-dir -r /srv/call_engine/requirements.txt
 # agent_brain must exist (the deploy script checks for agent_brain/__init__.py).
 COPY agent_brain /srv/agent_brain
 COPY call_engine /srv/call_engine
+# The app only reads its own files, so it does not need to own them.
+RUN useradd --system --uid 10001 --create-home app
+USER app
 # Cloud Run sets PORT; 8080 locally.
 CMD ["sh", "-c", "exec uvicorn call_engine.server:app --host 0.0.0.0 --port ${PORT:-8080}"]

@@ -5,7 +5,10 @@ What these pin: with no approved plan a business cannot draft an agent, use
 admin can approve a plan, and an expired one counts as none; and the agent
 rings a phone only after that phone was read a code that came back.
 """
+import json
+import uuid
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
@@ -121,3 +124,150 @@ async def test_agent_rings_a_phone_only_after_its_code_came_back(
     r = await client.post(base, json=phone, headers=auth_headers)
     assert r.status_code == 200, r.text
     assert placed[-1]["agent_id"] == agent["id"] and placed[-1]["to"] == "+919812345678"
+
+
+async def test_document_reading_and_agent_steps_need_a_plan(
+    client, auth_headers, tenant, db_session, owned_workflow
+):
+    vendor = (await client.post("/vendors", json={"name": "Meridian"}, headers=auth_headers)).json()
+
+    async def both():
+        upload = await client.post(f"/vendors/{vendor['id']}/documents", headers=auth_headers,
+                                   files={"file": ("licence.pdf", b"%PDF-1.4 x", "application/pdf")})
+        step = await client.post(f"/autonomous/execute/{owned_workflow.id}", headers=auth_headers)
+        return [upload.status_code, step.status_code]
+
+    assert await both() == [403, 403]
+    await _approve(db_session, tenant)
+    assert await both() == [201, 200]
+
+
+class _Socket:
+    def __init__(self):
+        self.sent, self.accepted, self.closed = [], False, None
+
+    async def accept(self):
+        self.accepted = True
+
+    async def close(self, code=1000):
+        self.closed = code
+
+    async def send_text(self, text):
+        self.sent.append(json.loads(text))
+
+
+async def test_socket_transcription_needs_a_plan(monkeypatch):
+    from app.core import sarvam
+    from app.core.streaming import StreamManager
+
+    calls = []
+
+    async def transcribe(self, **kw):
+        calls.append(kw)
+        return SimpleNamespace(transcript="hello", language_code="en-IN")
+
+    monkeypatch.setattr(sarvam.SarvamAI, "speech_to_text", transcribe)
+    manager, ws = StreamManager(), _Socket()
+    assert await manager.connect(ws, "actor-1")
+    chunk = json.dumps({"event": "voice_chunk", "data": {"audio": "UklGRg=="}})
+
+    async def answer(value):
+        return value
+
+    await manager.handle_message(ws, chunk)  # no check supplied: refuse
+    await manager.handle_message(ws, chunk, can_transcribe=lambda _a: answer(False))
+    assert calls == [] and [m["event"] for m in ws.sent[1:]] == ["error", "error"]
+    await manager.handle_message(ws, chunk, can_transcribe=lambda _a: answer(True))
+    assert len(calls) == 1 and ws.sent[-1]["event"] == "voice_transcript"
+    await manager.disconnect(ws)
+
+
+async def test_the_main_socket_checks_the_plan(monkeypatch, test_engine, db_session, tenant, current_actor):
+    """The route itself supplies the check, against the database."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.api import ws as ws_api
+
+    checks = []
+
+    async def handle(_ws, _raw, can_subscribe=None, can_transcribe=None):
+        checks.append(await can_transcribe(str(current_actor.id)))
+
+    class Socket(_Socket):
+        headers: dict = {}
+
+        def __init__(self):
+            super().__init__()
+            self.left = 1
+
+        async def receive_text(self):
+            if not self.left:
+                raise ws_api.WebSocketDisconnect()
+            self.left -= 1
+            return "{}"
+
+    async def verified(_token):
+        return {}
+
+    async def linked(_session, _claims):
+        return current_actor
+
+    sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+    monkeypatch.setattr(ws_api, "async_session_factory", sessions)
+    monkeypatch.setattr(ws_api, "verify_access_token_async", verified)
+    monkeypatch.setattr(ws_api, "link_actor", linked)
+    monkeypatch.setattr(ws_api.stream_manager, "handle_message", handle)
+    async with sessions() as s:
+        await ws_api.websocket_endpoint(Socket(), token="t", session=s)
+    await _approve(db_session, tenant)
+    async with sessions() as s:
+        await ws_api.websocket_endpoint(Socket(), token="t", session=s)
+    assert checks == [False, True]
+
+
+async def test_sockets_and_transcription_pace_are_capped_per_person():
+    from app.core.streaming import MAX_SOCKETS_PER_ACTOR, MAX_STT_PER_MINUTE, StreamManager
+
+    manager = StreamManager()
+    sockets = [_Socket() for _ in range(MAX_SOCKETS_PER_ACTOR)]
+    assert all([await manager.connect(s, "a") for s in sockets])
+    extra = _Socket()
+    assert not await manager.connect(extra, "a") and not extra.accepted and extra.closed == 1013
+    assert await manager.connect(_Socket(), "b")
+
+    for i in range(MAX_STT_PER_MINUTE):
+        assert manager.allow_transcription(sockets[i % 2], "AAAA") is None
+    assert manager.allow_transcription(sockets[2], "AAAA") is not None
+    await manager.disconnect(sockets[0])  # reconnecting does not reset the pace
+    assert await manager.connect(extra, "a")
+    assert manager.allow_transcription(extra, "AAAA") is not None
+    for s in [*sockets, extra]:
+        await manager.disconnect(s)
+
+
+async def test_hourly_limits_are_counted_in_the_database(test_engine, monkeypatch):
+    """Two sessions stand in for two instances."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.core import rate_limit
+
+    clock = [7_200_000.0]
+    monkeypatch.setattr(rate_limit.time, "time", lambda: clock[0])
+    sessions = async_sessionmaker(test_engine)
+    key = f"k-{uuid.uuid4()}"
+
+    async def hit():
+        async with sessions() as s:
+            return await rate_limit.shared_allow(s, key, 2, 3600)
+
+    assert [await hit() for _ in range(3)] == [True, True, False]
+    clock[0] += 3600
+    assert await hit() is True
+
+
+async def test_responses_carry_browser_protections(client):
+    for path in ("/health", "/vendors", "/no-such-page"):
+        headers = (await client.get(path)).headers
+        assert headers["x-content-type-options"] == "nosniff"
+        assert headers["x-frame-options"] == "DENY"
+        assert "max-age" in headers["strict-transport-security"]

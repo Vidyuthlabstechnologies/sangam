@@ -10,6 +10,7 @@ from app.db.session import async_session_factory, get_session
 from app.core.oidc import InvalidAccessToken, link_actor, verify_access_token_async, websocket_token
 from app.core.streaming import stream_manager
 from app.core.access import actor_can_access_workflow_id
+from app.models.actor import Actor
 
 logger = logging.getLogger("sangam.ws")
 router = APIRouter()
@@ -40,11 +41,23 @@ async def websocket_endpoint(
         except Exception:
             return False
 
-    await stream_manager.connect(ws, actor_id)
+    async def can_transcribe(connected_actor_id: str) -> bool:
+        try:
+            async with async_session_factory() as check:
+                connected = await check.get(Actor, UUID(connected_actor_id))
+                return connected is not None and await actor_has_plan(check, connected)
+        except Exception:
+            logger.exception("Plan check failed")
+            return False
+
+    if not await stream_manager.connect(ws, actor_id):
+        return
     try:
         while True:
             raw = await ws.receive_text()
-            await stream_manager.handle_message(ws, raw, can_subscribe=can_subscribe)
+            await stream_manager.handle_message(
+                ws, raw, can_subscribe=can_subscribe, can_transcribe=can_transcribe
+            )
     except WebSocketDisconnect:
         await stream_manager.disconnect(ws)
     except Exception as e:
@@ -70,7 +83,8 @@ async def voice_stream_endpoint(
         return
     actor_id = str(actor.id)
     await session.close()
-    await stream_manager.connect(ws, actor_id)
+    if not await stream_manager.connect(ws, actor_id):
+        return
 
     try:
         while True:

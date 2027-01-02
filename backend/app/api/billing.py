@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_actor
 from app.api.onboarding import resolve_tenant
-from app.core import phone_number
+from app.core import phone_number, refunds
 from app.core.billing import (
     PLANS,
     plan_is_active,
@@ -39,6 +39,10 @@ class AppleVerifyRequest(BaseModel):
     product_id: str = Field(..., max_length=64)
     transaction_id: str = Field(..., max_length=128)
     tenant_id: Optional[str] = None
+
+
+class AppleNotification(BaseModel):
+    signedPayload: str = Field(..., max_length=100_000)
 
 
 class ProvisionRequest(BaseModel):
@@ -130,6 +134,20 @@ async def verify_apple(
     actor: Actor = Depends(get_current_actor),
 ) -> dict[str, Any]:
     return await _activate(session, actor, body.tenant_id, "apple", body.product_id, body.transaction_id)
+
+
+@router.post("/apple/notifications", include_in_schema=False)
+async def apple_notifications(
+    body: AppleNotification,
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """App Store Server Notifications (V2). Apple's signature is the authentication."""
+    try:
+        await refunds.apply_apple_notification(session, body.signedPayload)
+    except HTTPException as exc:
+        raise HTTPException(status_code=401, detail="Invalid signature") from exc
+    await session.commit()
+    return {"ok": True}
 
 
 @router.post("/provision-number")

@@ -40,7 +40,7 @@ from app.api.voice_agents import (
     _validate_id,
     _webhook_url,
 )
-from app.core import campaign_engine as engine, phone_number
+from app.core import campaign_engine as engine, phone_number, refunds
 from app.core import dialects
 from app.core import compliance
 from app.core.plan_access import require_tenant_plan
@@ -819,6 +819,12 @@ async def tick_running_campaigns(
     except Exception:
         await session.rollback()
         logger.exception("Phone number refresh failed")
+    # Google Play refunds end the plan they paid for (checked once an hour).
+    try:
+        await refunds.sync_play_refunds_if_due(session)
+    except Exception:
+        await session.rollback()
+        logger.exception("Play refund check failed")
     # DPDP: transcripts past each business's retention are wiped a batch per tick.
     try:
         purged = await compliance.purge_expired(session)

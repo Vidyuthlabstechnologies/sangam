@@ -266,7 +266,8 @@ class ApprovalEngine:
             return False
 
     def _validate_action(self, approval: Approval, actor_id: UUID):
-        if approval.status != ApprovalStatus.PENDING:
+        # An escalated approval is still open: the person it went to has to decide it.
+        if approval.status not in (ApprovalStatus.PENDING, ApprovalStatus.ESCALATED):
             raise ValueError(f"Approval is {approval.status}")
 
         actor_str = str(actor_id)

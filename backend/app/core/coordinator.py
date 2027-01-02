@@ -16,6 +16,7 @@ from app.models.handoff import Handoff
 from app.models.approval import Approval, ApprovalStrategy, ApprovalStatus
 from app.models.exception import ExceptionWorkflow, ExceptionTrigger, ExceptionSeverity
 from app.core.approval_engine import ApprovalEngine
+from app.core.approval_gate import require_approvals_granted
 from app.core.audit import AuditService
 from app.core.safe_eval import safe_evaluate, UnsafeExpressionError
 
@@ -44,6 +45,8 @@ class Coordinator:
     ) -> Workflow:
         if workflow.state in (WorkflowState.COMPLETED, WorkflowState.FAILED):
             raise ValueError(f"Cannot transition workflow in state: {workflow.state}")
+        to_phase = WorkflowPhase(to_phase)  # an agent's decision arrives as plain text
+        await require_approvals_granted(self.session, workflow.id, to_phase)
 
         from_phase = workflow.current_phase
         workflow.current_phase = to_phase

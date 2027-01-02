@@ -40,6 +40,24 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
         return response
 
 
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """Browser protections on every response. A route may set its own value."""
+
+    HEADERS = {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
+        # Browsers ignore this over plain HTTP, so local development is unaffected.
+        "Strict-Transport-Security": "max-age=31536000",
+    }
+
+    async def dispatch(self, request: Request, call_next: Callable):
+        response = await call_next(request)
+        for name, value in self.HEADERS.items():
+            response.headers.setdefault(name, value)
+        return response
+
+
 class RequestLoggingMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Callable):
         start = time.monotonic()
@@ -81,6 +99,9 @@ def is_ai_path(path: str) -> bool:
         return True
     # Dialect voice preview runs paid TTS.
     if path.startswith("/dialects/") and path.endswith("/preview"):
+        return True
+    # An agent deciding a workflow's next step is a paid model call.
+    if path.startswith("/autonomous/execute/"):
         return True
     # Document upload: /vendors/{id}/documents runs paid extraction.
     return path.startswith("/vendors/") and path.endswith("/documents")

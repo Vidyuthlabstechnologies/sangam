@@ -77,7 +77,7 @@ async def interpret_voice_command(
     current_actor: Actor = Depends(get_current_actor),
 ):
     """Transcribe and classify a spoken instruction. Commits nothing."""
-    audio = await file.read()
+    audio = await file.read(MAX_AUDIO_BYTES + 1)
     if not audio:
         raise HTTPException(status_code=400, detail="Empty audio upload")
     if len(audio) > MAX_AUDIO_BYTES:

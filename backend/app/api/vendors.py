@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_actor
+from app.api.plan_access import require_actor_plan
 from app.core.access import org_column_match
 from app.core.document_intelligence import DocumentIntelligence
 from app.db.session import get_session
@@ -197,7 +198,12 @@ async def list_vendor_documents(
     return [_document_out(d) for d in result.scalars().all()]
 
 
-@router.post("/{vendor_id}/documents", response_model=DocumentOut, status_code=201)
+@router.post(
+    "/{vendor_id}/documents",
+    response_model=DocumentOut,
+    status_code=201,
+    dependencies=[Depends(require_actor_plan)],  # extraction is a paid model call
+)
 async def upload_vendor_document(
     vendor_id: UUID,
     file: UploadFile = File(...),
@@ -215,7 +221,7 @@ async def upload_vendor_document(
     """
     vendor = await _get_vendor_or_404(session, vendor_id, current_actor)
 
-    file_bytes = await file.read()
+    file_bytes = await file.read(MAX_DOCUMENT_BYTES + 1)
     if not file_bytes:
         raise HTTPException(status_code=400, detail="Uploaded file is empty")
     if len(file_bytes) > MAX_DOCUMENT_BYTES:
