@@ -98,6 +98,19 @@ class SmallPhoneLargeFontScreenshotTest : ScreenshotBase("small_320dp_font130", 
 
 @Config(application = Application::class, qualifiers = "w360dp-h3600dp-xhdpi", sdk = [34])
 class RegularPhoneScreenshotTest : ScreenshotBase("regular_360dp", 1.0f) {
+    @Test fun campaignStartsInSimulation() {
+        compose.setContent { SangamTheme(darkTheme = false) { CampaignsScreen() } }
+        val create = compose.activity.getString(com.sangam.app.R.string.new_campaign)
+        compose.waitUntil(15000) {
+            compose.onAllNodes(hasText(create) and isEnabled() and hasClickAction()).fetchSemanticsNodes().size == 1
+        }
+        compose.onNodeWithText(create).performClick()
+        compose.onNode(isToggleable() and isOn()).assertExists()
+        compose.onNodeWithText(compose.activity.getString(com.sangam.app.R.string.calls_at_once, 1)).assertExists()
+        compose.onNodeWithText(compose.activity.getString(com.sangam.app.R.string.try_a_simulation_no_real_calls))
+            .assertIsNotEnabled()
+    }
+
     @Test fun voiceAgentSetupReviewAndBack() {
         compose.setContent { SangamTheme(darkTheme = false) { ReceptionistScreen(onBack = {}) } }
         val preview = compose.activity.getString(com.sangam.app.R.string.desk_preview)

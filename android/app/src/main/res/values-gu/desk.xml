@@ -3,4 +3,7 @@
     <string name="desk_example">અમે પુણેમાં ફોન રિપેર કરીએ છીએ. સોમથી શનિ સવારે ૧૦ થી સાંજે ૭ સુધી.</string>
     <string name="desk_review">જવાબો તપાસો</string>
     <string name="desk_pending">તમારા જવાબની જરૂર છે</string>
+    <string name="owner_billing">પ્લાન અને વપરાશ</string>
+    <string name="owner_minutes">અત્યાર સુધીની કૉલ મિનિટો</string>
+    <string name="owner_expired">સમાપ્ત</string>
 </resources>

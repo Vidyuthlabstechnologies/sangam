@@ -3,4 +3,7 @@
     <string name="desk_example">ਅਸੀਂ ਪੁਣੇ ਵਿੱਚ ਫੋਨ ਠੀਕ ਕਰਦੇ ਹਾਂ। ਸੋਮਵਾਰ ਤੋਂ ਸ਼ਨੀਵਾਰ ਸਵੇਰੇ 10 ਤੋਂ ਸ਼ਾਮ 7 ਵਜੇ।</string>
     <string name="desk_review">ਜਵਾਬ ਜਾਂਚੋ</string>
     <string name="desk_pending">ਤੁਹਾਡੇ ਜਵਾਬ ਦੀ ਲੋੜ ਹੈ</string>
+    <string name="owner_billing">ਪਲਾਨ ਅਤੇ ਵਰਤੋਂ</string>
+    <string name="owner_minutes">ਹੁਣ ਤੱਕ ਦੇ ਕਾਲ ਮਿੰਟ</string>
+    <string name="owner_expired">ਮਿਆਦ ਪੁੱਗੀ</string>
 </resources>

@@ -198,33 +198,17 @@ private fun GoalCard(l: CampaignLiveDto) {
     val c = l.campaign
     val progress by animateFloatAsState(l.progress.toFloat().coerceIn(0f, 1f), animationSpec = tween(800), label = "goal")
     val reached = c.status == "target_reached"
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(112.dp)) {
-                CircularProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.fillMaxSize(),
-                    strokeWidth = 10.dp,
-                    color = if (reached) SuccessGreen else MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                )
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${c.success_count}", fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                    Text(str(R.string.of, c.target_count), style = MaterialTheme.typography.bodyMedium, color = SangamMuted)
-                }
-            }
-            Spacer(Modifier.width(16.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-                Text(c.goal, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                CampaignStatusChip(c)
-                Text(
-                    if (reached) str(R.string.goal_reached_in, formatDuration(l.versus_telecaller?.ai_elapsed_seconds ?: 0))
-                    else str(R.string.lines_contacts, c.concurrency, c.contacts_total),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (reached) SuccessGreen else SangamMuted,
-                )
-            }
-        }
+    OwnerPanel(c.name, c.goal) {
+        CampaignStatusChip(c)
+        Text("${c.success_count} " + str(R.string.of, c.target_count), style = MaterialTheme.typography.headlineMedium)
+        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(),
+            color = OwnerGold, trackColor = Color.White.copy(alpha = 0.18f))
+        Text(
+            if (reached && l.versus_telecaller != null)
+                str(R.string.goal_reached_in, formatDuration(l.versus_telecaller.ai_elapsed_seconds))
+            else str(R.string.lines_contacts, c.concurrency, c.contacts_total),
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
@@ -232,20 +216,22 @@ private fun GoalCard(l: CampaignLiveDto) {
 private fun StatsRow(l: CampaignLiveDto) {
     val c = l.campaign
     val finished = listOf("connected", "no_answer", "busy", "failed").sumOf { c.count(it) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        Stat(str(R.string.on_call), c.count("dialing"), LiveAmber, Modifier.weight(1f))
-        Stat(str(R.string.called), finished, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-        Stat(str(R.string.answered), c.count("connected"), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-        Stat(str(R.string.yes), c.success_count, SuccessGreen, Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun Stat(label: String, value: Int, color: Color, modifier: Modifier) {
-    OutlinedCard(modifier = modifier) {
-        Column(Modifier.padding(vertical = 12.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("$value", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = color)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = SangamMuted, textAlign = TextAlign.Center)
+    val values = listOf(
+        str(R.string.on_call) to c.count("dialing"), str(R.string.called) to finished,
+        str(R.string.answered) to c.count("connected"), str(R.string.yes) to c.success_count,
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        values.chunked(2).forEach { pair ->
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { (label, value) ->
+                    Card(Modifier.weight(1f).fillMaxHeight()) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(value.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
         }
     }
 }

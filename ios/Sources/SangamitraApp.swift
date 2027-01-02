@@ -39,33 +39,39 @@ struct AccessView: View {
     @State private var busy = false
 
     var body: some View {
-        NavigationStack {
+        Group {
             if signedIn {
-                ReceptionistView(api: api) {
+                OwnerTabs(api: api) {
                     try? Auth.auth().signOut()
                     signedIn = false
                     password = ""
                     message = ""
                 }
             } else {
-                Form {
-                    Section("Your AI receptionist") {
-                        TextField("Email", text: $email).keyboardType(.emailAddress)
-                            .textContentType(.emailAddress).textInputAutocapitalization(.never)
-                        SecureField("Password", text: $password).textContentType(.password)
-                        Button("Sign in") { authenticate(create: false) }
-                        Button("Create business account") { authenticate(create: true) }
-                        Button("Send password reset email") {
-                            perform {
-                                try await Auth.auth().sendPasswordReset(withEmail: email)
-                                message = "Check your inbox for a reset link."
+                NavigationStack {
+                    Form {
+                        OwnerHeader(label: "Sangamitra", title: "Your AI receptionist", icon: "waveform",
+                                    detail: "Set up your business, review answers and manage calls.")
+                        Section {
+                            TextField("Email", text: $email).keyboardType(.emailAddress)
+                                .textContentType(.emailAddress).textInputAutocapitalization(.never)
+                            SecureField("Password", text: $password).textContentType(.password)
+                            Button { authenticate(create: false) } label: {
+                                Text("Sign in").frame(maxWidth: .infinity)
+                            }.buttonStyle(.borderedProminent).controlSize(.large)
+                            Button("Create business account") { authenticate(create: true) }
+                            Button("Send password reset email") {
+                                perform {
+                                    try await Auth.auth().sendPasswordReset(withEmail: email)
+                                    message = "Check your inbox for a reset link."
+                                }
                             }
-                        }
-                    }.disabled(busy)
-                    if busy { ProgressView() }
-                    if !message.isEmpty { Text(message) }
-                    Link("Privacy policy", destination: api.base.appendingPathComponent("legal/privacy"))
-                }.navigationTitle("Sangamitra")
+                        }.disabled(busy)
+                        if busy { ProgressView() }
+                        if !message.isEmpty { Text(message) }
+                        Link("Privacy policy", destination: api.base.appendingPathComponent("legal/privacy"))
+                    }.scrollDismissesKeyboard(.interactively)
+                }
             }
         }
     }

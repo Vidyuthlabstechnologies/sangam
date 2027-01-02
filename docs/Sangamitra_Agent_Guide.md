@@ -222,3 +222,11 @@ For every handoff, include the PR and commit, what an owner can now do, checks r
 - Before release, run the iOS target in Xcode, test both platforms with a real keyboard and screen reader, and review translations with native speakers. The iOS setup and some secondary Android messages still use English.
 - The Android and iOS screens added here changed with the move to the signup number and have not been run on a device.
 - The original branch’s debug build and screenshot renders do not cover the screens as they are now.
+
+## 11. Owner screens and plan status
+
+- Guide items 06, 08 and 10. The signed-in business profile now returns optional `plan_id` and `plan_status` alongside cumulative `total_minutes_consumed`. The active, expired and missing states use the stored plan even when a development bypass is enabled. Never infer payment, KYC, number ownership or invoice totals from usage.
+- Android starts new campaigns in simulation with one concurrent call. Changing modes clears consent and resets concurrency. The campaign list distinguishes currently dialling real campaigns from simulations. Inbox sharing includes only matching records. Check the chosen search and filter before exporting.
+- SwiftUI adds Agent, Calls, Campaigns and Business tabs. Calls separate recent attempts and transcripts from callback status updates. Campaigns reads the latest results and can create a persisted simulation with sample contacts. Live creation, CSV import and controls remain Android-only. Minute totals are cumulative. Neither app offers checkout in this change.
+- Roll out the optional profile response first. Roll back the clients independently if needed. No database migration or change to plan enforcement is required.
+- Before release, run `bash ios/check.sh --staging` on macOS. Verify iPhone SE, a large iPhone and iPad with VoiceOver, accessibility text sizes and dark appearance. Check tab state during hosted verification, failure recovery for saving settings, and the callback status after refresh. Complete iOS translation and confirm plan text with native speakers.

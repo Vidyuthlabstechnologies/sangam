@@ -3,7 +3,6 @@ import FirebaseAuth
 
 struct ReceptionistView: View {
     let api: DeskAPI
-    let signOut: () -> Void
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var phase
     @State private var desk: Desk?
@@ -22,7 +21,6 @@ struct ReceptionistView: View {
     @State private var email = Auth.auth().currentUser?.email ?? ""
     @State private var busy = false
     @State private var error = ""
-    @State private var deleting = false
     private let languages = ["hi": "हिन्दी", "en": "English", "kn": "ಕನ್ನಡ", "ta": "தமிழ்", "te": "తెలుగు",
                              "ml": "മലയാളം", "mr": "मराठी", "bn": "বাংলা", "gu": "ગુજરાતી", "pa": "ਪੰਜਾਬੀ", "od": "ଓଡ଼ିଆ"]
 
@@ -40,13 +38,8 @@ struct ReceptionistView: View {
                     activation(current)
                 }
             }
-            Section {
-                if !review && desk?.version != 0 {
-                    Button("Refresh status and questions") { refresh() }
-                }
-                Link("Privacy policy", destination: api.base.appendingPathComponent("legal/privacy"))
-                Button("Sign out", action: signOut)
-                Button("Delete account", role: .destructive) { deleting = true }
+            if !review && desk?.version != 0 {
+                Button("Refresh status and questions") { refresh() }
             }
         }
         .disabled(busy)
@@ -57,16 +50,6 @@ struct ReceptionistView: View {
         .onChange(of: phase) { value in
             // Coming back from the identity check page never proves it passed, so it is read again.
             if value == .active && !review && !busy { refresh() }
-        }
-        .confirmationDialog("Delete your account and business data?", isPresented: $deleting) {
-            Button("Delete permanently", role: .destructive) {
-                perform {
-                    let me: Account = try await api.send("auth/me", method: "GET")
-                    let _: Deleted = try await api.send("onboarding/delete-account/" + me.actor_id, method: "DELETE")
-                    try await Auth.auth().currentUser?.delete()
-                    signOut()
-                }
-            }
         }
     }
 

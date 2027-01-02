@@ -25,7 +25,7 @@ from app.api.dependencies import get_current_actor
 from app.core import composio_router
 from app.core.account_deletion import purge_actor_personal_data, purge_tenant_records
 from app.core import legal_content
-from app.core.plan_access import PLAN_NEEDED
+from app.core.plan_access import PLAN_NEEDED, plan_is_approved
 from app.core.tenants import TenantService
 from app.core.onboarding_engine import (
     BUSINESS_TAXONOMY,
@@ -461,6 +461,9 @@ async def get_my_business(
 ) -> Dict[str, Any]:
     tenant = await TenantService(session).get_or_create(str(actor.id), owner_actor_id=actor.id, business_name=actor.name)
     out = TenantService.serialize(tenant)
+    # Report the recorded plan independently of development bypasses and provider KYC.
+    out["plan_id"] = tenant.plan_id
+    out["plan_status"] = "active" if plan_is_approved(tenant) else ("expired" if tenant.plan_id else "none")
     await session.commit()
     return out
 

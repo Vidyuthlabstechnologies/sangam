@@ -52,7 +52,7 @@ object FakeBackend {
         path == "/receptionist/preview" && method == "POST" ->
             """{"business_name":"Test Clinic","language":"en","facts":[{"label":"Services","value":"Dental care"}],"warnings":[],"questions":[]}"""
         path == "/receptionist" -> """{"state":"new","version":0}"""
-        path == "/onboarding/business/me" -> """{"tenant_id":"t1","status":"ACTIVE","assigned_did":"+918041234567","business_name":"Ramesh Traders","gstin":"29ABCDE1234F1Z5","primary_language":"kn-IN","dlt_entity_id":null,"caller_id":null,"retention_days":90}"""
+        path == "/onboarding/business/me" -> """{"tenant_id":"t1","status":"ACTIVE","assigned_did":"+918041234567","business_name":"Ramesh Traders","gstin":"29ABCDE1234F1Z5","primary_language":"kn-IN","dlt_entity_id":null,"caller_id":null,"plan_id":"starter","plan_status":"active","total_minutes_consumed":124.5,"retention_days":90}"""
         path == "/onboarding/agent/me" -> """{"business_name":"Ramesh Traders","greeting":"Namaskara, Ramesh Traders.","status":"READY"}"""
         path == "/onboarding/phone" -> """{"status":"ready","number":"+918041234567","failed_documents":[]}"""
         path == "/billing/plans" -> """{"charge_first":true,"stores":["play","apple"],"plans":[{"product_id":"vyapar","name":"Vyapar Starter","days":30,"price_inr":2499,"kind":"subscription"}]}"""

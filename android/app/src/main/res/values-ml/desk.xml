@@ -3,4 +3,7 @@
     <string name="desk_example">പുണെയിൽ ഫോണുകൾ നന്നാക്കുന്നു. തിങ്കൾ മുതൽ ശനി വരെ രാവിലെ 10 മുതൽ വൈകിട്ട് 7 വരെ.</string>
     <string name="desk_review">മറുപടികൾ പരിശോധിക്കുക</string>
     <string name="desk_pending">നിങ്ങളുടെ മറുപടി വേണം</string>
+    <string name="owner_billing">പ്ലാനും ഉപയോഗവും</string>
+    <string name="owner_minutes">ഇതുവരെയുള്ള കോൾ മിനിറ്റുകൾ</string>
+    <string name="owner_expired">കാലാവധി കഴിഞ്ഞു</string>
 </resources>

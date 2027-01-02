@@ -3,4 +3,7 @@
     <string name="desk_example">We repair phones in Pune. Open Mon–Sat, 10 am to 7 pm.</string>
     <string name="desk_review">Review the answers</string>
     <string name="desk_pending">Needs your answer</string>
+    <string name="owner_billing">Plan and usage</string>
+    <string name="owner_minutes">Call minutes to date</string>
+    <string name="owner_expired">Expired</string>
 </resources>

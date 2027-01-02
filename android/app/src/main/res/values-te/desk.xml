@@ -3,4 +3,7 @@
     <string name="desk_example">పుణెలో ఫోన్లు రిపేర్ చేస్తాం. సోమవారం నుంచి శనివారం ఉదయం 10 నుంచి సాయంత్రం 7 వరకు.</string>
     <string name="desk_review">సమాధానాలు పరిశీలించండి</string>
     <string name="desk_pending">మీ సమాధానం అవసరం</string>
+    <string name="owner_billing">ప్లాన్ మరియు వినియోగం</string>
+    <string name="owner_minutes">ఇప్పటివరకు కాల్ నిమిషాలు</string>
+    <string name="owner_expired">గడువు ముగిసింది</string>
 </resources>
