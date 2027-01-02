@@ -59,3 +59,6 @@ desktop.ini
 .remember/logs/
 .neon
 .env.local
+
+# launch.ps1 rollback state and smoke reports (no secrets)
+deploy/launch/.state/

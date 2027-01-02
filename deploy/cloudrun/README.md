@@ -49,6 +49,16 @@ pwsh -File .\deploy\cloudrun\deploy.ps1
 
 Each run is idempotent: the instance, database, user, secrets and scheduler job are created once and kept.
 
+## Staging and candidates
+
+`deploy/launch/launch.ps1` drives this script for a whole launch (see [deploy/launch/README.md](../launch/README.md)). The flags it uses work by hand too:
+
+- `-Stage staging` deploys `sangam-backend-staging`, with its own `sangam_staging` database and user on the same instance, its own `sangam-staging-*` secrets, `USE_FIXTURES=true`, and at most one instance. There is no scheduler job and no GitHub variable. Production must exist first.
+- `-NoTraffic` deploys a new production revision tagged `candidate` with no traffic. Move traffic with `gcloud run services update-traffic sangam-backend --to-revisions <revision>=100 --region asia-south1`.
+- `-NonInteractive` never prompts.
+- Production keeps `-StagingReserve` (4) database connections back for staging. With the defaults that gives 6 per instance instead of 7.
+- Backend keys other than the database, JWT and tick secrets come from `deploy/launch/launch.json`.
+
 ## What the script sets up
 
 - **Cloud SQL** `sangam-pg`: Postgres 17, Enterprise edition, zonal, 10 GB SSD that grows by itself, daily backups at 02:30 IST, 7 days of point-in-time recovery, deletion protection, TLS required, `max_connections=100`. It has a public IP with no authorized networks, so only the Cloud SQL connector (Cloud Run, `cloud-sql-proxy`) can reach it, after an IAM check.

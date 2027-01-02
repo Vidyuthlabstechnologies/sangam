@@ -29,13 +29,19 @@ async def purge_tenant_records(session: AsyncSession, tenant_id: str) -> List[st
     is deleted there is no purpose left for any of it, so it goes, along with
     the agent bindings that would let the tenant id place calls again.
     """
+    from app.models.agent_version import AgentVersion
+    from app.models.business_setup import BusinessSetup
     from app.models.campaign import CallCampaign, CampaignContact, DoNotCallEntry
+    from app.models.phone_verification import PhoneVerification
+    from app.models.dialect import DialectCorpusSample, DialectObservation
     from app.models.samvaad import SamvaadAgentBinding, SamvaadCallAttempt
     from app.models.sangamitra_release import AiSafetyReportModel, ComposioExecutionLogModel, StorePurchaseModel
 
     deleted: List[str] = []
     campaign_ids = select(CallCampaign.id).where(CallCampaign.tenant_id == tenant_id)
     steps = (
+        ("agent_versions", delete(AgentVersion).where(AgentVersion.tenant_id == tenant_id)),
+        ("business_setup", delete(BusinessSetup).where(BusinessSetup.tenant_id == tenant_id)),
         ("campaign_contacts", delete(CampaignContact).where(CampaignContact.campaign_id.in_(campaign_ids))),
         ("campaigns", delete(CallCampaign).where(CallCampaign.tenant_id == tenant_id)),
         ("call_records", delete(SamvaadCallAttempt).where(SamvaadCallAttempt.tenant_id == tenant_id)),
@@ -45,11 +51,18 @@ async def purge_tenant_records(session: AsyncSession, tenant_id: str) -> List[st
         ("ai_safety_reports", delete(AiSafetyReportModel).where(AiSafetyReportModel.tenant_id == tenant_id)),
         ("voice_callbacks", delete(VoiceCallback).where(VoiceCallback.tenant_id == tenant_id)),
         ("store_purchases", delete(StorePurchaseModel).where(StorePurchaseModel.tenant_id == tenant_id)),
+        ("verified_phones", delete(PhoneVerification).where(PhoneVerification.tenant_id == tenant_id)),
+        ("dialect_observations", delete(DialectObservation).where(DialectObservation.tenant_id == tenant_id)),
+        ("dialect_corpus", delete(DialectCorpusSample).where(DialectCorpusSample.tenant_id == tenant_id)),
     )
     for label, stmt in steps:
         result = await session.execute(stmt)
         if (getattr(result, "rowcount", 0) or 0) > 0:
             deleted.append(label)
+    # App connections: removed at Composio too, so no token outlives the business.
+    from app.core.connectors.service import purge_tenant as purge_connectors
+
+    deleted.extend(await purge_connectors(session, tenant_id))
     return deleted
 
 

@@ -144,3 +144,16 @@ class ObjectStore:
 
 
 object_store = ObjectStore()
+
+
+def _remove_sync(client, bucket: str, key: str) -> None:
+    client.remove_object(bucket, key)
+
+
+async def delete_object(key: Optional[str], store: Optional[ObjectStore] = None) -> None:
+    """Remove one stored object. Missing storage or key is a no-op."""
+    store = store or object_store
+    if not key or not store.enabled:
+        return
+    client = store._client or store.build_client()
+    await asyncio.to_thread(_remove_sync, client, store.bucket or "", key)

@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Agent list -->
+    <string name="agents_title">My agents</string>
+    <string name="agents_create">Create an agent</string>
+    <string name="agents_empty_title">No agents yet</string>
+    <string name="agents_empty_body">An agent answers or makes calls for your business in your language. Tell it about your business in a few lines and it is ready to test in a minute.</string>
+    <string name="agents_load_action">load your agents</string>
+    <string name="agents_status_live">Live</string>
+    <string name="agents_status_draft">Draft</string>
+    <string name="agents_row_meta">%1$s · %2$s</string>
+
+    <!-- Directions -->
+    <string name="agents_dir_inbound">Answers calls</string>
+    <string name="agents_dir_outbound">Makes calls</string>
+    <string name="agents_dir_both">Answers and makes calls</string>
+    <string name="agents_dir_inbound_sub">Picks up when customers call your number</string>
+    <string name="agents_dir_outbound_sub">Calls your customers for you</string>
+    <string name="agents_dir_both_sub">Does both</string>
+
+    <!-- Job templates (used when the server has no list yet) -->
+    <string name="agents_tpl_receptionist">Receptionist</string>
+    <string name="agents_tpl_receptionist_sub">Answers questions, takes messages, books visits</string>
+    <string name="agents_tpl_lead_qualifier">Lead qualifier</string>
+    <string name="agents_tpl_lead_qualifier_sub">Calls new enquiries and finds out who is serious</string>
+    <string name="agents_tpl_appointment">Appointments</string>
+    <string name="agents_tpl_appointment_sub">Books, moves and reminds about appointments</string>
+    <string name="agents_tpl_collections">Payment reminders</string>
+    <string name="agents_tpl_collections_sub">Politely reminds customers about dues</string>
+    <string name="agents_tpl_survey">Feedback survey</string>
+    <string name="agents_tpl_survey_sub">Asks customers a few short questions</string>
+    <string name="agents_tpl_order_status">Order status</string>
+    <string name="agents_tpl_order_status_sub">Tells customers where their order is</string>
+    <string name="agents_tpl_custom">Something else</string>
+    <string name="agents_tpl_custom_sub">You describe the job in your own words</string>
+
+    <!-- Builder: steps -->
+    <string name="agents_new_title">New agent</string>
+    <string name="agents_edit_title">Edit agent</string>
+    <string name="agents_step_describe">1. Describe</string>
+    <string name="agents_step_review">2. Review</string>
+    <string name="agents_step_test">3. Test and go live</string>
+    <string name="agents_more">More</string>
+    <string name="agents_load_one_action">load this agent</string>
+
+    <!-- Builder: step 1 -->
+    <string name="agents_describe_label">Describe your business and what the agent should do</string>
+    <string name="agents_describe_hint">For example: We are a dental clinic in Indiranagar, open 10 am to 8 pm. Consultation is Rs 500. Answer questions and book visits.</string>
+    <string name="agents_describe_too_short">Write a few more words so the agent knows your business.</string>
+    <string name="agents_job">What job should it do?</string>
+    <string name="agents_direction">Calls</string>
+    <string name="agents_language">Language</string>
+    <string name="agents_write_my_agent">Write my agent</string>
+    <string name="agents_writing">Writing your agent…</string>
+    <string name="agents_write_myself">Skip, I will write it myself</string>
+    <string name="agents_draft_action">write the agent</string>
+    <string name="agents_rewrite_note">Writing again replaces the instructions, opening line and facts on the next step.</string>
+
+    <!-- Builder: step 2 -->
+    <string name="agents_name">Agent name</string>
+    <string name="agents_instructions">Instructions</string>
+    <string name="agents_instructions_help">What the agent does, in plain words. It follows these on every call.</string>
+    <string name="agents_greeting">Greeting when it answers</string>
+    <string name="agents_first_line">First line when it calls</string>
+    <string name="agents_opening_help">Leave empty to use the standard opening in the chosen language.</string>
+    <string name="agents_opening_not_ai">This line does not say it is an AI assistant. Callers must be told, so Sangamitra will add that in front.</string>
+    <string name="agents_facts">Facts</string>
+    <string name="agents_facts_help">Prices, timings, addresses. The agent says these exactly, and it will not make up any other numbers.</string>
+    <string name="agents_fact_label">What</string>
+    <string name="agents_fact_value">Exactly what to say</string>
+    <string name="agents_fact_add">Add a fact</string>
+    <string name="agents_fact_remove">Remove this fact</string>
+    <string name="agents_knowledge">More about your business</string>
+    <string name="agents_knowledge_help">FAQs, menu, policies. The agent looks things up here during a call.</string>
+    <string name="agents_transfer">Hand over to this number</string>
+    <string name="agents_transfer_help">When a caller asks for a person. Leave empty and the agent offers a callback instead.</string>
+    <string name="agents_transfer_invalid">This does not look like a phone number.</string>
+    <string name="agents_handover">When to hand over</string>
+    <string name="agents_handover_hint">For example: complaints, refunds, anything about a doctor\'s advice</string>
+    <string name="agents_record">Record calls</string>
+    <string name="agents_record_help">The agent tells callers the call is recorded.</string>
+    <string name="agents_voice">Voice</string>
+    <string name="agents_voice_default">Standard voice for this language</string>
+    <string name="agents_voice_choose">Choose voice</string>
+    <string name="agents_connectors">Apps it can use</string>
+    <string name="agents_connectors_help">Let the agent book in your calendar or add leads to your sheet during calls.</string>
+    <string name="agents_connectors_none">No apps connected yet. Connect them in Connectors.</string>
+    <string name="agents_connect_in_connectors">Connect in Connectors</string>
+    <string name="agents_save_continue">Save and continue</string>
+    <string name="agents_name_required">Give the agent a name and instructions.</string>
+
+    <!-- Builder: step 3 -->
+    <string name="agents_save">Save changes</string>
+    <string name="agents_saving">Saving…</string>
+    <string name="agents_saved">Saved</string>
+    <string name="agents_unsaved">You have changes that are not saved yet.</string>
+    <string name="agents_save_action">save the agent</string>
+    <string name="agents_test_heading">Try it before customers do</string>
+    <string name="agents_test_in_app">Test in the app</string>
+    <string name="agents_test_in_app_sub">Talk to it with your phone\'s microphone</string>
+    <string name="agents_call_me">Call my phone</string>
+    <string name="agents_call_me_sub">The agent rings you like a real call</string>
+    <string name="agents_call_me_title">Call my phone</string>
+    <string name="agents_call_me_body">The agent will call this number in a few seconds.</string>
+    <string name="agents_code_title">Enter the code</string>
+    <string name="agents_code_body">We are calling this number to read out a 6-digit code.</string>
+    <string name="agents_code_label">Code</string>
+    <string name="agents_code_confirm">Verify and call</string>
+    <string name="agents_phone">Phone number</string>
+    <string name="agents_call_now">Call now</string>
+    <string name="agents_calling_you">Your phone will ring in a few seconds.</string>
+    <string name="agents_call_engine_not_ready">Phone calls are not switched on yet. Test in the app for now.</string>
+    <string name="agents_call_me_action">place the call</string>
+    <string name="agents_chat_heading">Quick test by typing</string>
+    <string name="agents_chat_help">Type what a customer would say. Grey lines show what the agent did.</string>
+    <string name="agents_chat_hint">Type as a customer…</string>
+    <string name="agents_chat_send">Send</string>
+    <string name="agents_chat_restart">Start over</string>
+    <string name="agents_chat_action">get a reply</string>
+    <string name="agents_chat_you">Customer</string>
+    <string name="agents_chat_agent">Agent</string>
+    <string name="agents_tool_line">Used %1$s: %2$s</string>
+    <string name="agents_action_transfer">The agent would hand this call to a person now.</string>
+    <string name="agents_action_end">The agent ended the call.</string>
+    <string name="agents_go_live">Go live</string>
+    <string name="agents_going_live">Going live…</string>
+    <string name="agents_live_now">This agent is live. Changes you save go live straight away.</string>
+    <string name="agents_go_live_help">When it is live it can take real calls on your lines and campaigns.</string>
+    <string name="agents_publish_action">put the agent live</string>
+    <string name="agents_delete">Delete agent</string>
+    <string name="agents_delete_title">Delete this agent?</string>
+    <string name="agents_delete_body">It stops taking calls. Its past calls stay in your call history.</string>
+    <string name="agents_delete_confirm">Delete</string>
+    <string name="agents_delete_action">delete the agent</string>
+
+    <!-- Live test screen -->
+    <string name="agents_test_title">Test your agent</string>
+    <string name="agents_test_tap_to_start">Tap to start talking</string>
+    <string name="agents_test_connecting">Connecting…</string>
+    <string name="agents_test_live">Talking. Speak as a customer would.</string>
+    <string name="agents_test_ended">Test ended</string>
+    <string name="agents_test_start">Start talking</string>
+    <string name="agents_test_hang_up">Hang up</string>
+    <string name="agents_test_mute">Mute</string>
+    <string name="agents_test_unmute">Unmute</string>
+    <string name="agents_test_by_typing">Test by typing</string>
+    <string name="agents_test_by_voice">Test by voice</string>
+    <string name="agents_test_mic_needed">Allow the microphone to talk to your agent.</string>
+    <string name="agents_test_failed">Could not connect to the agent. Check your internet and try again, or test by typing.</string>
+    <string name="agents_test_not_ready">Voice tests are not switched on yet. Test by typing for now.</string>
+    <string name="agents_test_sign_in">Please sign in again.</string>
+    <string name="agents_test_mic_unavailable">The microphone is busy or not available.</string>
+    <string name="agents_test_empty">What you and the agent say shows here.</string>
+    <string name="agents_test_preview_voice">Preview: this plays a sample conversation without sound.</string>
+</resources>

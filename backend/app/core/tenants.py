@@ -126,6 +126,8 @@ class TenantService:
             "retention_days": tenant.retention_days or 90,
             "plan_id": tenant.plan_id,
             "plan_valid_until": tenant.plan_valid_until.isoformat() if tenant.plan_valid_until else None,
+            "call_provider": tenant.call_provider or "samvaad",
+            "dialect_training_opt_in": bool(tenant.dialect_training_opt_in),
         }
 
     async def record_usage(self, tenant_id: str, duration_seconds: int) -> None:

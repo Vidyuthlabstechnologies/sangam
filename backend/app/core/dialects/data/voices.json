@@ -1,0 +1,5103 @@
+{
+ "about": "Sarvam Bulbul voices mapped to dialect variants. Documented attributes from docs.sarvam.ai (read 2026-12-07); measurements from scripts/dialect_voice_lab.py. Bulbul voices are not documented as regional: picks match measured rate, pitch movement, pronunciation of the variant's words and documented style to what each variant needs. Audition before launch.",
+ "catalogue": {
+  "v3": {
+   "shubh": {
+    "gender": "male",
+    "style": "confident, bold",
+    "tier": 2,
+    "default": true,
+    "recommended_by_sarvam_for": [
+     "hi-IN",
+     "te-IN",
+     "kn-IN"
+    ],
+    "median_f0_hz": 110.0,
+    "relative_rate": {
+     "te-IN": 1.154,
+     "hi-IN": 1.303,
+     "kn-IN": 1.154,
+     "ta-IN": 1.14,
+     "en-IN": 1.243
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.715,
+      "f0_hz": 109.109,
+      "f0_spread_hz": 42.055,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 9.199,
+      "f0_hz": 127.215,
+      "f0_spread_hz": 65.929,
+      "cer": 0.05,
+      "regional_words_kept": 0.889
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.629,
+      "f0_hz": 105.457,
+      "f0_spread_hz": 39.562,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.695,
+      "f0_hz": 109.955,
+      "f0_spread_hz": 41.826,
+      "cer": 0.0,
+      "regional_words_kept": 1.0
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 16.149,
+      "f0_hz": 115.22,
+      "f0_spread_hz": 46.364,
+      "cer": 0.034,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "aditya": {
+    "gender": "male",
+    "style": "modern, crisp",
+    "tier": 3,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 105.4,
+    "relative_rate": {
+     "te-IN": 0.894,
+     "hi-IN": 1.013,
+     "kn-IN": 1.037,
+     "ta-IN": 1.067,
+     "en-IN": 0.965
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.204,
+      "f0_hz": 101.712,
+      "f0_spread_hz": 47.388,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.149,
+      "f0_hz": 115.062,
+      "f0_spread_hz": 60.51,
+      "cer": 0.099,
+      "regional_words_kept": 0.667
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.955,
+      "f0_hz": 102.49,
+      "f0_spread_hz": 42.672,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.199,
+      "f0_hz": 105.41,
+      "f0_spread_hz": 54.984,
+      "cer": 0.093,
+      "regional_words_kept": 1.0
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 12.541,
+      "f0_hz": 109.279,
+      "f0_spread_hz": 52.976,
+      "cer": 0.027,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "rahul": {
+    "gender": "male",
+    "style": "deep, authoritative",
+    "tier": 2,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 140.6,
+    "relative_rate": {
+     "te-IN": 0.951,
+     "hi-IN": 0.95,
+     "kn-IN": 0.928,
+     "ta-IN": 0.984,
+     "en-IN": 0.915
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.533,
+      "f0_hz": 134.5,
+      "f0_spread_hz": 53.134,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.707,
+      "f0_hz": 140.615,
+      "f0_spread_hz": 56.334,
+      "cer": 0.106,
+      "regional_words_kept": 1.0
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.331,
+      "f0_hz": 137.296,
+      "f0_spread_hz": 58.912,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.643,
+      "f0_hz": 149.527,
+      "f0_spread_hz": 79.645,
+      "cer": 0.153,
+      "regional_words_kept": 0.889
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 11.887,
+      "f0_hz": 155.415,
+      "f0_spread_hz": 62.733,
+      "cer": 0.046,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "rohan": {
+    "gender": "male",
+    "style": "confident, bold",
+    "tier": null,
+    "recommended_by_sarvam_for": [
+     "ta-IN"
+    ],
+    "median_f0_hz": 169.1,
+    "relative_rate": {
+     "te-IN": 1.125,
+     "hi-IN": 1.085,
+     "kn-IN": 1.021,
+     "ta-IN": 0.981,
+     "en-IN": 1.0
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.545,
+      "f0_hz": 167.121,
+      "f0_spread_hz": 83.137,
+      "cer": 0.092,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.656,
+      "f0_hz": 192.798,
+      "f0_spread_hz": 95.538,
+      "cer": 0.014,
+      "regional_words_kept": 0.889
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.863,
+      "f0_hz": 165.759,
+      "f0_spread_hz": 79.3,
+      "cer": 0.187,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.617,
+      "f0_hz": 169.093,
+      "f0_spread_hz": 77.077,
+      "cer": 0.147,
+      "regional_words_kept": 0.889
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 12.992,
+      "f0_hz": 182.161,
+      "f0_spread_hz": 108.589,
+      "cer": 0.023,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "amit": {
+    "gender": "male",
+    "style": "steady, trustworthy",
+    "tier": 2,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 129.1,
+    "relative_rate": {
+     "te-IN": 1.01,
+     "hi-IN": 1.01,
+     "kn-IN": 1.046,
+     "ta-IN": 1.267,
+     "en-IN": 0.886
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.879,
+      "f0_hz": 127.326,
+      "f0_spread_hz": 45.327,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.131,
+      "f0_hz": 139.566,
+      "f0_spread_hz": 49.801,
+      "cer": 0.113,
+      "regional_words_kept": 1.0
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.007,
+      "f0_hz": 124.126,
+      "f0_spread_hz": 46.382,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 8.551,
+      "f0_hz": 134.269,
+      "f0_spread_hz": 53.542,
+      "cer": 0.067,
+      "regional_words_kept": 0.667
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 11.51,
+      "f0_hz": 129.092,
+      "f0_spread_hz": 48.955,
+      "cer": 0.038,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "dev": {
+    "gender": "male",
+    "style": "casual, relatable",
+    "tier": 3,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 204.5,
+    "relative_rate": {
+     "te-IN": 0.971,
+     "hi-IN": 1.084,
+     "kn-IN": 0.997,
+     "ta-IN": 0.958,
+     "en-IN": 1.033
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.652,
+      "f0_hz": 198.664,
+      "f0_spread_hz": 97.851,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.652,
+      "f0_hz": 230.908,
+      "f0_spread_hz": 94.832,
+      "cer": 0.035,
+      "regional_words_kept": 0.667
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.726,
+      "f0_hz": 204.488,
+      "f0_spread_hz": 105.385,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.467,
+      "f0_hz": 195.807,
+      "f0_spread_hz": 102.386,
+      "cer": 0.107,
+      "regional_words_kept": 0.778
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 13.419,
+      "f0_hz": 229.782,
+      "f0_spread_hz": 105.412,
+      "cer": 0.034,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "ratan": {
+    "gender": "male",
+    "style": "rich, mature",
+    "tier": 2,
+    "recommended_by_sarvam_for": [
+     "en-IN",
+     "te-IN",
+     "kn-IN",
+     "ta-IN"
+    ],
+    "median_f0_hz": 123.7,
+    "relative_rate": {
+     "te-IN": 1.111,
+     "hi-IN": 1.223,
+     "kn-IN": 1.093,
+     "ta-IN": 1.18,
+     "en-IN": 1.128
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.466,
+      "f0_hz": 123.745,
+      "f0_spread_hz": 65.813,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 8.631,
+      "f0_hz": 141.329,
+      "f0_spread_hz": 62.129,
+      "cer": 0.078,
+      "regional_words_kept": 0.667
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.277,
+      "f0_hz": 110.299,
+      "f0_spread_hz": 63.992,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.966,
+      "f0_hz": 114.236,
+      "f0_spread_hz": 59.157,
+      "cer": 0.16,
+      "regional_words_kept": 0.778
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 14.65,
+      "f0_hz": 141.803,
+      "f0_spread_hz": 69.211,
+      "cer": 0.057,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "varun": {
+    "gender": "male",
+    "style": "deep, dramatic (not for neutral use)",
+    "tier": 1,
+    "exclude": true,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 105.5,
+    "relative_rate": {
+     "te-IN": 0.853,
+     "hi-IN": 0.921,
+     "kn-IN": 0.936,
+     "ta-IN": 0.81,
+     "en-IN": 0.946
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 4.967,
+      "f0_hz": 100.789,
+      "f0_spread_hz": 46.566,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.498,
+      "f0_hz": 105.862,
+      "f0_spread_hz": 41.706,
+      "cer": 0.035,
+      "regional_words_kept": 1.0
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.373,
+      "f0_hz": 103.291,
+      "f0_spread_hz": 58.115,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.466,
+      "f0_hz": 110.787,
+      "f0_spread_hz": 46.094,
+      "cer": 0.147,
+      "regional_words_kept": 0.889
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 12.294,
+      "f0_hz": 105.53,
+      "f0_spread_hz": 48.02,
+      "cer": 0.038,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "manan": {
+    "gender": "male",
+    "style": "clear, professional",
+    "tier": 3,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 152.6,
+    "relative_rate": {
+     "te-IN": 1.016,
+     "hi-IN": 0.97,
+     "kn-IN": 0.988,
+     "ta-IN": 0.99,
+     "en-IN": 0.954
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.916,
+      "f0_hz": 145.978,
+      "f0_spread_hz": 62.649,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.846,
+      "f0_hz": 170.414,
+      "f0_spread_hz": 67.492,
+      "cer": 0.035,
+      "regional_words_kept": 1.0
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.672,
+      "f0_hz": 151.578,
+      "f0_spread_hz": 64.162,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.683,
+      "f0_hz": 152.608,
+      "f0_spread_hz": 64.859,
+      "cer": 0.093,
+      "regional_words_kept": 1.0
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 12.39,
+      "f0_hz": 177.785,
+      "f0_spread_hz": 84.121,
+      "cer": 0.057,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "sumit": {
+    "gender": "male",
+    "style": "deep, authoritative",
+    "tier": null,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 139.6,
+    "relative_rate": {
+     "te-IN": 1.034,
+     "hi-IN": 1.124,
+     "kn-IN": 1.119,
+     "ta-IN": 1.077,
+     "en-IN": 0.985
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.016,
+      "f0_hz": 135.841,
+      "f0_spread_hz": 50.947,
+      "cer": 0.156,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.932,
+      "f0_hz": 154.902,
+      "f0_spread_hz": 62.629,
+      "cer": 0.057,
+      "regional_words_kept": 0.778
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.428,
+      "f0_hz": 137.339,
+      "f0_spread_hz": 60.035,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.265,
+      "f0_hz": 139.562,
+      "f0_spread_hz": 66.585,
+      "cer": 0.16,
+      "regional_words_kept": 0.778
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 12.797,
+      "f0_hz": 151.482,
+      "f0_spread_hz": 75.807,
+      "cer": 0.046,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "kabir": {
+    "gender": "male",
+    "style": "rich, cinematic",
+    "tier": null,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 106.2,
+    "relative_rate": {
+     "te-IN": 0.968,
+     "hi-IN": 0.855,
+     "kn-IN": 0.974,
+     "ta-IN": 0.957,
+     "en-IN": 0.788
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.633,
+      "f0_hz": 106.503,
+      "f0_spread_hz": 46.22,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.037,
+      "f0_hz": 107.236,
+      "f0_spread_hz": 44.964,
+      "cer": 0.106,
+      "regional_words_kept": 1.0
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.595,
+      "f0_hz": 104.995,
+      "f0_spread_hz": 39.834,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.456,
+      "f0_hz": 105.323,
+      "f0_spread_hz": 45.36,
+      "cer": 0.113,
+      "regional_words_kept": 0.778
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 10.239,
+      "f0_hz": 106.247,
+      "f0_spread_hz": 52.411,
+      "cer": 0.103,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "aayan": {
+    "gender": "male",
+    "style": "professional, clear",
+    "tier": null,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 141.0,
+    "relative_rate": {
+     "te-IN": 1.04,
+     "hi-IN": 1.117,
+     "kn-IN": 1.032,
+     "ta-IN": 1.217,
+     "en-IN": 1.116
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.055,
+      "f0_hz": 116.734,
+      "f0_spread_hz": 45.545,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.886,
+      "f0_hz": 147.079,
+      "f0_spread_hz": 70.692,
+      "cer": 0.092,
+      "regional_words_kept": 0.667
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.925,
+      "f0_hz": 127.291,
+      "f0_spread_hz": 57.159,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 8.214,
+      "f0_hz": 141.0,
+      "f0_spread_hz": 80.752,
+      "cer": 0.04,
+      "regional_words_kept": 0.778
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 14.494,
+      "f0_hz": 142.094,
+      "f0_spread_hz": 85.005,
+      "cer": 0.046,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "ashutosh": {
+    "gender": "male",
+    "style": "traditional, narrative",
+    "tier": 2,
+    "recommended_by_sarvam_for": [
+     "hi-IN"
+    ],
+    "median_f0_hz": 173.5,
+    "relative_rate": {
+     "te-IN": 1.065,
+     "hi-IN": 1.136,
+     "kn-IN": 1.013,
+     "ta-IN": 1.198,
+     "en-IN": 1.065
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.198,
+      "f0_hz": 171.984,
+      "f0_spread_hz": 62.456,
+      "cer": 0.035,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 8.017,
+      "f0_hz": 173.524,
+      "f0_spread_hz": 84.102,
+      "cer": 0.085,
+      "regional_words_kept": 0.444
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.815,
+      "f0_hz": 164.489,
+      "f0_spread_hz": 69.544,
+      "cer": 0.0,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 8.081,
+      "f0_hz": 176.042,
+      "f0_spread_hz": 82.556,
+      "cer": 0.047,
+      "regional_words_kept": 0.444
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 13.836,
+      "f0_hz": 183.181,
+      "f0_spread_hz": 63.828,
+      "cer": 0.034,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "advait": {
+    "gender": "male",
+    "style": "contemporary, storytelling",
+    "tier": null,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 146.8,
+    "relative_rate": {
+     "te-IN": 0.946,
+     "hi-IN": 1.101,
+     "kn-IN": 0.997,
+     "ta-IN": 1.237,
+     "en-IN": 1.039
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.508,
+      "f0_hz": 150.566,
+      "f0_spread_hz": 53.703,
+      "cer": 0.113,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.771,
+      "f0_hz": 146.833,
+      "f0_spread_hz": 56.73,
+      "cer": 0.057,
+      "regional_words_kept": 0.556
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.726,
+      "f0_hz": 136.612,
+      "f0_spread_hz": 51.794,
+      "cer": 0.008,
+      "regional_words_kept": 0.889
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 8.35,
+      "f0_hz": 142.277,
+      "f0_spread_hz": 57.544,
+      "cer": 0.06,
+      "regional_words_kept": 0.444
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 13.505,
+      "f0_hz": 146.87,
+      "f0_spread_hz": 50.249,
+      "cer": 0.034,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "anand": {
+    "gender": "male",
+    "style": "warm, reassuring",
+    "tier": 3,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 126.9,
+    "relative_rate": {
+     "te-IN": 1.076,
+     "hi-IN": 1.18,
+     "kn-IN": 1.08,
+     "ta-IN": 1.116,
+     "en-IN": 1.107
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.262,
+      "f0_hz": 126.946,
+      "f0_spread_hz": 56.639,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 8.325,
+      "f0_hz": 152.641,
+      "f0_spread_hz": 54.086,
+      "cer": 0.05,
+      "regional_words_kept": 0.778
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.203,
+      "f0_hz": 111.388,
+      "f0_spread_hz": 39.332,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.533,
+      "f0_hz": 120.195,
+      "f0_spread_hz": 58.188,
+      "cer": 0.12,
+      "regional_words_kept": 0.778
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 14.387,
+      "f0_hz": 139.362,
+      "f0_spread_hz": 51.659,
+      "cer": 0.038,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "tarun": {
+    "gender": "male",
+    "style": "professional, clear",
+    "tier": null,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 146.8,
+    "relative_rate": {
+     "te-IN": 1.022,
+     "hi-IN": 1.049,
+     "kn-IN": 1.097,
+     "ta-IN": 1.007,
+     "en-IN": 1.035
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.946,
+      "f0_hz": 133.356,
+      "f0_spread_hz": 62.178,
+      "cer": 0.121,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.405,
+      "f0_hz": 161.916,
+      "f0_spread_hz": 79.704,
+      "cer": 0.014,
+      "regional_words_kept": 0.889
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.299,
+      "f0_hz": 134.284,
+      "f0_spread_hz": 64.214,
+      "cer": 0.163,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.792,
+      "f0_hz": 146.833,
+      "f0_spread_hz": 84.91,
+      "cer": 0.12,
+      "regional_words_kept": 0.667
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 13.444,
+      "f0_hz": 182.249,
+      "f0_spread_hz": 82.96,
+      "cer": 0.05,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "sunny": {
+    "gender": "male",
+    "style": "cheerful, upbeat",
+    "tier": 2,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 126.6,
+    "relative_rate": {
+     "te-IN": 1.171,
+     "hi-IN": 0.964,
+     "kn-IN": 1.063,
+     "ta-IN": 1.047,
+     "en-IN": 1.11
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.815,
+      "f0_hz": 126.636,
+      "f0_spread_hz": 63.8,
+      "cer": 0.163,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.801,
+      "f0_hz": 124.873,
+      "f0_spread_hz": 61.207,
+      "cer": 0.106,
+      "regional_words_kept": 1.0
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.105,
+      "f0_hz": 132.792,
+      "f0_spread_hz": 67.816,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.068,
+      "f0_hz": 126.006,
+      "f0_spread_hz": 58.037,
+      "cer": 0.147,
+      "regional_words_kept": 0.889
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 14.426,
+      "f0_hz": 157.974,
+      "f0_spread_hz": 83.376,
+      "cer": 0.042,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "mani": {
+    "gender": "male",
+    "style": "calm, composed",
+    "tier": 1,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 118.5,
+    "relative_rate": {
+     "te-IN": 0.84,
+     "hi-IN": 0.824,
+     "kn-IN": 0.954,
+     "ta-IN": 0.928,
+     "en-IN": 0.808
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 4.89,
+      "f0_hz": 114.483,
+      "f0_spread_hz": 63.174,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.819,
+      "f0_hz": 111.002,
+      "f0_spread_hz": 54.707,
+      "cer": 0.106,
+      "regional_words_kept": 1.0
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.479,
+      "f0_hz": 118.51,
+      "f0_spread_hz": 53.283,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.265,
+      "f0_hz": 121.285,
+      "f0_spread_hz": 59.299,
+      "cer": 0.16,
+      "regional_words_kept": 0.667
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 10.5,
+      "f0_hz": 121.35,
+      "f0_spread_hz": 71.294,
+      "cer": 0.107,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "gokul": {
+    "gender": "male",
+    "style": "trustworthy, dependable",
+    "tier": null,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 125.9,
+    "relative_rate": {
+     "te-IN": 0.976,
+     "hi-IN": 0.856,
+     "kn-IN": 0.968,
+     "ta-IN": 0.979,
+     "en-IN": 0.885
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.678,
+      "f0_hz": 123.418,
+      "f0_spread_hz": 67.905,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.043,
+      "f0_hz": 125.161,
+      "f0_spread_hz": 65.016,
+      "cer": 0.106,
+      "regional_words_kept": 1.0
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.559,
+      "f0_hz": 128.354,
+      "f0_spread_hz": 65.408,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.609,
+      "f0_hz": 125.878,
+      "f0_spread_hz": 69.076,
+      "cer": 0.16,
+      "regional_words_kept": 0.667
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 11.498,
+      "f0_hz": 147.056,
+      "f0_spread_hz": 98.558,
+      "cer": 0.08,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "vijay": {
+    "gender": "male",
+    "style": "confident, authoritative",
+    "tier": null,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 126.8,
+    "relative_rate": {
+     "te-IN": 0.918,
+     "hi-IN": 0.853,
+     "kn-IN": 0.96,
+     "ta-IN": 1.02,
+     "en-IN": 1.019
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.345,
+      "f0_hz": 120.746,
+      "f0_spread_hz": 50.176,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.022,
+      "f0_hz": 133.333,
+      "f0_spread_hz": 67.008,
+      "cer": 0.106,
+      "regional_words_kept": 1.0
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.512,
+      "f0_hz": 126.79,
+      "f0_spread_hz": 54.814,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.886,
+      "f0_hz": 123.796,
+      "f0_spread_hz": 52.548,
+      "cer": 0.14,
+      "regional_words_kept": 1.0
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 13.244,
+      "f0_hz": 163.908,
+      "f0_spread_hz": 98.993,
+      "cer": 0.023,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "mohit": {
+    "gender": "male",
+    "style": "versatile, adaptable",
+    "tier": null,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 134.5,
+    "relative_rate": {
+     "te-IN": 1.014,
+     "hi-IN": 1.164,
+     "kn-IN": 1.0,
+     "ta-IN": 0.999,
+     "en-IN": 1.019
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.899,
+      "f0_hz": 118.533,
+      "f0_spread_hz": 63.813,
+      "cer": 0.121,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 8.212,
+      "f0_hz": 160.205,
+      "f0_spread_hz": 92.506,
+      "cer": 0.007,
+      "regional_words_kept": 0.889
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.743,
+      "f0_hz": 120.505,
+      "f0_spread_hz": 58.655,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.743,
+      "f0_hz": 134.486,
+      "f0_spread_hz": 77.319,
+      "cer": 0.147,
+      "regional_words_kept": 0.889
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 13.244,
+      "f0_hz": 162.208,
+      "f0_spread_hz": 83.63,
+      "cer": 0.046,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "rehan": {
+    "gender": "male",
+    "style": "youthful, energetic",
+    "tier": 2,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 136.1,
+    "relative_rate": {
+     "te-IN": 1.004,
+     "hi-IN": 1.0,
+     "kn-IN": 1.054,
+     "ta-IN": 1.009,
+     "en-IN": 1.03
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.841,
+      "f0_hz": 135.053,
+      "f0_spread_hz": 59.636,
+      "cer": 0.163,
+      "regional_words_kept": 0.556
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.058,
+      "f0_hz": 141.551,
+      "f0_spread_hz": 57.155,
+      "cer": 0.071,
+      "regional_words_kept": 1.0
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.053,
+      "f0_hz": 134.069,
+      "f0_spread_hz": 74.231,
+      "cer": 0.114,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.806,
+      "f0_hz": 136.06,
+      "f0_spread_hz": 57.945,
+      "cer": 0.153,
+      "regional_words_kept": 0.778
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 13.386,
+      "f0_hz": 154.258,
+      "f0_spread_hz": 77.685,
+      "cer": 0.046,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "soham": {
+    "gender": "male",
+    "style": "balanced, natural",
+    "tier": null,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 115.6,
+    "relative_rate": {
+     "te-IN": 1.0,
+     "hi-IN": 0.915,
+     "kn-IN": 0.959,
+     "ta-IN": 0.937,
+     "en-IN": 1.003
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.82,
+      "f0_hz": 112.198,
+      "f0_spread_hz": 49.271,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.459,
+      "f0_hz": 117.072,
+      "f0_spread_hz": 62.913,
+      "cer": 0.113,
+      "regional_words_kept": 1.0
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.51,
+      "f0_hz": 111.515,
+      "f0_spread_hz": 55.117,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.32,
+      "f0_hz": 115.636,
+      "f0_spread_hz": 58.099,
+      "cer": 0.153,
+      "regional_words_kept": 0.778
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 13.032,
+      "f0_hz": 130.386,
+      "f0_spread_hz": 74.357,
+      "cer": 0.046,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "ritu": {
+    "gender": "female",
+    "style": "expressive, lively",
+    "tier": 3,
+    "recommended_by_sarvam_for": [
+     "ta-IN"
+    ],
+    "median_f0_hz": 248.8,
+    "relative_rate": {
+     "te-IN": 1.018,
+     "hi-IN": 1.05,
+     "kn-IN": 1.005,
+     "ta-IN": 1.029,
+     "en-IN": 1.063
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.922,
+      "f0_hz": 251.023,
+      "f0_spread_hz": 121.441,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.414,
+      "f0_hz": 255.344,
+      "f0_spread_hz": 137.942,
+      "cer": 0.021,
+      "regional_words_kept": 0.889
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.774,
+      "f0_hz": 243.619,
+      "f0_spread_hz": 139.181,
+      "cer": 0.179,
+      "regional_words_kept": 0.889
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.944,
+      "f0_hz": 237.969,
+      "f0_spread_hz": 128.89,
+      "cer": 0.153,
+      "regional_words_kept": 0.778
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 13.809,
+      "f0_hz": 248.808,
+      "f0_spread_hz": 126.151,
+      "cer": 0.038,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "priya": {
+    "gender": "female",
+    "style": "cheerful, engaging",
+    "tier": 1,
+    "recommended_by_sarvam_for": [
+     "hi-IN",
+     "te-IN"
+    ],
+    "median_f0_hz": 211.5,
+    "relative_rate": {
+     "te-IN": 0.984,
+     "hi-IN": 0.869,
+     "kn-IN": 0.949,
+     "ta-IN": 0.922,
+     "en-IN": 0.864
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.728,
+      "f0_hz": 207.281,
+      "f0_spread_hz": 65.306,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.136,
+      "f0_hz": 211.67,
+      "f0_spread_hz": 72.933,
+      "cer": 0.113,
+      "regional_words_kept": 0.889
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.449,
+      "f0_hz": 202.987,
+      "f0_spread_hz": 72.21,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.22,
+      "f0_hz": 211.548,
+      "f0_spread_hz": 71.49,
+      "cer": 0.147,
+      "regional_words_kept": 0.889
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 11.219,
+      "f0_hz": 229.537,
+      "f0_spread_hz": 104.821,
+      "cer": 0.046,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "neha": {
+    "gender": "female",
+    "style": "energetic, warm",
+    "tier": 3,
+    "recommended_by_sarvam_for": [
+     "te-IN",
+     "kn-IN"
+    ],
+    "median_f0_hz": 166.0,
+    "relative_rate": {
+     "te-IN": 0.764,
+     "hi-IN": 0.745,
+     "kn-IN": 0.799,
+     "ta-IN": 0.784,
+     "en-IN": 0.769
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 4.445,
+      "f0_hz": 164.427,
+      "f0_spread_hz": 64.372,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.256,
+      "f0_hz": 157.913,
+      "f0_spread_hz": 77.699,
+      "cer": 0.106,
+      "regional_words_kept": 1.0
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 4.586,
+      "f0_hz": 165.98,
+      "f0_spread_hz": 126.635,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.293,
+      "f0_hz": 169.955,
+      "f0_spread_hz": 88.483,
+      "cer": 0.147,
+      "regional_words_kept": 0.889
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 9.996,
+      "f0_hz": 190.818,
+      "f0_spread_hz": 186.345,
+      "cer": 0.034,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "pooja": {
+    "gender": "female",
+    "style": "cheerful, engaging",
+    "tier": 2,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 239.1,
+    "relative_rate": {
+     "te-IN": 0.991,
+     "hi-IN": 0.967,
+     "kn-IN": 1.02,
+     "ta-IN": 1.027,
+     "en-IN": 0.951
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.77,
+      "f0_hz": 245.263,
+      "f0_spread_hz": 140.227,
+      "cer": 0.121,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.824,
+      "f0_hz": 239.124,
+      "f0_spread_hz": 136.017,
+      "cer": 0.028,
+      "regional_words_kept": 1.0
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.857,
+      "f0_hz": 233.181,
+      "f0_spread_hz": 137.339,
+      "cer": 0.138,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.928,
+      "f0_hz": 221.256,
+      "f0_spread_hz": 117.841,
+      "cer": 0.107,
+      "regional_words_kept": 0.778
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 12.361,
+      "f0_hz": 254.364,
+      "f0_spread_hz": 141.503,
+      "cer": 0.034,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "simran": {
+    "gender": "female",
+    "style": "rich, mature",
+    "tier": 3,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 215.5,
+    "relative_rate": {
+     "te-IN": 1.058,
+     "hi-IN": 1.165,
+     "kn-IN": 1.042,
+     "ta-IN": 1.107,
+     "en-IN": 1.117
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.16,
+      "f0_hz": 204.169,
+      "f0_spread_hz": 76.517,
+      "cer": 0.156,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 8.221,
+      "f0_hz": 219.2,
+      "f0_spread_hz": 107.221,
+      "cer": 0.021,
+      "regional_words_kept": 0.667
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.987,
+      "f0_hz": 215.509,
+      "f0_spread_hz": 118.612,
+      "cer": 0.179,
+      "regional_words_kept": 0.889
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.467,
+      "f0_hz": 190.594,
+      "f0_spread_hz": 82.12,
+      "cer": 0.1,
+      "regional_words_kept": 0.889
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 14.518,
+      "f0_hz": 230.859,
+      "f0_spread_hz": 137.977,
+      "cer": 0.061,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "kavya": {
+    "gender": "female",
+    "style": "polished, articulate",
+    "tier": null,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 235.7,
+    "relative_rate": {
+     "te-IN": 0.994,
+     "hi-IN": 0.932,
+     "kn-IN": 0.923,
+     "ta-IN": 0.978,
+     "en-IN": 0.908
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.783,
+      "f0_hz": 238.219,
+      "f0_spread_hz": 132.405,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.577,
+      "f0_hz": 235.724,
+      "f0_spread_hz": 132.183,
+      "cer": 0.043,
+      "regional_words_kept": 0.889
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.302,
+      "f0_hz": 224.167,
+      "f0_spread_hz": 120.78,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.601,
+      "f0_hz": 233.085,
+      "f0_spread_hz": 104.186,
+      "cer": 0.093,
+      "regional_words_kept": 1.0
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 11.794,
+      "f0_hz": 261.654,
+      "f0_spread_hz": 111.086,
+      "cer": 0.034,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "ishita": {
+    "gender": "female",
+    "style": "polished, articulate",
+    "tier": 1,
+    "recommended_by_sarvam_for": [
+     "en-IN",
+     "kn-IN",
+     "ta-IN"
+    ],
+    "median_f0_hz": 229.3,
+    "relative_rate": {
+     "te-IN": 1.073,
+     "hi-IN": 1.029,
+     "kn-IN": 1.014,
+     "ta-IN": 1.0,
+     "en-IN": 1.046
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.245,
+      "f0_hz": 216.555,
+      "f0_spread_hz": 104.201,
+      "cer": 0.121,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.26,
+      "f0_hz": 241.835,
+      "f0_spread_hz": 158.3,
+      "cer": 0.021,
+      "regional_words_kept": 0.889
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.825,
+      "f0_hz": 229.257,
+      "f0_spread_hz": 131.909,
+      "cer": 0.073,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.748,
+      "f0_hz": 216.094,
+      "f0_spread_hz": 111.194,
+      "cer": 0.16,
+      "regional_words_kept": 0.778
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 13.588,
+      "f0_hz": 260.756,
+      "f0_spread_hz": 137.148,
+      "cer": 0.038,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "shreya": {
+    "gender": "female",
+    "style": "energetic, warm",
+    "tier": 3,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 218.9,
+    "relative_rate": {
+     "te-IN": 0.969,
+     "hi-IN": 1.066,
+     "kn-IN": 0.971,
+     "ta-IN": 0.991,
+     "en-IN": 1.027
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.642,
+      "f0_hz": 218.852,
+      "f0_spread_hz": 97.391,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.525,
+      "f0_hz": 235.015,
+      "f0_spread_hz": 116.116,
+      "cer": 0.014,
+      "regional_words_kept": 1.0
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.574,
+      "f0_hz": 209.909,
+      "f0_spread_hz": 88.475,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.688,
+      "f0_hz": 218.828,
+      "f0_spread_hz": 87.177,
+      "cer": 0.153,
+      "regional_words_kept": 0.778
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 13.339,
+      "f0_hz": 252.439,
+      "f0_spread_hz": 90.429,
+      "cer": 0.034,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "roopa": {
+    "gender": "female",
+    "style": "gentle, soothing",
+    "tier": 2,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 225.8,
+    "relative_rate": {
+     "te-IN": 1.055,
+     "hi-IN": 1.099,
+     "kn-IN": 0.993,
+     "ta-IN": 1.029,
+     "en-IN": 0.93
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.143,
+      "f0_hz": 225.819,
+      "f0_spread_hz": 104.218,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.755,
+      "f0_hz": 241.365,
+      "f0_spread_hz": 135.413,
+      "cer": 0.043,
+      "regional_words_kept": 1.0
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.705,
+      "f0_hz": 225.535,
+      "f0_spread_hz": 104.974,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.946,
+      "f0_hz": 224.203,
+      "f0_spread_hz": 100.782,
+      "cer": 0.107,
+      "regional_words_kept": 0.778
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 12.083,
+      "f0_hz": 237.697,
+      "f0_spread_hz": 132.214,
+      "cer": 0.034,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "tanya": {
+    "gender": "female",
+    "style": "friendly, modern",
+    "tier": null,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 223.1,
+    "relative_rate": {
+     "te-IN": 0.953,
+     "hi-IN": 0.912,
+     "kn-IN": 1.003,
+     "ta-IN": 0.94,
+     "en-IN": 0.973
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.544,
+      "f0_hz": 223.093,
+      "f0_spread_hz": 91.02,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.436,
+      "f0_hz": 227.731,
+      "f0_spread_hz": 97.043,
+      "cer": 0.121,
+      "regional_words_kept": 0.889
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.763,
+      "f0_hz": 214.402,
+      "f0_spread_hz": 95.827,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.343,
+      "f0_hz": 220.2,
+      "f0_spread_hz": 102.907,
+      "cer": 0.14,
+      "regional_words_kept": 1.0
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 12.641,
+      "f0_hz": 240.039,
+      "f0_spread_hz": 120.373,
+      "cer": 0.046,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "shruti": {
+    "gender": "female",
+    "style": "sweet, melodious",
+    "tier": null,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 230.9,
+    "relative_rate": {
+     "te-IN": 0.893,
+     "hi-IN": 0.969,
+     "kn-IN": 1.01,
+     "ta-IN": 1.003,
+     "en-IN": 0.815
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.196,
+      "f0_hz": 222.341,
+      "f0_spread_hz": 108.464,
+      "cer": 0.156,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.836,
+      "f0_hz": 230.919,
+      "f0_spread_hz": 102.38,
+      "cer": 0.021,
+      "regional_words_kept": 0.889
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.8,
+      "f0_hz": 231.306,
+      "f0_spread_hz": 122.588,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.771,
+      "f0_hz": 220.791,
+      "f0_spread_hz": 98.462,
+      "cer": 0.14,
+      "regional_words_kept": 1.0
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 10.591,
+      "f0_hz": 247.467,
+      "f0_spread_hz": 114.604,
+      "cer": 0.034,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "suhani": {
+    "gender": "female",
+    "style": "pleasant, soothing",
+    "tier": 3,
+    "recommended_by_sarvam_for": [
+     "hi-IN"
+    ],
+    "median_f0_hz": 244.4,
+    "relative_rate": {
+     "te-IN": 0.913,
+     "hi-IN": 0.955,
+     "kn-IN": 0.949,
+     "ta-IN": 0.916,
+     "en-IN": 1.071
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.311,
+      "f0_hz": 224.349,
+      "f0_spread_hz": 106.925,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.738,
+      "f0_hz": 262.488,
+      "f0_spread_hz": 148.775,
+      "cer": 0.043,
+      "regional_words_kept": 0.889
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.448,
+      "f0_hz": 244.446,
+      "f0_spread_hz": 124.131,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.184,
+      "f0_hz": 220.535,
+      "f0_spread_hz": 89.385,
+      "cer": 0.153,
+      "regional_words_kept": 0.778
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 13.916,
+      "f0_hz": 256.798,
+      "f0_spread_hz": 134.275,
+      "cer": 0.046,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "kavitha": {
+    "gender": "female",
+    "style": "graceful, articulate",
+    "tier": null,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 270.0,
+    "relative_rate": {
+     "te-IN": 0.886,
+     "hi-IN": 0.882,
+     "kn-IN": 0.857,
+     "ta-IN": 0.898,
+     "en-IN": 0.868
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.156,
+      "f0_hz": 269.984,
+      "f0_spread_hz": 111.551,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.223,
+      "f0_hz": 268.575,
+      "f0_spread_hz": 117.846,
+      "cer": 0.035,
+      "regional_words_kept": 1.0
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 4.921,
+      "f0_hz": 257.351,
+      "f0_spread_hz": 110.169,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.057,
+      "f0_hz": 269.984,
+      "f0_spread_hz": 119.639,
+      "cer": 0.147,
+      "regional_words_kept": 1.0
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 11.274,
+      "f0_hz": 270.16,
+      "f0_spread_hz": 101.422,
+      "cer": 0.034,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "rupali": {
+    "gender": "female",
+    "style": "elegant, refined",
+    "tier": 3,
+    "recommended_by_sarvam_for": [],
+    "median_f0_hz": 231.7,
+    "relative_rate": {
+     "te-IN": 1.017,
+     "hi-IN": 0.903,
+     "kn-IN": 0.964,
+     "ta-IN": 0.952,
+     "en-IN": 0.918
+    },
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.918,
+      "f0_hz": 231.738,
+      "f0_spread_hz": 119.285,
+      "cer": 0.121,
+      "regional_words_kept": 0.667
+     },
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.375,
+      "f0_hz": 239.124,
+      "f0_spread_hz": 123.762,
+      "cer": 0.106,
+      "regional_words_kept": 1.0
+     },
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.536,
+      "f0_hz": 216.285,
+      "f0_spread_hz": 109.285,
+      "cer": 0.171,
+      "regional_words_kept": 1.0
+     },
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.425,
+      "f0_hz": 222.243,
+      "f0_spread_hz": 111.954,
+      "cer": 0.167,
+      "regional_words_kept": 0.667
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 11.93,
+      "f0_hz": 265.234,
+      "f0_spread_hz": 116.866,
+      "cer": 0.057,
+      "regional_words_kept": 1.0
+     }
+    }
+   }
+  },
+  "v4_flash": {
+   "kavitha_te_conversation": {
+    "gender": "female",
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.099,
+      "f0_hz": 258.121,
+      "f0_spread_hz": 101.285,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     }
+    }
+   },
+   "kavitha_te_narration": {
+    "gender": "female",
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 5.9,
+      "f0_hz": 279.159,
+      "f0_spread_hz": 91.205,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     }
+    }
+   },
+   "pooja_te_conversation": {
+    "gender": "female",
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.358,
+      "f0_hz": 273.577,
+      "f0_spread_hz": 101.163,
+      "cer": 0.149,
+      "regional_words_kept": 0.667
+     }
+    }
+   },
+   "tarun_te_narration": {
+    "gender": "male",
+    "measured": {
+     "te-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.364,
+      "f0_hz": 172.226,
+      "f0_spread_hz": 84.569,
+      "cer": 0.092,
+      "regional_words_kept": 0.667
+     }
+    }
+   },
+   "chaitra_kn_conversation": {
+    "gender": "female",
+    "measured": {
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.959,
+      "f0_hz": 217.56,
+      "f0_spread_hz": 82.621,
+      "cer": 0.163,
+      "regional_words_kept": 0.889
+     }
+    }
+   },
+   "chaitra_kn_narration": {
+    "gender": "female",
+    "measured": {
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.296,
+      "f0_hz": 231.982,
+      "f0_spread_hz": 116.235,
+      "cer": 0.154,
+      "regional_words_kept": 0.778
+     }
+    }
+   },
+   "chetan_kn_conversation": {
+    "gender": "male",
+    "measured": {
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.569,
+      "f0_hz": 142.138,
+      "f0_spread_hz": 59.27,
+      "cer": 0.179,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "suchitra_kn_narration": {
+    "gender": "female",
+    "measured": {
+     "kn-IN": {
+      "samples": 3,
+      "chars_per_sec": 6.164,
+      "f0_hz": 224.149,
+      "f0_spread_hz": 163.789,
+      "cer": 0.146,
+      "regional_words_kept": 0.667
+     }
+    }
+   },
+   "aravind_ta_ads": {
+    "gender": "male",
+    "measured": {
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 8.325,
+      "f0_hz": 116.185,
+      "f0_spread_hz": 100.716,
+      "cer": 0.013,
+      "regional_words_kept": 0.778
+     }
+    }
+   },
+   "aravind_ta_suspense": {
+    "gender": "male",
+    "measured": {
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 8.17,
+      "f0_hz": 97.198,
+      "f0_spread_hz": 74.852,
+      "cer": 0.0,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "gokul_ta_narration": {
+    "gender": "male",
+    "measured": {
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.954,
+      "f0_hz": 158.482,
+      "f0_spread_hz": 110.393,
+      "cer": 0.007,
+      "regional_words_kept": 0.889
+     }
+    }
+   },
+   "vijay_ta_narration": {
+    "gender": "male",
+    "measured": {
+     "ta-IN": {
+      "samples": 3,
+      "chars_per_sec": 8.148,
+      "f0_hz": 142.111,
+      "f0_spread_hz": 68.858,
+      "cer": 0.007,
+      "regional_words_kept": 0.889
+     }
+    }
+   },
+   "shubh_hi_customer": {
+    "gender": "male",
+    "measured": {
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 8.667,
+      "f0_hz": 114.165,
+      "f0_spread_hz": 58.255,
+      "cer": 0.128,
+      "regional_words_kept": 0.667
+     }
+    }
+   },
+   "aparna_hi_customer": {
+    "gender": "female",
+    "measured": {
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.714,
+      "f0_hz": 227.3,
+      "f0_spread_hz": 130.856,
+      "cer": 0.035,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "ratan_hi_customer_expressive": {
+    "gender": "male",
+    "measured": {
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 8.986,
+      "f0_hz": 130.889,
+      "f0_spread_hz": 71.252,
+      "cer": 0.078,
+      "regional_words_kept": 0.889
+     }
+    }
+   },
+   "ritu_hi_customer_warm": {
+    "gender": "female",
+    "measured": {
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.847,
+      "f0_hz": 252.897,
+      "f0_spread_hz": 123.829,
+      "cer": 0.106,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "amit_hi_conversational": {
+    "gender": "male",
+    "measured": {
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.648,
+      "f0_hz": 133.054,
+      "f0_spread_hz": 46.394,
+      "cer": 0.035,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "kavya_hi_conversational": {
+    "gender": "female",
+    "measured": {
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.434,
+      "f0_hz": 257.709,
+      "f0_spread_hz": 147.937,
+      "cer": 0.106,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "ishita_enhi_customer": {
+    "gender": "female",
+    "measured": {
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 7.178,
+      "f0_hz": 246.208,
+      "f0_spread_hz": 159.006,
+      "cer": 0.106,
+      "regional_words_kept": 1.0
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 12.552,
+      "f0_hz": 259.894,
+      "f0_spread_hz": 140.255,
+      "cer": 0.034,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "simran_enhi_customer": {
+    "gender": "female",
+    "measured": {
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 8.064,
+      "f0_hz": 239.1,
+      "f0_spread_hz": 135.942,
+      "cer": 0.092,
+      "regional_words_kept": 0.889
+     }
+    }
+   },
+   "sunny_enhi_customer": {
+    "gender": "male",
+    "measured": {
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 8.602,
+      "f0_hz": 123.74,
+      "f0_spread_hz": 63.7,
+      "cer": 0.035,
+      "regional_words_kept": 1.0
+     },
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 14.545,
+      "f0_hz": 138.998,
+      "f0_spread_hz": 89.856,
+      "cer": 0.046,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "shubh_hi_ecomm": {
+    "gender": "male",
+    "measured": {
+     "hi-IN": {
+      "samples": 3,
+      "chars_per_sec": 8.305,
+      "f0_hz": 118.794,
+      "f0_spread_hz": 61.397,
+      "cer": 0.121,
+      "regional_words_kept": 0.778
+     }
+    }
+   },
+   "simran_en_sales": {
+    "gender": "female",
+    "measured": {
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 13.043,
+      "f0_hz": 242.886,
+      "f0_spread_hz": 122.058,
+      "cer": 0.034,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "dev_en_conversational": {
+    "gender": "male",
+    "measured": {
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 12.414,
+      "f0_hz": 305.76,
+      "f0_spread_hz": 123.868,
+      "cer": 0.034,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "roopa_en_conversational": {
+    "gender": "female",
+    "measured": {
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 12.125,
+      "f0_hz": 241.585,
+      "f0_spread_hz": 93.616,
+      "cer": 0.034,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "deven_en_conversation": {
+    "gender": "male",
+    "measured": {
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 12.958,
+      "f0_hz": 229.991,
+      "f0_spread_hz": 64.487,
+      "cer": 0.038,
+      "regional_words_kept": 0.833
+     }
+    }
+   },
+   "zarina_en_conversation": {
+    "gender": "female",
+    "measured": {
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 12.934,
+      "f0_hz": 210.735,
+      "f0_spread_hz": 105.347,
+      "cer": 0.034,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "ishita_en_customer": {
+    "gender": "female",
+    "measured": {
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 12.776,
+      "f0_hz": 263.945,
+      "f0_spread_hz": 155.548,
+      "cer": 0.038,
+      "regional_words_kept": 0.833
+     }
+    }
+   },
+   "neha_en_customer": {
+    "gender": "female",
+    "measured": {
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 12.965,
+      "f0_hz": 243.897,
+      "f0_spread_hz": 138.973,
+      "cer": 0.046,
+      "regional_words_kept": 1.0
+     }
+    }
+   },
+   "shalini_en_customer": {
+    "gender": "female",
+    "measured": {
+     "en-IN": {
+      "samples": 3,
+      "chars_per_sec": 12.965,
+      "f0_hz": 290.109,
+      "f0_spread_hz": 157.878,
+      "cer": 0.034,
+      "regional_words_kept": 1.0
+     }
+    }
+   }
+  }
+ },
+ "variants": {
+  "andhra-telugu": {
+   "language": "te-IN",
+   "female": [
+    {
+     "voice": "suhani",
+     "score": 1.178,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.07,
+      "pitch_fit": -0.29,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "priya",
+     "score": 1.073,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.217,
+      "pitch_fit": -0.848,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.6
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "roopa",
+     "score": 1.01,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.502,
+      "pitch_fit": -0.326,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.9
+    },
+    {
+     "voice": "shruti",
+     "score": 0.992,
+     "why": {
+      "pronunciation": 0.71,
+      "rate_fit": -0.149,
+      "pitch_fit": -0.269,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "pooja",
+     "score": 0.747,
+     "why": {
+      "pronunciation": 0.85,
+      "rate_fit": -0.246,
+      "pitch_fit": -0.157,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "kavitha",
+     "score": 0.634,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.176,
+      "pitch_fit": -0.228,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 1.05
+    }
+   ],
+   "male": [
+    {
+     "voice": "ratan",
+     "score": 0.978,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.724,
+      "pitch_fit": -0.136,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.3
+     },
+     "pace": 0.85
+    },
+    {
+     "voice": "mani",
+     "score": 0.779,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.359,
+      "pitch_fit": -0.2,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.6
+     },
+     "pace": 1.1
+    },
+    {
+     "voice": "ashutosh",
+     "score": 0.737,
+     "why": {
+      "pronunciation": 1.194,
+      "rate_fit": -0.54,
+      "pitch_fit": -0.217,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.85
+    },
+    {
+     "voice": "rahul",
+     "score": 0.513,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.083,
+      "pitch_fit": -0.442,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "gokul",
+     "score": 0.37,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.182,
+      "pitch_fit": -0.086,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "rehan",
+     "score": 0.347,
+     "why": {
+      "pronunciation": 0.626,
+      "rate_fit": -0.294,
+      "pitch_fit": -0.285,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    }
+   ],
+   "v4_flash": [
+    {
+     "voice": "kavitha_te_conversation",
+     "gender": "female",
+     "score": 0.9,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.472,
+      "pitch_fit": -0.366,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "pooja_te_conversation",
+     "gender": "female",
+     "score": 0.721,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.65,
+      "pitch_fit": -0.367,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "kavitha_te_narration",
+     "gender": "female",
+     "score": -0.098,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.335,
+      "pitch_fit": -0.501,
+      "style_fit": 0.0
+     }
+    }
+   ]
+  },
+  "bengaluru-kannada": {
+   "language": "kn-IN",
+   "female": [
+    {
+     "voice": "ishita",
+     "score": 2.074,
+     "why": {
+      "pronunciation": 1.208,
+      "rate_fit": -0.263,
+      "pitch_fit": -0.271,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.6
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "tanya",
+     "score": 0.996,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.306,
+      "pitch_fit": -0.214,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 1.1
+    },
+    {
+     "voice": "neha",
+     "score": 0.69,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -1.126,
+      "pitch_fit": -0.2,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.0
+     },
+     "pace": 1.2
+    },
+    {
+     "voice": "roopa",
+     "score": 0.679,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.346,
+      "pitch_fit": -0.091,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.1
+    },
+    {
+     "voice": "pooja",
+     "score": 0.664,
+     "why": {
+      "pronunciation": 0.948,
+      "rate_fit": -0.241,
+      "pitch_fit": -0.343,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "simran",
+     "score": 0.487,
+     "why": {
+      "pronunciation": 0.729,
+      "rate_fit": -0.15,
+      "pitch_fit": -0.092,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.05
+    }
+   ],
+   "male": [
+    {
+     "voice": "ratan",
+     "score": 1.819,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.052,
+      "pitch_fit": -0.045,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.3
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "rehan",
+     "score": 1.748,
+     "why": {
+      "pronunciation": 1.044,
+      "rate_fit": -0.104,
+      "pitch_fit": -0.292,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "ashutosh",
+     "score": 1.351,
+     "why": {
+      "pronunciation": 1.5,
+      "rate_fit": -0.27,
+      "pitch_fit": -0.179,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "shubh",
+     "score": 1.074,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.297,
+      "pitch_fit": -0.545,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "aditya",
+     "score": 0.974,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.172,
+      "pitch_fit": -0.47,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "sunny",
+     "score": 0.911,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.068,
+      "pitch_fit": -0.137,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.0
+    }
+   ],
+   "v4_flash": [
+    {
+     "voice": "chaitra_kn_conversation",
+     "gender": "female",
+     "score": 0.874,
+     "why": {
+      "pronunciation": 0.792,
+      "rate_fit": -0.527,
+      "pitch_fit": -0.391,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "chetan_kn_conversation",
+     "gender": "male",
+     "score": 0.763,
+     "why": {
+      "pronunciation": 0.784,
+      "rate_fit": -0.952,
+      "pitch_fit": -0.069,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "chaitra_kn_narration",
+     "gender": "female",
+     "score": 0.648,
+     "why": {
+      "pronunciation": 0.773,
+      "rate_fit": -0.065,
+      "pitch_fit": -0.06,
+      "style_fit": 0.0
+     }
+    }
+   ]
+  },
+  "chennai-tamil": {
+   "language": "ta-IN",
+   "female": [
+    {
+     "voice": "ishita",
+     "score": 1.742,
+     "why": {
+      "pronunciation": 0.749,
+      "rate_fit": -0.4,
+      "pitch_fit": -0.007,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.6
+     },
+     "pace": 1.1
+    },
+    {
+     "voice": "ritu",
+     "score": 1.063,
+     "why": {
+      "pronunciation": 0.777,
+      "rate_fit": -0.284,
+      "pitch_fit": -0.23,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.0
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "pooja",
+     "score": 0.886,
+     "why": {
+      "pronunciation": 0.961,
+      "rate_fit": -0.293,
+      "pitch_fit": -0.082,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "tanya",
+     "score": 0.881,
+     "why": {
+      "pronunciation": 0.94,
+      "rate_fit": -0.64,
+      "pitch_fit": -0.119,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 1.15
+    },
+    {
+     "voice": "roopa",
+     "score": 0.831,
+     "why": {
+      "pronunciation": 0.961,
+      "rate_fit": -0.283,
+      "pitch_fit": -0.147,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "simran",
+     "score": 0.62,
+     "why": {
+      "pronunciation": 1.044,
+      "rate_fit": -0.026,
+      "pitch_fit": -0.398,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.0
+    }
+   ],
+   "male": [
+    {
+     "voice": "ratan",
+     "score": 1.455,
+     "why": {
+      "pronunciation": 0.749,
+      "rate_fit": -0.322,
+      "pitch_fit": -0.072,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "sunny",
+     "score": 1.248,
+     "why": {
+      "pronunciation": 0.857,
+      "rate_fit": -0.21,
+      "pitch_fit": -0.099,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "aditya",
+     "score": 1.222,
+     "why": {
+      "pronunciation": 1.128,
+      "rate_fit": -0.133,
+      "pitch_fit": -0.173,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "shubh",
+     "score": 1.149,
+     "why": {
+      "pronunciation": 1.5,
+      "rate_fit": -0.161,
+      "pitch_fit": -0.49,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "rehan",
+     "score": 1.01,
+     "why": {
+      "pronunciation": 0.777,
+      "rate_fit": -0.366,
+      "pitch_fit": -0.101,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.1
+    },
+    {
+     "voice": "anand",
+     "score": 0.749,
+     "why": {
+      "pronunciation": 0.909,
+      "rate_fit": -0.065,
+      "pitch_fit": -0.095,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.0
+    }
+   ],
+   "v4_flash": [
+    {
+     "voice": "vijay_ta_narration",
+     "gender": "male",
+     "score": 0.825,
+     "why": {
+      "pronunciation": 1.417,
+      "rate_fit": -0.43,
+      "pitch_fit": -0.162,
+      "style_fit": 0.0
+     }
+    },
+    {
+     "voice": "aravind_ta_suspense",
+     "gender": "male",
+     "score": 0.75,
+     "why": {
+      "pronunciation": 1.5,
+      "rate_fit": -0.443,
+      "pitch_fit": -0.307,
+      "style_fit": 0.0
+     }
+    },
+    {
+     "voice": "gokul_ta_narration",
+     "gender": "male",
+     "score": -0.063,
+     "why": {
+      "pronunciation": 1.417,
+      "rate_fit": -0.315,
+      "pitch_fit": -1.165,
+      "style_fit": 0.0
+     }
+    }
+   ]
+  },
+  "coastal-kannada": {
+   "language": "kn-IN",
+   "female": [
+    {
+     "voice": "roopa",
+     "score": 1.571,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.254,
+      "pitch_fit": -0.091,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "ishita",
+     "score": 2.0,
+     "why": {
+      "pronunciation": 1.208,
+      "rate_fit": -0.337,
+      "pitch_fit": -0.271,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.6
+     },
+     "pace": 0.9
+    },
+    {
+     "voice": "suhani",
+     "score": 1.375,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.075,
+      "pitch_fit": -0.166,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "neha",
+     "score": 1.29,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.526,
+      "pitch_fit": -0.2,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.0
+     },
+     "pace": 1.15
+    },
+    {
+     "voice": "priya",
+     "score": 0.81,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.075,
+      "pitch_fit": -0.531,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.6
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "shreya",
+     "score": 0.742,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.162,
+      "pitch_fit": -0.312,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 0.95
+    }
+   ],
+   "male": [
+    {
+     "voice": "mani",
+     "score": 1.506,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.096,
+      "pitch_fit": -0.214,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.6
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "ashutosh",
+     "score": 1.291,
+     "why": {
+      "pronunciation": 1.5,
+      "rate_fit": -0.33,
+      "pitch_fit": -0.179,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.9
+    },
+    {
+     "voice": "ratan",
+     "score": 1.219,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.652,
+      "pitch_fit": -0.045,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.3
+     },
+     "pace": 0.85
+    },
+    {
+     "voice": "rahul",
+     "score": 1.031,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.007,
+      "pitch_fit": -0.078,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "advait",
+     "score": 0.795,
+     "why": {
+      "pronunciation": 1.413,
+      "rate_fit": -0.268,
+      "pitch_fit": -0.25,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "rehan",
+     "score": 0.556,
+     "why": {
+      "pronunciation": 1.044,
+      "rate_fit": -0.496,
+      "pitch_fit": -0.292,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.9
+    }
+   ],
+   "v4_flash": [
+    {
+     "voice": "chaitra_kn_conversation",
+     "gender": "female",
+     "score": 0.274,
+     "why": {
+      "pronunciation": 0.792,
+      "rate_fit": -1.127,
+      "pitch_fit": -0.391,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "chetan_kn_conversation",
+     "gender": "male",
+     "score": 0.163,
+     "why": {
+      "pronunciation": 0.784,
+      "rate_fit": -1.552,
+      "pitch_fit": -0.069,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "chaitra_kn_narration",
+     "gender": "female",
+     "score": 0.048,
+     "why": {
+      "pronunciation": 0.773,
+      "rate_fit": -0.665,
+      "pitch_fit": -0.06,
+      "style_fit": 0.0
+     }
+    }
+   ]
+  },
+  "hindi-standard": {
+   "language": "hi-IN",
+   "female": [
+    {
+     "voice": "ishita",
+     "score": 2.022,
+     "why": {
+      "pronunciation": 1.361,
+      "rate_fit": -0.114,
+      "pitch_fit": -0.625,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.6
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "kavya",
+     "score": 1.425,
+     "why": {
+      "pronunciation": 1.272,
+      "rate_fit": -0.273,
+      "pitch_fit": -0.274,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "suhani",
+     "score": 1.394,
+     "why": {
+      "pronunciation": 1.272,
+      "rate_fit": -0.181,
+      "pitch_fit": -0.497,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.0
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "priya",
+     "score": 1.349,
+     "why": {
+      "pronunciation": 0.993,
+      "rate_fit": -0.523,
+      "pitch_fit": -0.521,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.6
+     },
+     "pace": 1.15
+    },
+    {
+     "voice": "pooja",
+     "score": 1.229,
+     "why": {
+      "pronunciation": 1.388,
+      "rate_fit": -0.133,
+      "pitch_fit": -0.326,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "shreya",
+     "score": 1.12,
+     "why": {
+      "pronunciation": 1.444,
+      "rate_fit": -0.265,
+      "pitch_fit": -0.059,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 0.95
+    }
+   ],
+   "male": [
+    {
+     "voice": "manan",
+     "score": 1.911,
+     "why": {
+      "pronunciation": 1.36,
+      "rate_fit": -0.12,
+      "pitch_fit": -0.129,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "tarun",
+     "score": 1.468,
+     "why": {
+      "pronunciation": 1.389,
+      "rate_fit": -0.197,
+      "pitch_fit": -0.424,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "amit",
+     "score": 1.409,
+     "why": {
+      "pronunciation": 1.048,
+      "rate_fit": -0.041,
+      "pitch_fit": -0.298,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "rehan",
+     "score": 1.396,
+     "why": {
+      "pronunciation": 1.216,
+      "rate_fit": -0.0,
+      "pitch_fit": -0.12,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "sunny",
+     "score": 1.208,
+     "why": {
+      "pronunciation": 1.076,
+      "rate_fit": -0.146,
+      "pitch_fit": -0.022,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "shubh",
+     "score": 1.039,
+     "why": {
+      "pronunciation": 1.244,
+      "rate_fit": -1.213,
+      "pitch_fit": -0.092,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.3
+     },
+     "pace": 0.85
+    }
+   ],
+   "v4_flash": [
+    {
+     "voice": "aparna_hi_customer",
+     "gender": "female",
+     "score": 1.732,
+     "why": {
+      "pronunciation": 1.36,
+      "rate_fit": -0.372,
+      "pitch_fit": -0.256,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "amit_hi_conversational",
+     "gender": "male",
+     "score": 1.646,
+     "why": {
+      "pronunciation": 1.36,
+      "rate_fit": -0.334,
+      "pitch_fit": -0.38,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "ritu_hi_customer_warm",
+     "gender": "female",
+     "score": 1.467,
+     "why": {
+      "pronunciation": 1.076,
+      "rate_fit": -0.447,
+      "pitch_fit": -0.162,
+      "style_fit": 1.0
+     }
+    }
+   ]
+  },
+  "hyd-dakhni": {
+   "language": "hi-IN",
+   "female": [
+    {
+     "voice": "suhani",
+     "score": 2.026,
+     "why": {
+      "pronunciation": 1.272,
+      "rate_fit": -0.099,
+      "pitch_fit": -0.347,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.0
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "priya",
+     "score": 1.479,
+     "why": {
+      "pronunciation": 0.993,
+      "rate_fit": -0.243,
+      "pitch_fit": -0.671,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.6
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "pooja",
+     "score": 1.365,
+     "why": {
+      "pronunciation": 1.388,
+      "rate_fit": -0.147,
+      "pitch_fit": -0.176,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "shreya",
+     "score": 1.208,
+     "why": {
+      "pronunciation": 1.444,
+      "rate_fit": -0.545,
+      "pitch_fit": -0.091,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 0.85
+    },
+    {
+     "voice": "roopa",
+     "score": 1.185,
+     "why": {
+      "pronunciation": 1.328,
+      "rate_fit": -0.675,
+      "pitch_fit": -0.168,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.85
+    },
+    {
+     "voice": "ishita",
+     "score": 1.092,
+     "why": {
+      "pronunciation": 1.361,
+      "rate_fit": -0.394,
+      "pitch_fit": -0.475,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.6
+     },
+     "pace": 0.9
+    }
+   ],
+   "male": [
+    {
+     "voice": "mani",
+     "score": 1.325,
+     "why": {
+      "pronunciation": 1.076,
+      "rate_fit": -0.422,
+      "pitch_fit": -0.329,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.6
+     },
+     "pace": 1.15
+    },
+    {
+     "voice": "manan",
+     "score": 1.179,
+     "why": {
+      "pronunciation": 1.36,
+      "rate_fit": -0.16,
+      "pitch_fit": -0.021,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "soham",
+     "score": 1.158,
+     "why": {
+      "pronunciation": 1.048,
+      "rate_fit": -0.059,
+      "pitch_fit": -0.131,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "sunny",
+     "score": 1.07,
+     "why": {
+      "pronunciation": 1.076,
+      "rate_fit": -0.134,
+      "pitch_fit": -0.172,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "rahul",
+     "score": 1.005,
+     "why": {
+      "pronunciation": 1.076,
+      "rate_fit": -0.081,
+      "pitch_fit": -0.29,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "rehan",
+     "score": 0.966,
+     "why": {
+      "pronunciation": 1.216,
+      "rate_fit": -0.28,
+      "pitch_fit": -0.27,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    }
+   ],
+   "v4_flash": [
+    {
+     "voice": "aparna_hi_customer",
+     "gender": "female",
+     "score": 1.602,
+     "why": {
+      "pronunciation": 1.36,
+      "rate_fit": -0.652,
+      "pitch_fit": -0.106,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "ritu_hi_customer_warm",
+     "gender": "female",
+     "score": 1.337,
+     "why": {
+      "pronunciation": 1.076,
+      "rate_fit": -0.727,
+      "pitch_fit": -0.012,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "kavya_hi_conversational",
+     "gender": "female",
+     "score": 1.247,
+     "why": {
+      "pronunciation": 1.076,
+      "rate_fit": -0.493,
+      "pitch_fit": -0.336,
+      "style_fit": 1.0
+     }
+    }
+   ]
+  },
+  "hyd-it-hinglish": {
+   "language": "en-IN",
+   "female": [
+    {
+     "voice": "ishita",
+     "score": 2.27,
+     "why": {
+      "pronunciation": 1.348,
+      "rate_fit": -0.137,
+      "pitch_fit": -0.341,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.6
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "tanya",
+     "score": 1.472,
+     "why": {
+      "pronunciation": 1.316,
+      "rate_fit": -0.428,
+      "pitch_fit": -0.116,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 1.1
+    },
+    {
+     "voice": "shreya",
+     "score": 1.265,
+     "why": {
+      "pronunciation": 1.364,
+      "rate_fit": -0.213,
+      "pitch_fit": -0.286,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "ritu",
+     "score": 1.087,
+     "why": {
+      "pronunciation": 1.348,
+      "rate_fit": -0.068,
+      "pitch_fit": -0.193,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "suhani",
+     "score": 0.978,
+     "why": {
+      "pronunciation": 1.316,
+      "rate_fit": -0.036,
+      "pitch_fit": -0.302,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "priya",
+     "score": 0.957,
+     "why": {
+      "pronunciation": 1.316,
+      "rate_fit": -0.866,
+      "pitch_fit": -0.093,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.6
+     },
+     "pace": 1.2
+    }
+   ],
+   "male": [
+    {
+     "voice": "ratan",
+     "score": 2.011,
+     "why": {
+      "pronunciation": 1.272,
+      "rate_fit": -0.19,
+      "pitch_fit": -0.171,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "ashutosh",
+     "score": 1.563,
+     "why": {
+      "pronunciation": 1.364,
+      "rate_fit": -0.06,
+      "pitch_fit": -0.041,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "aditya",
+     "score": 1.512,
+     "why": {
+      "pronunciation": 1.392,
+      "rate_fit": -0.459,
+      "pitch_fit": -0.221,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.1
+    },
+    {
+     "voice": "rehan",
+     "score": 1.441,
+     "why": {
+      "pronunciation": 1.316,
+      "rate_fit": -0.199,
+      "pitch_fit": -0.376,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "sunny",
+     "score": 0.997,
+     "why": {
+      "pronunciation": 1.332,
+      "rate_fit": -0.122,
+      "pitch_fit": -0.513,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "anand",
+     "score": 0.986,
+     "why": {
+      "pronunciation": 1.348,
+      "rate_fit": -0.109,
+      "pitch_fit": -0.253,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.0
+    }
+   ],
+   "v4_flash": [
+    {
+     "voice": "zarina_en_conversation",
+     "gender": "female",
+     "score": 1.94,
+     "why": {
+      "pronunciation": 1.364,
+      "rate_fit": -0.338,
+      "pitch_fit": -0.086,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "simran_en_sales",
+     "gender": "female",
+     "score": 1.922,
+     "why": {
+      "pronunciation": 1.364,
+      "rate_fit": -0.304,
+      "pitch_fit": -0.138,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "deven_en_conversation",
+     "gender": "male",
+     "score": 1.877,
+     "why": {
+      "pronunciation": 1.264,
+      "rate_fit": -0.33,
+      "pitch_fit": -0.057,
+      "style_fit": 1.0
+     }
+    }
+   ]
+  },
+  "kongu-tamil": {
+   "language": "ta-IN",
+   "female": [
+    {
+     "voice": "roopa",
+     "score": 1.541,
+     "why": {
+      "pronunciation": 0.961,
+      "rate_fit": -0.517,
+      "pitch_fit": -0.003,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.85
+    },
+    {
+     "voice": "ishita",
+     "score": 1.606,
+     "why": {
+      "pronunciation": 0.749,
+      "rate_fit": -0.4,
+      "pitch_fit": -0.143,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.6
+     },
+     "pace": 0.9
+    },
+    {
+     "voice": "suhani",
+     "score": 1.361,
+     "why": {
+      "pronunciation": 0.777,
+      "rate_fit": -0.066,
+      "pitch_fit": -0.15,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "priya",
+     "score": 0.98,
+     "why": {
+      "pronunciation": 0.857,
+      "rate_fit": -0.087,
+      "pitch_fit": -0.39,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.6
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "ritu",
+     "score": 0.681,
+     "why": {
+      "pronunciation": 0.777,
+      "rate_fit": -0.516,
+      "pitch_fit": -0.38,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.0
+     },
+     "pace": 0.85
+    },
+    {
+     "voice": "kavya",
+     "score": 0.667,
+     "why": {
+      "pronunciation": 1.128,
+      "rate_fit": -0.313,
+      "pitch_fit": -0.048,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 0.9
+    }
+   ],
+   "male": [
+    {
+     "voice": "mani",
+     "score": 1.498,
+     "why": {
+      "pronunciation": 0.694,
+      "rate_fit": -0.114,
+      "pitch_fit": -0.082,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.6
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "anand",
+     "score": 0.789,
+     "why": {
+      "pronunciation": 0.909,
+      "rate_fit": -0.865,
+      "pitch_fit": -0.055,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 0.85
+    },
+    {
+     "voice": "rohan",
+     "score": 0.724,
+     "why": {
+      "pronunciation": 0.857,
+      "rate_fit": -0.322,
+      "pitch_fit": -0.511,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": -0.1
+     },
+     "pace": 0.9
+    },
+    {
+     "voice": "ratan",
+     "score": 0.649,
+     "why": {
+      "pronunciation": 0.749,
+      "rate_fit": -1.122,
+      "pitch_fit": -0.078,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.3
+     },
+     "pace": 0.85
+    },
+    {
+     "voice": "rehan",
+     "score": 0.594,
+     "why": {
+      "pronunciation": 0.777,
+      "rate_fit": -0.434,
+      "pitch_fit": -0.049,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.9
+    },
+    {
+     "voice": "manan",
+     "score": 0.551,
+     "why": {
+      "pronunciation": 1.128,
+      "rate_fit": -0.361,
+      "pitch_fit": -0.216,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 0.9
+    }
+   ],
+   "v4_flash": [
+    {
+     "voice": "vijay_ta_narration",
+     "gender": "male",
+     "score": -0.125,
+     "why": {
+      "pronunciation": 1.417,
+      "rate_fit": -1.23,
+      "pitch_fit": -0.312,
+      "style_fit": 0.0
+     }
+    },
+    {
+     "voice": "aravind_ta_suspense",
+     "gender": "male",
+     "score": -0.2,
+     "why": {
+      "pronunciation": 1.5,
+      "rate_fit": -1.243,
+      "pitch_fit": -0.457,
+      "style_fit": 0.0
+     }
+    },
+    {
+     "voice": "gokul_ta_narration",
+     "gender": "male",
+     "score": -1.013,
+     "why": {
+      "pronunciation": 1.417,
+      "rate_fit": -1.115,
+      "pitch_fit": -1.315,
+      "style_fit": 0.0
+     }
+    }
+   ]
+  },
+  "madurai-tamil": {
+   "language": "ta-IN",
+   "female": [
+    {
+     "voice": "ritu",
+     "score": 2.191,
+     "why": {
+      "pronunciation": 0.777,
+      "rate_fit": -0.116,
+      "pitch_fit": -0.07,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.0
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "ishita",
+     "score": 1.842,
+     "why": {
+      "pronunciation": 0.749,
+      "rate_fit": -0.0,
+      "pitch_fit": -0.307,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.6
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "pooja",
+     "score": 0.936,
+     "why": {
+      "pronunciation": 0.961,
+      "rate_fit": -0.107,
+      "pitch_fit": -0.218,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "roopa",
+     "score": 0.697,
+     "why": {
+      "pronunciation": 0.961,
+      "rate_fit": -0.117,
+      "pitch_fit": -0.447,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "kavya",
+     "score": 0.539,
+     "why": {
+      "pronunciation": 1.128,
+      "rate_fit": -0.087,
+      "pitch_fit": -0.402,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "shreya",
+     "score": 0.511,
+     "why": {
+      "pronunciation": 0.777,
+      "rate_fit": -0.036,
+      "pitch_fit": -0.63,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.0
+    }
+   ],
+   "male": [
+    {
+     "voice": "rohan",
+     "score": 2.218,
+     "why": {
+      "pronunciation": 0.857,
+      "rate_fit": -0.078,
+      "pitch_fit": -0.061,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.8,
+      "quality_tier": -0.1
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "shubh",
+     "score": 1.249,
+     "why": {
+      "pronunciation": 1.5,
+      "rate_fit": -0.561,
+      "pitch_fit": -0.79,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.9
+    },
+    {
+     "voice": "rahul",
+     "score": 0.948,
+     "why": {
+      "pronunciation": 0.833,
+      "rate_fit": -0.062,
+      "pitch_fit": -0.123,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "manan",
+     "score": 0.855,
+     "why": {
+      "pronunciation": 1.128,
+      "rate_fit": -0.039,
+      "pitch_fit": -0.234,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "ratan",
+     "score": 0.755,
+     "why": {
+      "pronunciation": 0.749,
+      "rate_fit": -0.722,
+      "pitch_fit": -0.372,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.3
+     },
+     "pace": 0.85
+    },
+    {
+     "voice": "mohit",
+     "score": 0.687,
+     "why": {
+      "pronunciation": 0.857,
+      "rate_fit": -0.003,
+      "pitch_fit": -0.067,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 1.0
+    }
+   ],
+   "v4_flash": [
+    {
+     "voice": "aravind_ta_suspense",
+     "gender": "male",
+     "score": 0.65,
+     "why": {
+      "pronunciation": 1.5,
+      "rate_fit": -0.843,
+      "pitch_fit": -0.007,
+      "style_fit": 0.0
+     }
+    },
+    {
+     "voice": "vijay_ta_narration",
+     "gender": "male",
+     "score": 0.449,
+     "why": {
+      "pronunciation": 1.417,
+      "rate_fit": -0.83,
+      "pitch_fit": -0.138,
+      "style_fit": 0.0
+     }
+    },
+    {
+     "voice": "gokul_ta_narration",
+     "gender": "male",
+     "score": -0.163,
+     "why": {
+      "pronunciation": 1.417,
+      "rate_fit": -0.715,
+      "pitch_fit": -0.865,
+      "style_fit": 0.0
+     }
+    }
+   ]
+  },
+  "mysuru-kannada": {
+   "language": "kn-IN",
+   "female": [
+    {
+     "voice": "ishita",
+     "score": 2.88,
+     "why": {
+      "pronunciation": 1.208,
+      "rate_fit": -0.257,
+      "pitch_fit": -0.271,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.6
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "kavya",
+     "score": 1.288,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.107,
+      "pitch_fit": -0.121,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "kavitha",
+     "score": 1.122,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.373,
+      "pitch_fit": -0.021,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 1.1
+    },
+    {
+     "voice": "priya",
+     "score": 0.88,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.005,
+      "pitch_fit": -0.531,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.6
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "roopa",
+     "score": 0.851,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.174,
+      "pitch_fit": -0.091,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "neha",
+     "score": 0.81,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.606,
+      "pitch_fit": -0.2,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.0
+     },
+     "pace": 1.2
+    }
+   ],
+   "male": [
+    {
+     "voice": "manan",
+     "score": 1.416,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.151,
+      "pitch_fit": -0.049,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "mani",
+     "score": 1.586,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.016,
+      "pitch_fit": -0.214,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.6
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "ashutosh",
+     "score": 1.371,
+     "why": {
+      "pronunciation": 1.5,
+      "rate_fit": -0.25,
+      "pitch_fit": -0.179,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "ratan",
+     "score": 1.299,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.572,
+      "pitch_fit": -0.045,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.3
+     },
+     "pace": 0.85
+    },
+    {
+     "voice": "aayan",
+     "score": 1.069,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.327,
+      "pitch_fit": -0.12,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 0.9
+    },
+    {
+     "voice": "rahul",
+     "score": 0.951,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.087,
+      "pitch_fit": -0.078,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.0
+    }
+   ],
+   "v4_flash": [
+    {
+     "voice": "chaitra_kn_conversation",
+     "gender": "female",
+     "score": 0.354,
+     "why": {
+      "pronunciation": 0.792,
+      "rate_fit": -1.047,
+      "pitch_fit": -0.391,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "chetan_kn_conversation",
+     "gender": "male",
+     "score": 0.243,
+     "why": {
+      "pronunciation": 0.784,
+      "rate_fit": -1.472,
+      "pitch_fit": -0.069,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "chaitra_kn_narration",
+     "gender": "female",
+     "score": 0.128,
+     "why": {
+      "pronunciation": 0.773,
+      "rate_fit": -0.585,
+      "pitch_fit": -0.06,
+      "style_fit": 0.0
+     }
+    }
+   ]
+  },
+  "north-karnataka-kannada": {
+   "language": "kn-IN",
+   "female": [
+    {
+     "voice": "pooja",
+     "score": 1.926,
+     "why": {
+      "pronunciation": 0.948,
+      "rate_fit": -0.079,
+      "pitch_fit": -0.043,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "ishita",
+     "score": 2.522,
+     "why": {
+      "pronunciation": 1.208,
+      "rate_fit": -0.057,
+      "pitch_fit": -0.029,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.6
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "ritu",
+     "score": 1.439,
+     "why": {
+      "pronunciation": 0.729,
+      "rate_fit": -0.022,
+      "pitch_fit": -0.068,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "priya",
+     "score": 1.18,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.205,
+      "pitch_fit": -0.831,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.6
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "neha",
+     "score": 1.11,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.806,
+      "pitch_fit": -0.1,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.0
+     },
+     "pace": 1.2
+    },
+    {
+     "voice": "roopa",
+     "score": 0.699,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.026,
+      "pitch_fit": -0.391,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.0
+    }
+   ],
+   "male": [
+    {
+     "voice": "ashutosh",
+     "score": 1.629,
+     "why": {
+      "pronunciation": 1.5,
+      "rate_fit": -0.05,
+      "pitch_fit": -0.121,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "ratan",
+     "score": 1.289,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.372,
+      "pitch_fit": -0.255,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.3
+     },
+     "pace": 0.9
+    },
+    {
+     "voice": "rehan",
+     "score": 1.12,
+     "why": {
+      "pronunciation": 1.044,
+      "rate_fit": -0.216,
+      "pitch_fit": -0.008,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "sunny",
+     "score": 1.101,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.252,
+      "pitch_fit": -0.163,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "advait",
+     "score": 0.751,
+     "why": {
+      "pronunciation": 1.413,
+      "rate_fit": -0.012,
+      "pitch_fit": -0.55,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "mani",
+     "score": 0.718,
+     "why": {
+      "pronunciation": 0.816,
+      "rate_fit": -0.184,
+      "pitch_fit": -0.514,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.6
+     },
+     "pace": 1.05
+    }
+   ],
+   "v4_flash": [
+    {
+     "voice": "chaitra_kn_conversation",
+     "gender": "female",
+     "score": 0.254,
+     "why": {
+      "pronunciation": 0.792,
+      "rate_fit": -0.847,
+      "pitch_fit": -0.691,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "chaitra_kn_narration",
+     "gender": "female",
+     "score": 0.148,
+     "why": {
+      "pronunciation": 0.773,
+      "rate_fit": -0.385,
+      "pitch_fit": -0.24,
+      "style_fit": 0.0
+     }
+    },
+    {
+     "voice": "chetan_kn_conversation",
+     "gender": "male",
+     "score": 0.143,
+     "why": {
+      "pronunciation": 0.784,
+      "rate_fit": -1.272,
+      "pitch_fit": -0.369,
+      "style_fit": 1.0
+     }
+    }
+   ]
+  },
+  "rayalaseema-telugu": {
+   "language": "te-IN",
+   "female": [
+    {
+     "voice": "priya",
+     "score": 1.603,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.137,
+      "pitch_fit": -0.398,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.6
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "ishita",
+     "score": 0.834,
+     "why": {
+      "pronunciation": 0.85,
+      "rate_fit": -0.492,
+      "pitch_fit": -0.124,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.6
+     },
+     "pace": 0.9
+    },
+    {
+     "voice": "shreya",
+     "score": 0.628,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.078,
+      "pitch_fit": -0.032,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "tanya",
+     "score": 0.575,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.01,
+      "pitch_fit": -0.053,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "roopa",
+     "score": 0.492,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.422,
+      "pitch_fit": -0.124,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.9
+    },
+    {
+     "voice": "suhani",
+     "score": 0.428,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.15,
+      "pitch_fit": -0.16,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.05
+    }
+   ],
+   "male": [
+    {
+     "voice": "mani",
+     "score": 1.449,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.439,
+      "pitch_fit": -0.25,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.6
+     },
+     "pace": 1.15
+    },
+    {
+     "voice": "amit",
+     "score": 1.416,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.241,
+      "pitch_fit": -0.181,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "rahul",
+     "score": 1.027,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.003,
+      "pitch_fit": -0.008,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "gokul",
+     "score": 0.972,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.102,
+      "pitch_fit": -0.364,
+      "style_fit": 0.8,
+      "sarvam_recommended": 0.0,
+      "quality_tier": -0.1
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "ratan",
+     "score": 0.88,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.644,
+      "pitch_fit": -0.314,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.3
+     },
+     "pace": 0.85
+    },
+    {
+     "voice": "ashutosh",
+     "score": 0.801,
+     "why": {
+      "pronunciation": 1.194,
+      "rate_fit": -0.46,
+      "pitch_fit": -0.233,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 0.9
+    }
+   ],
+   "v4_flash": [
+    {
+     "voice": "kavitha_te_conversation",
+     "gender": "female",
+     "score": 1.262,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.392,
+      "pitch_fit": -0.084,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "pooja_te_conversation",
+     "gender": "female",
+     "score": 1.085,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.57,
+      "pitch_fit": -0.083,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "kavitha_te_narration",
+     "gender": "female",
+     "score": 0.432,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.255,
+      "pitch_fit": -0.051,
+      "style_fit": 0.0
+     }
+    }
+   ]
+  },
+  "telangana-telugu": {
+   "language": "te-IN",
+   "female": [
+    {
+     "voice": "ishita",
+     "score": 1.412,
+     "why": {
+      "pronunciation": 0.85,
+      "rate_fit": -0.012,
+      "pitch_fit": -0.026,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.6
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "priya",
+     "score": 1.247,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.343,
+      "pitch_fit": -0.548,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.6
+     },
+     "pace": 1.1
+    },
+    {
+     "voice": "roopa",
+     "score": 0.954,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.058,
+      "pitch_fit": -0.026,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "shreya",
+     "score": 0.618,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.402,
+      "pitch_fit": -0.118,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.1
+    },
+    {
+     "voice": "rupali",
+     "score": 0.461,
+     "why": {
+      "pronunciation": 0.85,
+      "rate_fit": -0.213,
+      "pitch_fit": -0.176,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "pooja",
+     "score": 0.379,
+     "why": {
+      "pronunciation": 0.85,
+      "rate_fit": -0.314,
+      "pitch_fit": -0.457,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.1
+    }
+   ],
+   "male": [
+    {
+     "voice": "shubh",
+     "score": 1.493,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.335,
+      "pitch_fit": -0.41,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "ratan",
+     "score": 1.51,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.164,
+      "pitch_fit": -0.164,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.8,
+      "quality_tier": 0.3
+     },
+     "pace": 0.95
+    },
+    {
+     "voice": "ashutosh",
+     "score": 1.391,
+     "why": {
+      "pronunciation": 1.194,
+      "rate_fit": -0.02,
+      "pitch_fit": -0.083,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.0
+    },
+    {
+     "voice": "rehan",
+     "score": 1.045,
+     "why": {
+      "pronunciation": 0.626,
+      "rate_fit": -0.266,
+      "pitch_fit": -0.015,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "amit",
+     "score": 0.868,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.239,
+      "pitch_fit": -0.331,
+      "style_fit": 0.4,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.3
+     },
+     "pace": 1.05
+    },
+    {
+     "voice": "anand",
+     "score": 0.656,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.024,
+      "pitch_fit": -0.058,
+      "style_fit": 0.0,
+      "sarvam_recommended": 0.0,
+      "quality_tier": 0.0
+     },
+     "pace": 1.0
+    }
+   ],
+   "v4_flash": [
+    {
+     "voice": "kavitha_te_conversation",
+     "gender": "female",
+     "score": 1.584,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.088,
+      "pitch_fit": -0.066,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "pooja_te_conversation",
+     "gender": "female",
+     "score": 1.581,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.09,
+      "pitch_fit": -0.067,
+      "style_fit": 1.0
+     }
+    },
+    {
+     "voice": "kavitha_te_narration",
+     "gender": "female",
+     "score": 0.312,
+     "why": {
+      "pronunciation": 0.738,
+      "rate_fit": -0.225,
+      "pitch_fit": -0.201,
+      "style_fit": 0.0
+     }
+    }
+   ]
+  }
+ },
+ "language_median_chars_per_sec": {
+  "te-IN": 5.82,
+  "hi-IN": 7.058,
+  "kn-IN": 5.743,
+  "ta-IN": 6.748,
+  "en-IN": 12.992
+ },
+ "gender_median_f0_spread_hz": {
+  "male": 62.129,
+  "female": 111.7525
+ }
+}

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_my_agents">My agents</string>
+    <string name="home_my_agents_sub">Build, test and go live</string>
+    <string name="home_incoming">Incoming calls</string>
+    <string name="home_incoming_sub">AI answers your number</string>
+    <string name="home_call_history">Call history</string>
+    <string name="home_call_history_sub">Transcripts and recordings</string>
+    <string name="home_voices">Voices</string>
+    <string name="home_voices_sub">Pick or clone a voice</string>
+    <string name="home_connectors">Connectors</string>
+    <string name="home_connectors_sub">Sheets, CRM, WhatsApp</string>
+    <string name="preview_data_banner">Preview data. This feature goes live when the server update is deployed.</string>
+</resources>
