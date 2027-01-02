@@ -34,14 +34,14 @@ jobs:
       run:
         working-directory: ./android
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       # android/gradle.properties pins a Windows JDK path for local builds.
       # The Gradle user home file takes precedence, so CI uses its own JDK.
@@ -61,7 +61,7 @@ jobs:
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDebug
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: app-debug
           path: android/app/build/outputs/apk/debug/*.apk
@@ -92,14 +92,14 @@ jobs:
       SANGAM_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.SANGAM_KEY_PASSWORD }}
       SANGAM_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.SANGAM_KEY_ALIAS || 'sangamitra' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Point Gradle at the CI JDK
         run: |
@@ -185,7 +185,7 @@ jobs:
         if: always()
         run: rm -f app/sangamitra-release.jks
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sangamitra-release-apk
           path: |
