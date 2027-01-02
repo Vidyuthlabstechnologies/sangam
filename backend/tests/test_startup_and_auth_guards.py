@@ -52,11 +52,15 @@ async def test_production_refuses_to_seed_pilot_tenants(db_session, monkeypatch)
         await seed_demo_tenants(db_session)
 
 
+_PRODUCTION_JWT = "x" * 40
+
+
 def test_production_accepts_firebase():
     validate_production_settings(
         _settings(
             environment="production",
             firebase_project_id="sangamitra-ai",
+            jwt_secret=_PRODUCTION_JWT,
             database_url="postgresql+asyncpg://sangam:correct-horse@postgres:5432/sangam",
             play_service_account_json='{"client_email":"play@example.test"}',
             vobiz_auth_id="vobiz-id",
@@ -97,6 +101,7 @@ def test_production_refuses_the_default_database_password():
             _settings(
                 environment="production",
                 firebase_project_id="sangamitra-ai",
+                jwt_secret=_PRODUCTION_JWT,
                 database_url="postgresql+asyncpg://sangam:sangam@postgres:5432/sangam",
             )
         )
@@ -108,6 +113,7 @@ def test_production_refuses_missing_vobiz():
             _settings(
                 environment="production",
                 firebase_project_id="sangamitra-ai",
+                jwt_secret=_PRODUCTION_JWT,
                 database_url="postgresql+asyncpg://sangam:correct-horse@postgres:5432/sangam",
                 play_service_account_json='{"client_email":"play@example.test"}',
             )
@@ -120,6 +126,7 @@ def test_production_accepts_an_https_issuer():
             environment="production",
             zitadel_issuer="https://auth.example.test",
             zitadel_project_id="project",
+            jwt_secret=_PRODUCTION_JWT,
             database_url="postgresql+asyncpg://sangam:correct-horse@postgres:5432/sangam",
             play_service_account_json='{"client_email":"play@example.test"}',
             vobiz_auth_id="vobiz-id",
@@ -138,10 +145,49 @@ def test_production_refuses_missing_sarvam():
             _settings(
                 environment="production",
                 firebase_project_id="sangamitra-ai",
+                jwt_secret=_PRODUCTION_JWT,
                 database_url="postgresql+asyncpg://sangam:correct-horse@postgres:5432/sangam",
                 play_service_account_json='{"client_email":"play@example.test"}',
                 vobiz_auth_id="vobiz-id",
                 vobiz_auth_token="vobiz-token",
+            )
+        )
+
+
+def test_production_refuses_the_default_jwt_secret():
+    with pytest.raises(RuntimeError, match="JWT_SECRET"):
+        validate_production_settings(
+            _settings(
+                environment="production",
+                firebase_project_id="sangamitra-ai",
+                database_url="postgresql+asyncpg://sangam:correct-horse@postgres:5432/sangam",
+                play_service_account_json='{"client_email":"play@example.test"}',
+                vobiz_auth_id="vobiz-id",
+                vobiz_auth_token="vobiz-token",
+                sarvam_api_key="sarvam-key",
+                sarvam_samvaad_api_key="samvaad-key",
+                samvaad_org_id="org",
+                samvaad_workspace_id="workspace",
+            )
+        )
+
+
+def test_production_refuses_an_http_jwks_url():
+    with pytest.raises(RuntimeError, match="FIREBASE_JWKS_URL"):
+        validate_production_settings(
+            _settings(
+                environment="production",
+                firebase_project_id="sangamitra-ai",
+                jwt_secret=_PRODUCTION_JWT,
+                firebase_jwks_url="http://keys.example.test/jwks",
+                database_url="postgresql+asyncpg://sangam:correct-horse@postgres:5432/sangam",
+                play_service_account_json='{"client_email":"play@example.test"}',
+                vobiz_auth_id="vobiz-id",
+                vobiz_auth_token="vobiz-token",
+                sarvam_api_key="sarvam-key",
+                sarvam_samvaad_api_key="samvaad-key",
+                samvaad_org_id="org",
+                samvaad_workspace_id="workspace",
             )
         )
 

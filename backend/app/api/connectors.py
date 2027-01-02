@@ -70,8 +70,9 @@ def _agent(agent_id: str) -> str:
 
 
 def _callback_base(request: Request) -> str:
-    base = (settings.public_base_url or "").strip().rstrip("/")
-    return base or str(request.base_url).rstrip("/")
+    from app.core.public_url import public_api_base
+
+    return public_api_base(request)
 
 
 def _web_app_base() -> str:
