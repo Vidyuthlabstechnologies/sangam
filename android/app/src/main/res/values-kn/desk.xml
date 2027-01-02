@@ -1,0 +1,6 @@
+<resources>
+    <string name="desk_hint">ವ್ಯವಹಾರದ ವಿವರ ಅಥವಾ ವೆಬ್‌ಸೈಟ್ ನೀಡಿ. ಎರಡನ್ನೂ ನೀಡಬಹುದು.</string>
+    <string name="desk_example">ನಾವು ಪುಣೆಯಲ್ಲಿ ಫೋನ್ ದುರಸ್ತಿ ಮಾಡುತ್ತೇವೆ. ಸೋಮದಿಂದ ಶನಿವಾರ ಬೆಳಿಗ್ಗೆ 10 ರಿಂದ ಸಂಜೆ 7 ರವರೆಗೆ.</string>
+    <string name="desk_review">ಉತ್ತರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ</string>
+    <string name="desk_pending">ನಿಮ್ಮ ಉತ್ತರ ಬೇಕಿದೆ</string>
+</resources>

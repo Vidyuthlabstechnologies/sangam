@@ -78,6 +78,18 @@ fun DashboardScreen(
         )
     }
     val scope = rememberCoroutineScope()
+    var summary by remember { mutableStateOf<com.sangam.app.network.Desk?>(null) }
+    suspend fun refreshDesk() {
+        try {
+            summary = ApiClient.onboardingApi.desk()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Never show a cached live badge when status cannot be checked.
+            summary = null
+        }
+    }
+    LaunchedEffect(Unit) { refreshDesk() }
     var workflows by remember { mutableStateOf<List<WorkflowResponse>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -115,6 +127,7 @@ fun DashboardScreen(
     }
 
     fun retry() {
+        scope.launch { refreshDesk() }
         scope.launch {
             loading = true
             refresh()
@@ -190,12 +203,16 @@ fun DashboardScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
+                val desk = summary
+                val openQuestions = desk?.questions?.size ?: 0
+                val amber = Color(0xFFFFBC58)
                 Card(
                     onClick = onNavigateToOnboarding,
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        containerColor = Color(0xFF102F3A),
+                        contentColor = Color.White,
                     ),
                 ) {
                     // Mascot sits beside the small label, so the headline gets the full card width:
@@ -205,7 +222,7 @@ fun DashboardScreen(
                             Text(
                                 str(R.string.your_voice_agent),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
+                                color = amber,
                                 modifier = Modifier.weight(1f),
                             )
                             Image(
@@ -216,18 +233,30 @@ fun DashboardScreen(
                             )
                         }
                         Text(
-                            str(R.string.answer_every_call_in_your_customer),
+                            desk?.business_name ?: str(R.string.tell_us_about_your_business),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.ExtraBold,
                         )
                         Text(
-                            str(R.string.paste_your_website_get_number),
+                            when {
+                                desk?.state == "live" && desk.number != null -> str(R.string.live) + " · " + desk.number
+                                desk?.state == "test_call" -> str(R.string.call_my_agent_to_test_it)
+                                desk?.agent_id != null -> desk.greeting.orEmpty()
+                                else -> str(R.string.paste_your_website_get_number)
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(str(R.string.set_up_or_change), style = MaterialTheme.typography.labelLarge)
-                            Spacer(Modifier.width(4.dp))
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.height(6.dp))
+                        Surface(color = amber, contentColor = Color(0xFF10202E), shape = RoundedCornerShape(14.dp)) {
+                            Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text(when {
+                                    openQuestions > 0 -> str(R.string.desk_pending) + " · " + openQuestions
+                                    desk?.agent_id != null -> str(R.string.set_up_or_change)
+                                    else -> str(R.string.desk_preview)
+                                }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
                 }

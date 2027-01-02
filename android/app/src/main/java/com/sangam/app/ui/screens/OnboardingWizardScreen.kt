@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -211,7 +212,7 @@ fun OnboardingWizardScreen(
         mutableStateOf(pickedLanguage ?: AGENT_LANGUAGES.firstOrNull { it.first.startsWith("$ui-") }?.first ?: "hi-IN")
     }
     var statusBanner by remember {
-        mutableStateOf(str(R.string.paste_your_website_get_number))
+        mutableStateOf("")
     }
     var hasReceptionist by remember { mutableStateOf(false) }
 
@@ -404,7 +405,7 @@ fun OnboardingWizardScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // Status line: the one place every action reports back, read aloud by TalkBack.
-            item {
+            if (statusBanner.isNotBlank()) item {
                 Surface(
                     color = SangamAlabaster,
                     shape = RoundedCornerShape(12.dp),
@@ -431,12 +432,16 @@ fun OnboardingWizardScreen(
 
             // 1. Business details
             item {
-                SetupSection(step = str(R.string.step_1), title = str(R.string.tell_us_about_your_business)) {
+                ReceptionistSetup(selectedLanguage, avatar = {
+                    MascotAvatar(mascotId = selectedMascot, pose = currentPose, sizeDp = 58)
+                }, languagePicker = {
                     var choosingLanguage by remember { mutableStateOf(false) }
                     Box {
-                        OutlinedButton(onClick = { choosingLanguage = true }) {
+                        OutlinedButton(onClick = { choosingLanguage = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
                             val label = AGENT_LANGUAGES.firstOrNull { it.first == selectedLanguage }?.second
-                            Text(str(R.string.your_agent_answers_in) + " " + (label ?: selectedLanguage))
+                            Icon(Icons.Default.Language, null, Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(str(R.string.your_agent_answers_in) + " " + (label ?: selectedLanguage), Modifier.weight(1f))
                             Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                         }
                         DropdownMenu(expanded = choosingLanguage, onDismissRequest = { choosingLanguage = false }) {
@@ -450,26 +455,24 @@ fun OnboardingWizardScreen(
                         }
                     }
 
-                    ReceptionistSetup(selectedLanguage) { saved ->
-                        if (saved.agent_id != null) {
-                            deployedBusiness = saved.business_name
-                            deployedPhone = saved.number.takeIf { saved.state == "live" }
-                            if (!hasReceptionist) {
-                                AGENT_LANGUAGES.firstOrNull { it.first.substringBefore("-") == saved.language }
-                                    ?.let { selectedLanguage = it.first }
-                            }
-                            hasReceptionist = true
-                            defaultLanguage = selectedLanguage
-                            currentPose = if (saved.state == "live") "celebration" else "guidance"
-                            statusBanner = saved.greeting.orEmpty()
+                }) { saved ->
+                    if (saved.agent_id != null) {
+                        deployedBusiness = saved.business_name
+                        deployedPhone = saved.number.takeIf { saved.state == "live" }
+                        if (!hasReceptionist) {
+                            AGENT_LANGUAGES.firstOrNull { it.first.substringBefore("-") == saved.language }
+                                ?.let { selectedLanguage = it.first }
                         }
+                        hasReceptionist = true
+                        defaultLanguage = selectedLanguage
+                        currentPose = if (saved.state == "live") "celebration" else "guidance"
                     }
                 }
             }
 
             // 2. Look and voice
             item {
-                SetupSection(step = str(R.string.step_2), title = str(R.string.choose_how_your_agent_looks)) {
+                SetupSection(step = str(R.string.optional), title = str(R.string.choose_how_your_agent_looks)) {
                     // Two per row: four in a row squeezes names into one letter per line on small phones.
                     AVAILABLE_MASCOTS.chunked(2).forEach { pair ->
                         Row(
@@ -548,7 +551,7 @@ fun OnboardingWizardScreen(
             }
 
             // Forwarding is for legacy lines. ReceptionistSetup shows its own number and state.
-            if (!hasReceptionist) item {
+            if (!hasReceptionist && deployedPhone != null) item {
                 val phone = deployedPhone
                 val dial = phone?.let(::dialable)
                 OutlinedCard(
@@ -725,17 +728,18 @@ fun OnboardingWizardScreen(
 /** A titled card. The step label is a heading for TalkBack's heading navigation. */
 @Composable
 private fun SetupSection(step: String, title: String, content: @Composable ColumnScope.() -> Unit) {
-    OutlinedCard(
-        colors = CardDefaults.outlinedCardColors(containerColor = SangamPureWhite),
-        border = BorderStroke(1.dp, SangamBorder),
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
-                Text(step.uppercase(), style = MaterialTheme.typography.labelLarge, color = SangamZinc)
-                Text(title, style = MaterialTheme.typography.titleLarge)
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    OutlinedCard(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().toggleable(expanded, role = Role.Button) { expanded = it }
+            .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(step, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(title, style = MaterialTheme.typography.titleMedium)
             }
-            content()
+            Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
         }
+        if (expanded) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
 

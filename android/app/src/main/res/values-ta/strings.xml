@@ -171,7 +171,7 @@
     <string name="malayalam">மலையாளம்</string>
     <string name="telugu">தெலுங்கு</string>
     <string name="step_3">படி 3</string>
-    <string name="step_4_your_agent_s_number">படி 4 · உங்கள் ஏஜெண்டின் எண்</string>
+    <string name="step_4_your_agent_s_number">உங்கள் ஏஜெண்டின் எண்</string>
     <string name="not_live">செயலில் இல்லை</string>
     <string name="no_number_yet">இன்னும் எண் இல்லை</string>
     <string name="call_my_agent_to_test_it">சோதிக்க என் ஏஜெண்டை அழை</string>

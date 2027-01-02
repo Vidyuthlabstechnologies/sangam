@@ -30,7 +30,8 @@ struct ReceptionistView: View {
             if busy { ProgressView() }
             if !error.isEmpty { Text(error).foregroundStyle(.red) }
             if let current = desk {
-                if review || current.version == 0 { builder }
+                progressHeader(current)
+                if !review && current.version == 0 { builder }
                 if review { factEditor }
                 if !review && current.version > 0 {
                     tryIt(current)
@@ -39,7 +40,9 @@ struct ReceptionistView: View {
                 }
             }
             Section {
-                Button("Refresh status and questions") { refresh() }.disabled(review)
+                if !review && desk?.version != 0 {
+                    Button("Refresh status and questions") { refresh() }
+                }
                 Link("Privacy policy", destination: api.base.appendingPathComponent("legal/privacy"))
                 Button("Sign out", action: signOut)
                 Button("Delete account", role: .destructive) { deleting = true }
@@ -47,6 +50,8 @@ struct ReceptionistView: View {
         }
         .disabled(busy)
         .navigationTitle("Sangamitra")
+        .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.interactively)
         .onAppear { if desk == nil { refresh() } }
         .onChange(of: phase) { value in
             if value == .active && !review && !busy {
@@ -65,16 +70,52 @@ struct ReceptionistView: View {
         }
     }
 
-    private var builder: some View {
-        Section("Tell us about your business") {
-            Picker("Answer in", selection: $language) {
-                ForEach(languages.keys.sorted(), id: \.self) { code in
-                    Text(languages[code] ?? code).tag(code)
+    private func progressHeader(_ current: Desk) -> some View {
+        let step = review ? 2 : current.version == 0 ? 1 : 3
+        let live = !review && current.state == "live"
+        let title = review ? "Review the answers" : current.business_name ?? "Tell us about your business"
+        let gold = Color(red: 1, green: 0.74, blue: 0.35)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(live ? "Live" : "Step \(step) of 3").font(.subheadline.bold())
+                Spacer()
+                Image(systemName: live ? "phone.fill" : "waveform").accessibilityHidden(true)
+            }.foregroundStyle(gold)
+            Text(title).font(.title2.bold()).foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                ForEach(1...3, id: \.self) { position in
+                    Capsule().fill(position <= step ? gold : Color.white.opacity(0.24)).frame(height: 4)
                 }
+            }.accessibilityHidden(true)
+        }
+        .padding(18)
+        .background(Color(red: 0.06, green: 0.17, blue: 0.22))
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var languagePicker: some View {
+        Picker("Answer in", selection: $language) {
+            ForEach(languages.keys.sorted(), id: \.self) { code in
+                Text(languages[code] ?? code).tag(code)
             }
-            TextField("Website • optional", text: $website).textInputAutocapitalization(.never).keyboardType(.URL)
-            TextField("Describe your services, hours or fees", text: $words, axis: .vertical).lineLimit(3...8)
-            Button(review ? "Rebuild preview" : "Build my preview") {
+        }
+    }
+
+    private var builder: some View {
+        Section {
+            Text("A short description or a website is enough. You can also use both.")
+                .font(.callout).foregroundStyle(.secondary)
+            TextField("Describe your services, hours or fees", text: $words, axis: .vertical)
+                .lineLimit(3...8).accessibilityLabel("Business description")
+            TextField("Website (optional)", text: $website).textInputAutocapitalization(.never)
+                .keyboardType(.URL).autocorrectionDisabled()
+            languagePicker
+            Button {
                 perform {
                     let result: Preview = try await api.send("receptionist/preview",
                         body: ["website": website, "description": words, "language": language])
@@ -83,12 +124,21 @@ struct ReceptionistView: View {
                     notes = result.warnings + result.questions
                     review = true
                 }
-            }.disabled(website.isEmpty && words.isEmpty)
+            } label: {
+                Label("Build my preview", systemImage: "arrow.right").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(website.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                      words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
     }
 
     @ViewBuilder private var factEditor: some View {
-        Section("Review what callers will hear") {
+        Section {
+            Text("Your receptionist reads approved answers word for word. Remove anything uncertain.")
+                .font(.callout).foregroundStyle(.secondary)
+            languagePicker
             ForEach(notes.indices, id: \.self) { i in Text(notes[i]).font(.callout) }
             TextField("Business name", text: $name)
             ForEach(answers.indices, id: \.self) { i in
@@ -111,7 +161,11 @@ struct ReceptionistView: View {
                     reply = ""
                 }
             }.disabled(name.isEmpty || answers.isEmpty || answers.contains { $0.label.isEmpty || $0.value.isEmpty })
-            Button("Cancel changes") { review = false }
+            Button("Cancel changes") {
+                language = desk?.language ?? language
+                error = ""
+                review = false
+            }
         }
     }
 
@@ -133,7 +187,10 @@ struct ReceptionistView: View {
                     reply = result.reply
                 }
             }.disabled(question.isEmpty)
-            if !reply.isEmpty { Text(reply) }
+            if !reply.isEmpty {
+                Text(reply).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+            }
         }
     }
 

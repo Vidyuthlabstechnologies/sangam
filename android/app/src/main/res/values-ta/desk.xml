@@ -1,0 +1,6 @@
+<resources>
+    <string name="desk_hint">விவரம் அல்லது இணையதளத்தை வழங்கவும். இரண்டையும் தரலாம்.</string>
+    <string name="desk_example">புனேவில் போன்களைப் பழுது பார்க்கிறோம். திங்கள் முதல் சனி வரை காலை 10 முதல் மாலை 7 வரை.</string>
+    <string name="desk_review">பதில்களைச் சரிபார்க்கவும்</string>
+    <string name="desk_pending">உங்கள் பதில் தேவை</string>
+</resources>

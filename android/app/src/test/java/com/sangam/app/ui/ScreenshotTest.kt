@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
@@ -87,7 +88,29 @@ abstract class ScreenshotBase(private val variant: String, private val fontScale
 class SmallPhoneLargeFontScreenshotTest : ScreenshotBase("small_320dp_font130", 1.3f)
 
 @Config(application = Application::class, qualifiers = "w360dp-h3600dp-xhdpi", sdk = [34])
-class RegularPhoneScreenshotTest : ScreenshotBase("regular_360dp", 1.0f)
+class RegularPhoneScreenshotTest : ScreenshotBase("regular_360dp", 1.0f) {
+    @Test fun voiceAgentSetupReviewAndBack() {
+        compose.setContent { SangamTheme(darkTheme = false) { OnboardingWizardScreen() } }
+        val preview = compose.activity.getString(com.sangam.app.R.string.desk_preview)
+        val review = compose.activity.getString(com.sangam.app.R.string.desk_review)
+        val cancel = compose.activity.getString(com.sangam.app.R.string.cancel)
+        val input = "Dental care"
+        compose.onNodeWithText(preview).assertIsNotEnabled()
+        compose.waitUntil(10000) {
+            compose.onAllNodes(hasSetTextAction() and isEnabled()).fetchSemanticsNodes().size == 2
+        }
+        compose.onAllNodes(hasSetTextAction())[0].performTextInput(input)
+        compose.onNodeWithText(preview).assertIsEnabled().performClick()
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithText(review).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(preview).assertDoesNotExist()
+        compose.onNodeWithText("Test Clinic").assertExists()
+        compose.onNodeWithText(cancel).performClick()
+        compose.onNodeWithText(input).assertExists()
+        compose.onNodeWithText(preview).assertIsEnabled()
+    }
+}
 
 /** Hindi on the small phone: Devanagari runs longer and taller than English. */
 @Config(application = Application::class, qualifiers = "hi-w320dp-h3600dp-xhdpi", sdk = [34])

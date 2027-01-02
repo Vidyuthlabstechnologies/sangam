@@ -1,6 +1,16 @@
 package com.sangam.app.ui.screens
 
 import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalFocusManager
 import com.sangam.app.R
 import com.sangam.app.ui.components.str
 import android.net.Uri
@@ -23,8 +33,9 @@ import kotlinx.coroutines.launch
 
 /** The browser owns the KYC session. A return to the app never proves verification. */
 @Composable
-internal fun ReceptionistSetup(language: String, onSaved: (Desk) -> Unit) {
+internal fun ReceptionistSetup(language: String, avatar: @Composable () -> Unit, languagePicker: @Composable () -> Unit, onSaved: (Desk) -> Unit) {
     val context = LocalContext.current
+    val focus = LocalFocusManager.current
     val api = ApiClient.onboardingApi
     val scope = rememberCoroutineScope()
     var desk by remember { mutableStateOf(Desk()) }
@@ -48,7 +59,7 @@ internal fun ReceptionistSetup(language: String, onSaved: (Desk) -> Unit) {
 
     fun show(value: Desk) {
         desk = value
-        name = value.business_name ?: name
+        if (preview == null) name = value.business_name ?: name
         onSaved(value)
     }
     fun runAction(block: suspend () -> Unit) {
@@ -81,30 +92,69 @@ internal fun ReceptionistSetup(language: String, onSaved: (Desk) -> Unit) {
         }
     }
 
-    Column(full, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (desk.agent_id == null || preview != null) {
+    val editing = preview != null
+    val initial = !editing && desk.agent_id == null
+    val phase = if (initial) 1 else if (editing) 2 else 3
+    val accent = Color(0xFFFFBC58)
+    val shape = RoundedCornerShape(16.dp)
+    Column(full, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(full.background(Brush.linearGradient(listOf(Color(0xFF102F3A), Color(0xFF10202E))),
+            RoundedCornerShape(22.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    val live = desk.state == "live" && !editing
+                    Text(if (live) str(R.string.live) else str(when (phase) {
+                        1 -> R.string.step_1
+                        2 -> R.string.step_2
+                        else -> R.string.step_3
+                    }) + " / 3", color = accent, style = MaterialTheme.typography.labelLarge)
+                    Text(when {
+                        initial -> str(R.string.tell_us_about_your_business)
+                        editing -> str(R.string.desk_review)
+                        else -> desk.business_name.orEmpty()
+                    }, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold, color = Color.White)
+                }
+                Spacer(Modifier.width(8.dp))
+                avatar()
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(3) { index ->
+                    Spacer(Modifier.weight(1f).height(4.dp).background(
+                        if (index < phase) accent else Color.White.copy(alpha = .24f), shape))
+                }
+            }
+        }
+        if (busy) LinearProgressIndicator(modifier = full)
+        if (initial) {
+            Text(str(R.string.desk_hint), style = MaterialTheme.typography.bodyMedium)
+            OutlinedTextField(description, { description = it }, full, enabled = !busy, minLines = 3,
+                maxLines = 7, shape = shape, label = { Text(str(R.string.desk_describe)) },
+                placeholder = { Text(str(R.string.desk_example)) })
             OutlinedTextField(website, { website = it }, full, label = { Text(str(R.string.desk_website)) },
+                leadingIcon = { Icon(Icons.Default.Link, null) }, shape = shape,
                 placeholder = { Text("yourbusiness.in") }, singleLine = true, enabled = !busy,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-            OutlinedTextField(description, { description = it }, full, enabled = !busy, minLines = 2,
-                label = { Text(str(R.string.desk_describe)) },
-                placeholder = { Text("Dental care in Tumakuru\nConsultation fee: ₹500\nSunday: Closed") })
+            languagePicker()
             PrimaryButton(onClick = {
                 runAction {
+                    focus.clearFocus()
                     val draft = api.preview(DeskSource(website.trim(), description.trim(), language))
                     name = draft.business_name
                     preview = draft
                 }
             }, modifier = full, enabled = !busy && (website.isNotBlank() || description.isNotBlank())) {
-                Text(if (preview == null) str(R.string.desk_preview) else "Rebuild from these details")
+                Text(str(R.string.desk_preview))
+                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Default.KeyboardArrowRight, null)
             }
         }
         preview?.let { draft ->
-            Text("Review what callers will hear", style = MaterialTheme.typography.titleMedium)
+            languagePicker()
             Text("Your receptionist reads approved answers word for word. Remove anything uncertain.")
             draft.warnings.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
             draft.questions.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
-            OutlinedTextField(name, { name = it }, full, enabled = !busy, label = { Text("Business name") })
+            OutlinedTextField(name, { name = it }, full, enabled = !busy, label = { Text(str(R.string.bs_business_name)) })
             draft.facts.forEachIndexed { i, fact ->
                 val rows = draft.facts
                 fun replace(value: PublicAnswer) {
@@ -138,10 +188,16 @@ internal fun ReceptionistSetup(language: String, onSaved: (Desk) -> Unit) {
                 && draft.facts.all { it.label.isNotBlank() && it.value.isNotBlank() }) {
                 Text("Approve answers and try it")
             }
-            TextButton(onClick = { preview = null }, enabled = !busy) { Text("Cancel changes") }
+            TextButton(onClick = {
+                name = desk.business_name.orEmpty()
+                preview = null
+                message = ""
+            }, enabled = !busy) { Text(str(R.string.cancel)) }
         }
         if (desk.agent_id != null && preview == null) {
-            Text(desk.greeting.orEmpty(), style = MaterialTheme.typography.titleMedium)
+            Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                Text(desk.greeting.orEmpty(), full.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+            }
             TextButton(onClick = {
                 preview = DeskPreview(name, language, desk.facts, emptyList(), emptyList())
             }, enabled = !busy) { Text("Edit approved answers") }
@@ -152,9 +208,12 @@ internal fun ReceptionistSetup(language: String, onSaved: (Desk) -> Unit) {
                     reply = trial.reply
                     show(trial.desk)
                 }
-            }, modifier = full, enabled = !busy && question.isNotBlank()) { Text("Test my receptionist") }
-            if (reply.isNotBlank()) Text(reply, color = MaterialTheme.colorScheme.primary)
-            if (desk.questions.isNotEmpty()) Text("Needs your answer", style = MaterialTheme.typography.titleMedium)
+            }, modifier = full, enabled = !busy && question.isNotBlank()) { Text(str(R.string.test_your_agent)) }
+            if (reply.isNotBlank()) Surface(shape = shape, color = Color(0xFFFFF1D7)) {
+                Text(reply, full.semantics { liveRegion = LiveRegionMode.Polite }.padding(16.dp),
+                    color = Color(0xFF392508))
+            }
+            if (desk.questions.isNotEmpty()) Text(str(R.string.desk_pending) + " · " + desk.questions.size, style = MaterialTheme.typography.titleMedium)
             desk.questions.forEach { q ->
                 key(q.id) {
                     var answer by remember { mutableStateOf("") }
@@ -169,7 +228,7 @@ internal fun ReceptionistSetup(language: String, onSaved: (Desk) -> Unit) {
                 }
             }
             HorizontalDivider()
-            Text("Your dedicated number", style = MaterialTheme.typography.titleMedium)
+            Text(str(R.string.bs_phone_number), style = MaterialTheme.typography.titleLarge)
             when {
                 desk.state == "live" -> Text("Live • " + desk.number.orEmpty())
                 desk.state == "test_call" -> {
@@ -211,7 +270,6 @@ internal fun ReceptionistSetup(language: String, onSaved: (Desk) -> Unit) {
                 }
             }
         }
-        if (busy) LinearProgressIndicator(modifier = full)
         if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
         if (desk.agent_id != null || message.isNotBlank()) {
             TextButton(onClick = { runAction { show(api.desk()) } }, enabled = !busy && preview == null) {

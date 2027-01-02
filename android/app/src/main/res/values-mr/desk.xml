@@ -1,0 +1,6 @@
+<resources>
+    <string name="desk_hint">व्यवसायाचे वर्णन किंवा वेबसाइट द्या. दोन्हीही चालतील.</string>
+    <string name="desk_example">आम्ही पुण्यात फोन दुरुस्त करतो. सोम ते शनि सकाळी १० ते संध्याकाळी ७.</string>
+    <string name="desk_review">उत्तरे तपासा</string>
+    <string name="desk_pending">तुमचे उत्तर हवे आहे</string>
+</resources>

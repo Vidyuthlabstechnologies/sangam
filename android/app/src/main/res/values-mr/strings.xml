@@ -171,7 +171,7 @@
     <string name="malayalam">मल्याळम</string>
     <string name="telugu">तेलुगु</string>
     <string name="step_3">पायरी 3</string>
-    <string name="step_4_your_agent_s_number">पायरी 4 · तुमच्या एजंटचा नंबर</string>
+    <string name="step_4_your_agent_s_number">तुमच्या एजंटचा नंबर</string>
     <string name="not_live">थेट नाही</string>
     <string name="no_number_yet">अजून नंबर नाही</string>
     <string name="call_my_agent_to_test_it">चाचणीसाठी माझ्या एजंटला कॉल करा</string>

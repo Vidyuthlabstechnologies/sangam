@@ -1,0 +1,6 @@
+<resources>
+    <string name="desk_hint">अपने व्यवसाय के बारे में लिखें या वेबसाइट दें। आप दोनों भी दे सकते हैं।</string>
+    <string name="desk_example">हम पुणे में फ़ोन ठीक करते हैं। सोमवार से शनिवार, सुबह 10 से शाम 7 बजे तक।</string>
+    <string name="desk_review">जवाब जाँचें</string>
+    <string name="desk_pending">आपके जवाब का इंतज़ार</string>
+</resources>

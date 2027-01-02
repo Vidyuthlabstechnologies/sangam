@@ -173,7 +173,7 @@
     <string name="malayalam">Malayalam</string>
     <string name="telugu">Telugu</string>
     <string name="step_3">Step 3</string>
-    <string name="step_4_your_agent_s_number">Step 4 · Your agent\'s number</string>
+    <string name="step_4_your_agent_s_number">Your agent\'s number</string>
     <string name="not_live">Not live</string>
     <string name="no_number_yet">No number yet</string>
     <string name="call_my_agent_to_test_it">Call my agent to test it</string>

@@ -171,7 +171,7 @@
     <string name="malayalam">મલયાલમ</string>
     <string name="telugu">તેલુગુ</string>
     <string name="step_3">પગલું 3</string>
-    <string name="step_4_your_agent_s_number">પગલું 4 · તમારા એજન્ટનો નંબર</string>
+    <string name="step_4_your_agent_s_number">તમારા એજન્ટનો નંબર</string>
     <string name="not_live">લાઇવ નથી</string>
     <string name="no_number_yet">હજી નંબર નથી</string>
     <string name="call_my_agent_to_test_it">ટેસ્ટ કરવા મારા એજન્ટને કૉલ કરો</string>
