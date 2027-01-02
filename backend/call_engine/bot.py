@@ -83,6 +83,7 @@ from pipecat.transports.websocket.fastapi import (
 )
 from pipecat.workers.runner import WorkerRunner
 
+from call_engine import vobiz
 from call_engine.agent import TRANSFER_TOOL, AgentConfig
 from call_engine.costs import CallUsage
 from call_engine.fast import fixed_lines, latency
@@ -92,6 +93,7 @@ from call_engine.fast.tuning import Tuning
 from call_engine.runtime import LLM_MODEL, Runtime, TurnLimits, as_runtime
 from call_engine.runtime import SUPPORTED_LANGUAGES as _LOCALES
 from call_engine.tts import make_tts
+from call_engine.vobiz_serializer import VobizFrameSerializer
 
 # The agent's brain (backend/agent_brain): reply guard, safety net, language
 # hints. A sibling package on sys.path (backend/ locally, /srv in the image).
@@ -1278,19 +1280,29 @@ async def run_call(
     on_handover_ready: Callable[[Handover], None] | None = None,
     run_tool: ToolRunner | None = None,
     on_turn: TurnFn | None = None,
+    vobiz_account: Any = None,
+    vobiz_api_base: str = "",
 ) -> None:
-    """Hold one phone conversation on an accepted Plivo media-stream websocket.
+    """Hold one phone conversation on an accepted Plivo or Vobiz media-stream websocket.
+
+    With `vobiz_account` (a vobiz.Account) the call is a Vobiz call and is ended
+    through Vobiz's API with those keys.
 
     With `transfer`, the call can be handed to a person: by a tool (the inline
     transfer_to_human, or a backend tool's action "transfer"), or by the admin
     route through the Handover given to `on_handover_ready`.
     """
-    serializer = PlivoFrameSerializer(
-        stream_id=stream_id,
-        call_id=call_uuid,
-        auth_id=plivo_auth_id,
-        auth_token=plivo_auth_token,
-    )
+    if vobiz_account is not None:
+        serializer: PlivoFrameSerializer = VobizFrameSerializer(
+            stream_id, call_uuid, vobiz_account, vobiz_api_base or vobiz.DEFAULT_API_BASE
+        )
+    else:
+        serializer = PlivoFrameSerializer(
+            stream_id=stream_id,
+            call_id=call_uuid,
+            auth_id=plivo_auth_id,
+            auth_token=plivo_auth_token,
+        )
     transport = FastAPIWebsocketTransport(
         websocket=websocket,
         params=FastAPIWebsocketParams(
