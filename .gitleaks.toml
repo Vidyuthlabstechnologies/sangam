@@ -1,0 +1,16 @@
+title = "Sangam Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public Firebase Android client config, test fixtures, example env files, and local stress-test JWTs"
+paths = [
+  '''android/app/google-services\.json''',
+  '''backend/tests/.*''',
+  '''backend/razorpay_stress_results\.json''',
+  '''\.env\.example''',
+  '''backend/\.env\.example''',
+  '''docs/.*''',
+  '''README\.md''',
+]
