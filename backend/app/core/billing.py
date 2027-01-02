@@ -22,6 +22,7 @@ from urllib.parse import quote
 import httpx
 import jwt
 from cryptography import x509
+from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives.asymmetric.ec import EllipticCurvePublicKey
 from cryptography.hazmat.primitives.hashes import SHA256
 from fastapi import HTTPException
@@ -49,6 +50,30 @@ _PLAY_API = "https://androidpublisher.googleapis.com/androidpublisher/v3/applica
 
 def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _token_cipher() -> Fernet:
+    key = hashlib.sha256(f"store-purchase:{settings.jwt_secret}".encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(key))
+
+
+def encrypt_token(token: str) -> str:
+    return _token_cipher().encrypt(token.encode()).decode()
+
+
+def decrypt_token(stored: str) -> Optional[str]:
+    """None when the key has changed since the token was stored."""
+    try:
+        return _token_cipher().decrypt(stored.encode()).decode()
+    except InvalidToken:
+        return None
+
+
+def _renewal_token(receipt: dict[str, Any], token: str) -> Optional[str]:
+    """Only a Play subscription needs its token again later."""
+    if receipt["store"] == "play" and PLANS[receipt["product_id"]]["kind"] == "subscription":
+        return encrypt_token(token)
+    return None
 
 
 def plan_is_active(tenant: Optional[TenantWalletModel], now: Optional[datetime] = None) -> bool:
@@ -398,6 +423,7 @@ async def record_verified_purchase(
         existing.product_id = receipt["product_id"]
         existing.status = "ACTIVE"
         existing.expires_at = receipt["expires_at"]
+        existing.token_encrypted = _renewal_token(receipt, purchase_token)
         tenant.plan_id = receipt["product_id"]
         tenant.plan_valid_until = receipt["expires_at"]
         await session.flush()
@@ -411,6 +437,7 @@ async def record_verified_purchase(
             purchase_token_hash=digest,
             status="ACTIVE",
             expires_at=receipt["expires_at"],
+            token_encrypted=_renewal_token(receipt, purchase_token),
         )
     )
     if (
