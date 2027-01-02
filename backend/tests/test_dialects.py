@@ -10,6 +10,7 @@ logged and becomes the next call's opening dialect; the training corpus is
 opt-in and redacted; and DPDP erasure forgets a person's dialect history.
 """
 import uuid
+from datetime import datetime, timezone
 
 import httpx
 import pytest
@@ -30,6 +31,13 @@ from app.models.sangamitra_release import TenantWalletModel
 pytestmark = pytest.mark.asyncio
 
 APP_ID = "realty-caller"
+
+
+@pytest.fixture(autouse=True)
+def midday(monkeypatch):
+    """Calls go out only 9am to 9pm IST, so hold the engine's clock at 11am IST."""
+    noon = datetime.now(timezone.utc).replace(tzinfo=None, hour=5, minute=30)
+    monkeypatch.setattr(engine, "utcnow_naive", lambda: noon)
 
 
 # ------------------------------------------------------------------ packs
