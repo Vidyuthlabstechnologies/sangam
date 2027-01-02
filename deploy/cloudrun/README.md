@@ -1,6 +1,6 @@
 # Backend on Cloud Run + Cloud SQL (Mumbai)
 
-Runs the FastAPI backend in `backend/` on Google Cloud Run with a Cloud SQL Postgres 17, both in Mumbai (`asia-south1`), in project `vidyuthlabs-514315`. Application data, database backups and the secrets the script creates stay in India. Firebase Authentication (project `sangamitra-ai`) is a global Google service and stays as it is. Redis is not needed (rate limits stay in-process); Temporal, RabbitMQ, MinIO and Qdrant are not touched at startup.
+Runs the FastAPI backend in `backend/` on Google Cloud Run with a Cloud SQL Postgres 17, both in Mumbai (`asia-south1`), in project `vidyuthlabs-514315`. Application data, database backups and the secrets the script creates stay in India. Firebase Authentication (project `sangamitra-ai`) is a global Google service and stays as it is. Redis is not needed (limits on paid AI and calls are counted in Postgres; general flood limits stay in-process); Temporal, RabbitMQ, MinIO and Qdrant are not touched at startup.
 
 There is no billing in the app any more (no Play Billing, RevenueCat or Razorpay). Calling is gated by agent bindings, which only an admin creates.
 
@@ -66,6 +66,7 @@ Each run is idempotent: the instance, database, user, secrets and scheduler job 
 - **Runtime account** `sangam-backend-run`: reads those secrets and has `roles/cloudsql.client`, nothing else.
 - **Cloud Run** `sangam-backend`, with the Cloud SQL socket mounted at `/cloudsql/vidyuthlabs-514315:asia-south1:sangam-pg`. `DATABASE_URL` is `postgresql+asyncpg://sangam:<password>@/sangam?host=/cloudsql/<connection>`.
 - **Cloud Scheduler** job `sangam-campaign-tick`: `POST <backend>/campaigns/tick` every minute with the `X-Scheduler-Secret` header. Running calling campaigns keep dialling with the app closed, and pick up again when calling hours open at 09:00 IST.
+- **Refunds**: the same tick asks Google Play for refunded purchases once an hour. The Play service account needs the "View financial data" permission. For Apple, set the App Store Server Notifications URL (Version 2) in App Store Connect to `<backend>/billing/apple/notifications`.
 - **GitHub variable** `API_BASE_URL`, used by the release APK build.
 - Settings from the old RevenueCat setup (`REVENUECAT_WEBHOOK_AUTH`, `REVENUECAT_ACCEPT_SANDBOX`) are removed from the service. The old secret `sangam-revenuecat-webhook-auth` can be deleted in the console.
 

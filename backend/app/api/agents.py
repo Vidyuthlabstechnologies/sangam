@@ -41,7 +41,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from agent_brain import languages as L
 from agent_brain import templates
-from app.api.dependencies import get_current_actor
+from app.api.dependencies import authenticate, get_current_actor
 from app.api.onboarding import resolve_tenant
 from app.config import settings
 from app.core import agent_service as svc
@@ -49,7 +49,7 @@ from app.core import agent_versions as versions
 from app.core import campaign_engine, phone_verification
 from app.core.dialects import live as dialect_live
 from app.core.plan_access import require_tenant_plan
-from app.core.rate_limit import _memory as _rate_window
+from app.core.rate_limit import shared_allow
 from app.db.session import get_session
 from app.models.actor import Actor
 from app.models.agent import Agent, AgentCall, AgentStatus
@@ -619,8 +619,8 @@ async def call_me_code(
     """Ring the phone and read it a code, before any agent script may ring it."""
     agent, phone = await _test_phone(session, actor, agent_id, body.phone)
     if not (
-        _rate_window.allow(f"agents:call-me-code:{agent.tenant_id}", CALL_ME_PER_HOUR, 3600)
-        and _rate_window.allow(f"agents:call-me-code-phone:{phone}", CODE_CALLS_PER_PHONE_HOUR, 3600)
+        await shared_allow(session, f"agents:call-me-code:{agent.tenant_id}", CALL_ME_PER_HOUR, 3600)
+        and await shared_allow(session, f"agents:call-me-code-phone:{phone}", CODE_CALLS_PER_PHONE_HOUR, 3600)
     ):
         raise HTTPException(status_code=429, detail="Too many code calls, try again in an hour")
     code = await phone_verification.new_code(session, agent.tenant_id, phone)
@@ -653,7 +653,7 @@ async def call_me(
     if not await phone_verification.is_verified(session, agent.tenant_id, phone):
         raise HTTPException(status_code=403, detail="Verify this number first: ask for a code call.")
     # The cap keeps a verified phone from being rung over and over.
-    if not _rate_window.allow(f"agents:call-me:{agent.tenant_id}", CALL_ME_PER_HOUR, 3600):
+    if not await shared_allow(session, f"agents:call-me:{agent.tenant_id}", CALL_ME_PER_HOUR, 3600):
         raise HTTPException(status_code=429, detail="Too many test calls, try again in an hour")
     call_id = await _place_engine_call(
         {"agent_id": agent.id, "tenant_id": agent.tenant_id, "to": phone,
@@ -770,7 +770,7 @@ async def _check_app_user(session: AsyncSession, authorization: str | None, agen
     scheme, _, token = (authorization or "").partition(" ")
     if scheme.lower() != "bearer" or not token.strip():
         raise HTTPException(status_code=401, detail="Sign in to test this agent")
-    actor = await get_current_actor(
+    actor = await authenticate(
         HTTPAuthorizationCredentials(scheme="Bearer", credentials=token.strip()), session
     )
     await resolve_tenant(session, actor, agent.tenant_id)  # 404 for another business's agent

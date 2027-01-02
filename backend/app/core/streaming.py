@@ -9,12 +9,17 @@ from uuid import UUID
 
 from fastapi import WebSocket
 
+from app.core.plan_access import PLAN_NEEDED
+
 logger = logging.getLogger("sangam.streaming")
 
 # Each voice chunk is a paid speech-to-text call, and sockets skip the HTTP
-# rate limiter. Cap the size (about 1 MB of audio) and the pace per socket.
+# rate limiter. Cap the size (about 1 MB of audio) and the pace per person.
 MAX_VOICE_CHUNK_B64 = 1_400_000
 MAX_STT_PER_MINUTE = 30
+# A phone, a few browser tabs and a voice session. Stops one account opening
+# sockets without end.
+MAX_SOCKETS_PER_ACTOR = 10
 
 
 class StreamManager:
@@ -23,14 +28,17 @@ class StreamManager:
         self._actor_map: Dict[str, str] = {}
         self._ws_actor: Dict[int, str] = {}
         self._tasks: Dict[int, asyncio.Task] = {}
-        self._stt_calls: Dict[int, Deque[float]] = {}
+        # Keyed by actor, not socket, so a second or reopened socket shares the pace.
+        self._stt_calls: Dict[str, Deque[float]] = {}
 
     def allow_transcription(self, ws: WebSocket, encoded: Any) -> Optional[str]:
         """None if this chunk may be transcribed, else the reason it may not."""
         if not isinstance(encoded, str) or len(encoded) > MAX_VOICE_CHUNK_B64:
             return "Audio chunk too large"
-        calls = self._stt_calls.setdefault(id(ws), deque())
         now = time.monotonic()
+        for idle in [k for k, c in self._stt_calls.items() if not c or now - c[-1] > 60]:
+            del self._stt_calls[idle]
+        calls = self._stt_calls.setdefault(self._ws_actor.get(id(ws), str(id(ws))), deque())
         while calls and now - calls[0] > 60:
             calls.popleft()
         if len(calls) >= MAX_STT_PER_MINUTE:
@@ -38,16 +46,25 @@ class StreamManager:
         calls.append(now)
         return None
 
-    async def connect(self, ws: WebSocket, actor_id: str) -> None:
-        await ws.accept()
+    async def connect(self, ws: WebSocket, actor_id: str) -> bool:
+        """Accept the socket, or refuse it (False) when this actor has too many open."""
+        if len(self._connections.get(actor_id, ())) >= MAX_SOCKETS_PER_ACTOR:
+            await ws.close(code=1013)
+            return False
         ws_key = id(ws)
         self._ws_actor[ws_key] = actor_id
         if actor_id not in self._connections:
             self._connections[actor_id] = set()
         self._connections[actor_id].add(ws)
+        try:
+            await ws.accept()
+        except BaseException:
+            await self.disconnect(ws)
+            raise
         self._tasks[ws_key] = asyncio.create_task(self._keepalive(ws, actor_id))
         await self._send(ws, "connected", {"actor_id": actor_id})
         logger.info("WS connected: actor=%s", actor_id[:8])
+        return True
 
     async def disconnect(self, ws: WebSocket) -> None:
         ws_key = id(ws)
@@ -56,7 +73,6 @@ class StreamManager:
             self._connections[actor_id].discard(ws)
             if not self._connections[actor_id]:
                 del self._connections[actor_id]
-        self._stt_calls.pop(ws_key, None)
         # Drop workflow subscriptions too, or closed sockets pile up in them.
         for key in [k for k, conns in self._connections.items() if k.startswith("wf:") and ws in conns]:
             self._connections[key].discard(ws)
@@ -107,7 +123,13 @@ class StreamManager:
         except asyncio.CancelledError:
             pass
 
-    async def handle_message(self, ws: WebSocket, raw: str, can_subscribe: Optional[Callable] = None) -> None:
+    async def handle_message(
+        self,
+        ws: WebSocket,
+        raw: str,
+        can_subscribe: Optional[Callable] = None,
+        refuse_transcription: Optional[Callable] = None,
+    ) -> None:
         actor_id = ""
         try:
             msg = json.loads(raw)
@@ -135,7 +157,12 @@ class StreamManager:
                 else:
                     await self._send(ws, "error", {"message": "Not allowed to subscribe to this workflow"})
             elif event == "voice_chunk":
-                await self._handle_voice_chunk(ws, actor_id, data)
+                # Transcription is paid. Without a plan check from the route, refuse.
+                refused = PLAN_NEEDED if refuse_transcription is None else await refuse_transcription(actor_id)
+                if refused:
+                    await self._send(ws, "error", {"message": refused})
+                else:
+                    await self._handle_voice_chunk(ws, actor_id, data)
             else:
                 await self._send(ws, "error", {"message": f"Unknown event: {event}"})
         except json.JSONDecodeError:

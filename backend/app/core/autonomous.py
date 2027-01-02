@@ -10,6 +10,7 @@ from app.config import settings
 from app.models.workflow import Workflow, WorkflowState
 from app.models.approval import Approval, ApprovalStatus, ApprovalStrategy
 from app.models.actor import Actor, ActorType
+from app.core.approval_gate import require_approvals_granted
 from app.core.sarvam import SarvamAI
 from app.core.audit import AuditService
 from app.core.notifications import notify_workflow_event
@@ -236,6 +237,7 @@ async def agent_auto_execute(
                 return True
 
         elif action == "complete":
+            await require_approvals_granted(session, workflow.id)
             workflow.state = WorkflowState.COMPLETED
             await session.commit()
             audit = AuditService(session)

@@ -7,7 +7,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir --user -r requirements.txt
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
 FROM python:3.12-slim
 
@@ -18,10 +18,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq-dev ffmpeg && \
     rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder /root/.local /root/.local
-ENV PATH=/root/.local/bin:$PATH
+COPY --from=builder /install /usr/local
 
 COPY . .
+
+# The app only reads its own files, so it does not need to own them.
+RUN useradd --system --uid 10001 --create-home app
+USER app
 
 EXPOSE 8000
 

@@ -24,7 +24,7 @@ from app.api.internal_auth import require_call_engine_secret
 from app.api.onboarding import resolve_tenant
 from app.config import settings
 from app.core import business_setup, phone_number
-from app.core.rate_limit import _memory as _rate_window
+from app.core.rate_limit import shared_allow
 from app.core.tenants import TenantService
 from app.db.session import get_session
 from app.models.actor import Actor
@@ -98,7 +98,7 @@ async def _open_check(
     tid = await resolve_tenant(session, actor, body.tenant_id)
     if retry and await phone_number.get(session, tid) is None:
         raise HTTPException(status_code=404, detail="Start the identity check first")
-    if not _rate_window.allow(f"phone:check:{tid}", PAGES_PER_HOUR, 3600):
+    if not await shared_allow(session, f"phone:check:{tid}", PAGES_PER_HOUR, 3600):
         raise HTTPException(status_code=429, detail="Too many tries, try again in an hour")
     suggested, name = await _details(session, tid)
     tenant = await TenantService(session).get_or_create(tid, owner_actor_id=actor.id)

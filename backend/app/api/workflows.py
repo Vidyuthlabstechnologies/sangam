@@ -15,6 +15,7 @@ from app.api.dependencies import get_current_actor
 from app.models.actor import Actor
 from app.models.audit_log import AuditLog
 from app.models.sla import SLATracking
+from app.core.approval_gate import ApprovalsOutstanding, require_approvals_granted
 from app.core.access import is_admin, load_accessible_workflow, workflows_visible_to
 
 router = APIRouter(prefix="/workflows", tags=["workflows"])
@@ -33,6 +34,13 @@ def _client_attributes(incoming: Optional[dict], current: Optional[dict] = None)
         if current and key in current:
             cleaned[key] = current[key]
     return cleaned
+
+
+async def _require_approved(session: AsyncSession, workflow: Workflow, to_phase: Optional[WorkflowPhase] = None) -> None:
+    try:
+        await require_approvals_granted(session, workflow.id, to_phase)
+    except ApprovalsOutstanding as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 async def _load_owned(session: AsyncSession, actor: Actor, workflow_id: UUID) -> Workflow:
@@ -130,6 +138,8 @@ async def update_workflow(
 
     update_data = data.model_dump(exclude_unset=True)
     update_data.pop("initiator_id", None)
+    if update_data.get("state") == WorkflowState.COMPLETED:
+        await _require_approved(session, workflow)
     if "extra_attributes" in update_data:
         update_data["extra_attributes"] = _client_attributes(
             update_data["extra_attributes"], workflow.extra_attributes
@@ -157,6 +167,7 @@ async def transition_phase(
             detail=f"Cannot transition workflow in state: {workflow.state}",
         )
 
+    await _require_approved(session, workflow, transition.to_phase)
     workflow.current_phase = transition.to_phase
     await session.commit()
     await session.refresh(workflow)

@@ -393,7 +393,7 @@ async def test_app_voice_test_checks_the_user(client, auth_headers, business, en
             raise HTTPException(status_code=401, detail="Invalid or expired token")
         return who["actor"]
 
-    monkeypatch.setattr(agents_api, "get_current_actor", fake_actor)
+    monkeypatch.setattr(agents_api, "authenticate", fake_actor)
     body = {"agent_id": agent["id"], "channel": "app_test", "direction": None, "engine_call_id": "t-1"}
 
     r = await client.post("/internal/calls", json=body, headers=engine_headers)

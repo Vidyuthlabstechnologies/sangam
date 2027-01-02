@@ -37,7 +37,10 @@ from app.models.connector import (
     ConnectorTenant,
 )
 
+from app.models.rate_counter import RateCounter
+
 __all__ = [
+    "RateCounter",
     "ConnectorAccount", "ConnectorAgentAction", "ConnectorExecution", "ConnectorTenant",
     "Workflow", "WorkflowPhase", "WorkflowState", "WaitingEvent",
     "Actor", "ActorType", "Role", "Permission",

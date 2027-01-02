@@ -9,7 +9,7 @@ Sangam is an AI-native coordination platform: organizations, AI agents, humans, 
 ```
 backend/   Python FastAPI + Temporal (workflow engine) — the core system
 android/   Jetpack Compose (Material 3 Expressive) client
-web/       React 19 + Refine + shadcn/ui dashboard
+web/       React 19 + shadcn/ui dashboard
 sdk/       python/ and typescript/ client SDKs
 k8s/       Kubernetes manifests (ArgoCD-ready)
 fieldos_sales/  FieldOS AI sales agents (research, AI calls, WhatsApp bot); standalone, see its README
@@ -84,7 +84,7 @@ FastAPI app assembly is in `app/main.py`: one router per domain area (`app/api/*
 
 ### Frontend (web)
 
-React 19 + Refine (`@refinedev/core` with `simple-rest` data provider pointed at `VITE_API_URL`, default `/api/v1`) + React Router. `src/lib/api.ts` is a thin typed fetch wrapper (bearer token from `localStorage`, redirects to `/login` on 401) — prefer extending this over adding a second HTTP client. Pages under `src/pages/` map roughly 1:1 to backend routers (Dashboard, WorkflowList/Detail, Approvals, Actors, Templates, Capabilities); `src/components/workflow-builder/` is the workflow authoring UI.
+React 19 + React Router 7. `src/lib/api.ts` is a thin typed fetch wrapper (base URL from `VITE_API_URL`, default `/api/v1`; bearer token from `localStorage`, redirects to `/login` on 401) — prefer extending this over adding a second HTTP client. Pages under `src/pages/` map roughly 1:1 to backend routers (Dashboard, WorkflowList/Detail, Approvals, Actors, Templates, Capabilities); `src/components/workflow-builder/` is the workflow authoring UI.
 
 ### Android
 
@@ -113,6 +113,10 @@ Three integration shapes are easy to get wrong and are documented in code commen
 
 - Bulk calling campaigns (`app/api/campaigns.py`, loop in `app/core/campaign_engine.py`) have no in-process worker: `advance()` runs on start, on every Samvaad webhook, on every live-board poll, and from Cloud Scheduler's once-a-minute `POST /campaigns/tick` (`X-Scheduler-Secret`), and locks the campaign row so two ticks never dial the same contact. Keep the TRAI guards there (09:00 to 21:00 IST window, DND/consent confirmation before a live start, per-business do-not-call list). Simulation campaigns must never reach `SamvaadClient`.
 - Dialect matching (`app/core/dialects/`, docs/integrations/DIALECT_MATCHING.md): packs and region maps are JSON under `data/`; adding a city is a data change. Dialect variables go before `ai_identity_variables` so nothing can drop the AI disclosure, every pack opener must say "AI" and name `{business}`, and the person's own language and speech always beat the area prior. `dialect_observations` and `dialect_corpus_samples` key people by an HMAC `phone_key`, never a number; the corpus is opt-in per tenant.
+- Anything that calls a paid model needs a plan: HTTP routes use `require_actor_plan` or `require_tenant_plan`, and sockets pass `can_transcribe`. Add new paid routes to `is_ai_path` too.
+- Every way of advancing a workflow goes through `require_approvals_granted` (`app/core/approval_gate.py`) before execution or later, or completing.
+- A one-time purchase runs from its purchase date, never from when it is checked. Refunds end the plan (`app/core/refunds.py`): Play is polled hourly from the campaign tick, Apple posts to `/billing/apple/notifications`.
+- Limits that must hold across instances use `shared_allow` (database): hourly call limits, and the per-minute limit on paid AI routes and socket transcription, counted per verified person. The middleware limiter is flood protection, per instance unless `REDIS_URL` is set.
 - Workflow conditions run through `app/core/safe_eval.py` (AST allowlist). Never reintroduce `eval()` — conditions are attacker-influenced data.
 - Model classes must be imported in `app/models/__init__.py` or `Base.metadata.create_all` silently skips their tables.
 - Extractions below `CONFIDENCE_REVIEW_THRESHOLD` are never auto-promoted to licences; a human confirms them. A mis-read expiry date means shipping against a lapsed licence.

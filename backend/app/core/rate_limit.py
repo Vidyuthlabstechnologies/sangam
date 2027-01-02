@@ -11,11 +11,19 @@ and exercise the Redis path with a fake client.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import logging
 import time
 from typing import Any, Optional, Protocol
 
+from sqlalchemy import case, delete
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.config import settings
+from app.models.rate_counter import RateCounter
 
 logger = logging.getLogger("sangam.ratelimit")
 
@@ -118,3 +126,34 @@ async def get_redis() -> Any:
 
 async def request_limiter() -> RateLimiter:
     return RateLimiter(redis=await get_redis(), memory=_memory)
+
+
+async def shared_allow(session: AsyncSession, key: str, limit: int, window_seconds: int) -> bool:
+    """A limit that holds across instances and restarts, counted in the database.
+
+    For the few hourly limits that stop someone being rung or a paid check being
+    opened over and over. Commits. Too slow for the per-request limits above.
+    """
+    window_id = int(time.time()) // window_seconds
+    # Keyed, because a plain hash of a phone number can be reversed by trying them all.
+    key_hash = hmac.new(settings.jwt_secret.encode(), key.encode(), hashlib.sha256).hexdigest()
+    ends = (window_id + 1) * window_seconds
+    values = {"key_hash": key_hash, "window_id": window_id, "expires_at": ends, "count": 1}
+    same_window = RateCounter.window_id == window_id
+    update = {"count": case((same_window, RateCounter.count + 1), else_=1), "window_id": window_id, "expires_at": ends}
+    stmt: Any
+    if session.get_bind().dialect.name == "postgresql":
+        stmt = pg_insert(RateCounter).values(**values).on_conflict_do_update(index_elements=["key_hash"], set_=update)
+    else:
+        stmt = sqlite_insert(RateCounter).values(**values).on_conflict_do_update(
+            index_elements=["key_hash"], set_=update
+        )
+    count = (await session.execute(stmt.returning(RateCounter.count))).scalar_one()
+    await session.commit()
+    return int(count) <= limit
+
+
+async def purge_expired_counters(session: AsyncSession) -> None:
+    """Delete counters whose window has passed. Commits."""
+    await session.execute(delete(RateCounter).where(RateCounter.expires_at <= int(time.time())))
+    await session.commit()

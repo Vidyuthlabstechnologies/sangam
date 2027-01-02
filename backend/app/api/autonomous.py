@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_session
 from app.api.dependencies import get_current_actor
+from app.api.plan_access import require_actor_plan
 from app.core.access import load_accessible_workflow
 from app.models.actor import Actor
 from app.core.autonomous import auto_approve_low_risk, auto_retry_workflow, agent_auto_execute
@@ -34,7 +35,7 @@ async def trigger_auto_retry(
     return {"auto_retried": success}
 
 
-@router.post("/execute/{workflow_id}")
+@router.post("/execute/{workflow_id}", dependencies=[Depends(require_actor_plan)])
 async def trigger_auto_execute(
     workflow_id: UUID,
     current_actor: Actor = Depends(get_current_actor),

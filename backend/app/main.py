@@ -49,6 +49,7 @@ from app.core.health import collect_readiness
 from app.core.middleware import (
     RequestIDMiddleware,
     RequestLoggingMiddleware,
+    SecurityHeadersMiddleware,
     RateLimitMiddleware,
     MetricsMiddleware,
     GlobalExceptionHandler,
@@ -210,6 +211,7 @@ app.add_middleware(RequestLoggingMiddleware)
 app.add_middleware(RateLimitMiddleware)
 app.add_middleware(MetricsMiddleware)
 app.add_middleware(ApiV1AliasMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
 
 GlobalExceptionHandler.register(app)
 

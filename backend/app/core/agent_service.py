@@ -797,7 +797,28 @@ async def test_turn(
 
 
 # ---------------------------------------------------------------- the builder
-_FACT_LINE = re.compile(r"^\s*[-•*]?\s*([^:\n]{2,60}?)\s*[:=\-–]\s*(.*\d.*)$")
+def _fact_line(row: str) -> tuple[str, str] | None:
+    """Split "- Consultation fee: Rs 500" into label and value, or None.
+
+    The value must hold a digit and the label 2 to 60 characters. Plain string
+    steps, not a pattern: owners paste long text, and a pattern can backtrack.
+    """
+    row = row.strip()
+    if row[:1] in ("-", "•", "*"):
+        row = row[1:].lstrip()
+    last_digit = max((i for i, ch in enumerate(row) if ch.isdecimal()), default=0)
+    for i, ch in enumerate(row[:last_digit]):
+        if ch not in ":=-–":
+            continue
+        label = row[:i].rstrip()
+        if len(label) > 60:
+            return None
+        if len(label) >= 2:
+            return label, row[i + 1:].strip()
+        if ch == ":":
+            return None  # a label never contains a colon
+    return None
+
 
 DRAFT_PROMPT = """You write phone-call agents for Indian small businesses.
 From the business owner's description, return ONLY a JSON object with keys:
@@ -812,9 +833,9 @@ def extract_facts(description: str) -> list[dict[str, str]]:
     """'Consultation fee: Rs 500' lines, word for word. The AI draft may add more."""
     facts = []
     for row in (description or "").splitlines():
-        m = _FACT_LINE.match(row)
-        if m:
-            facts.append({"label": m.group(1).strip()[:80], "value": m.group(2).strip()[:200]})
+        fact = _fact_line(row)
+        if fact:
+            facts.append({"label": fact[0], "value": fact[1][:200]})
     return facts[:60]
 
 

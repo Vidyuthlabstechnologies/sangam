@@ -44,6 +44,7 @@ PLANS: dict[str, dict[str, Any]] = {
 }
 
 _TIMEOUT = httpx.Timeout(15.0, connect=8.0)
+_PLAY_API = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications"
 
 
 def token_hash(token: str) -> str:
@@ -95,21 +96,7 @@ async def verify_play_purchase(product_id: str, purchase_token: str) -> dict[str
     except json.JSONDecodeError as exc:
         raise HTTPException(status_code=503, detail="Google Play verification is not configured") from exc
     access = await _google_access_token(account)
-    package = settings.play_package_name
-    encoded = quote(token, safe="")
-    url = (
-        "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/"
-        f"{package}/purchases/subscriptionsv2/tokens/{encoded}"
-    )
-    async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
-        resp = await client.get(url, headers={"Authorization": f"Bearer {access}"})
-        if resp.status_code == 404:
-            # One-time products (pilot) use a different Play resource.
-            url = (
-                "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/"
-                f"{package}/purchases/products/{product_id}/tokens/{encoded}"
-            )
-            resp = await client.get(url, headers={"Authorization": f"Bearer {access}"})
+    resp = await _play_purchase(access, product_id, token)
     if resp.status_code != 200:
         logger.warning("Play verify failed status=%s", resp.status_code)
         raise HTTPException(status_code=402, detail="Google Play did not confirm this purchase")
@@ -119,6 +106,19 @@ async def verify_play_purchase(product_id: str, purchase_token: str) -> dict[str
     if expires <= utcnow_naive():
         raise HTTPException(status_code=402, detail="This Google Play purchase has expired")
     return {"store": "play", "product_id": product_id, "expires_at": expires, "raw_state": body.get("subscriptionState") or body.get("purchaseState")}
+
+
+async def _play_purchase(access: str, product_id: str, token: str) -> httpx.Response:
+    """What Play currently says about one purchase token."""
+    base = f"{_PLAY_API}/{settings.play_package_name}/purchases"
+    encoded = quote(token, safe="")
+    headers = {"Authorization": f"Bearer {access}"}
+    async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
+        resp = await client.get(f"{base}/subscriptionsv2/tokens/{encoded}", headers=headers)
+        if resp.status_code == 404:
+            # One-time products (pilot) use a different Play resource.
+            resp = await client.get(f"{base}/products/{product_id}/tokens/{encoded}", headers=headers)
+    return resp
 
 
 async def verify_apple_purchase(product_id: str, transaction_id: str) -> dict[str, Any]:
@@ -234,8 +234,26 @@ def _play_expiry(body: dict[str, Any], product_id: str) -> datetime:
         expiry_raw = items[0].get("expiryTime")
     if expiry_raw:
         return datetime.fromisoformat(expiry_raw.replace("Z", "+00:00")).astimezone(timezone.utc).replace(tzinfo=None)
-    days = int(PLANS[product_id]["days"])
-    return utcnow_naive() + timedelta(days=days)
+    return _one_time_expiry(product_id, body.get("purchaseTimeMillis"), "Google Play")
+
+
+def _one_time_expiry(product_id: str, purchased_ms: Any, store: str) -> datetime:
+    """When a purchase that does not renew runs out, counted from when it was paid.
+
+    Counting from the time of this check would give a fresh period every time
+    the same purchase is sent again. Without a purchase time, fail closed.
+    """
+    refused = HTTPException(status_code=402, detail=f"{store} did not confirm this purchase")
+    plan = PLANS[product_id]
+    if plan["kind"] != "one_time":
+        raise refused
+    try:
+        paid_at = datetime.fromtimestamp(int(purchased_ms) / 1000, tz=timezone.utc).replace(tzinfo=None)
+    except (TypeError, ValueError, OverflowError, OSError) as exc:
+        raise refused from exc
+    if paid_at.year < 2000:
+        raise refused
+    return paid_at + timedelta(days=int(plan["days"]))
 
 
 def _apple_bearer() -> str:
@@ -339,10 +357,24 @@ def _apple_expiry(payload: dict[str, Any], product_id: str) -> datetime:
     ms = payload.get("expiresDate")
     if isinstance(ms, (int, float)) and ms > 0:
         return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).replace(tzinfo=None)
-    if PLANS[product_id]["kind"] == "subscription":
-        raise HTTPException(status_code=402, detail="Apple did not confirm this purchase")
-    days = int(PLANS[product_id]["days"])
-    return utcnow_naive() + timedelta(days=days)
+    # purchaseDate moves when a purchase is restored; the original date does not.
+    return _one_time_expiry(product_id, payload.get("originalPurchaseDate") or payload.get("purchaseDate"), "Apple")
+
+
+def _resend_one_time(
+    tenant: TenantWalletModel, purchase: StorePurchaseModel, receipt: dict[str, Any]
+) -> TenantWalletModel:
+    """The same one-time purchase sent again: its end date never moves later."""
+    ends = min(purchase.expires_at or receipt["expires_at"], receipt["expires_at"])
+    if purchase.status != "ACTIVE" or ends <= utcnow_naive() or receipt["product_id"] != purchase.product_id:
+        raise HTTPException(status_code=402, detail="This purchase has already been used")
+    if tenant.plan_id == purchase.product_id and tenant.plan_valid_until == purchase.expires_at:
+        tenant.plan_valid_until = ends
+    elif not plan_is_active(tenant):
+        tenant.plan_id, tenant.plan_valid_until = purchase.product_id, ends
+    # Otherwise another plan is running; an old pilot must not replace it.
+    purchase.expires_at = ends
+    return tenant
 
 
 async def record_verified_purchase(
@@ -359,6 +391,8 @@ async def record_verified_purchase(
     if existing is not None:
         if existing.tenant_id != tenant_id:
             raise HTTPException(status_code=409, detail="This purchase is already used on another account")
+        if PLANS[existing.product_id]["kind"] == "one_time":
+            return _resend_one_time(tenant, existing, receipt)
         # Play keeps the same token across renewals. Refresh the paid window
         # from the store receipt so a still-active subscription stays live.
         existing.product_id = receipt["product_id"]
@@ -379,6 +413,14 @@ async def record_verified_purchase(
             expires_at=receipt["expires_at"],
         )
     )
+    if (
+        PLANS[receipt["product_id"]]["kind"] == "one_time"
+        and plan_is_active(tenant)
+        and (tenant.plan_valid_until is None or tenant.plan_valid_until > receipt["expires_at"])
+    ):
+        # A short pilot must not cut a longer plan that is already running.
+        await session.flush()
+        return tenant
     tenant.plan_id = receipt["product_id"]
     tenant.plan_valid_until = receipt["expires_at"]
     await session.flush()

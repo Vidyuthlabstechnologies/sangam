@@ -13,6 +13,7 @@ from app.models.actor import Actor
 from app.models.workflow import WorkflowPhase, WaitingEvent
 from app.models.handoff import Handoff
 from app.models.exception import ExceptionWorkflow
+from app.core.approval_gate import ApprovalsOutstanding
 from app.core.coordinator import Coordinator
 from app.core.audit import AuditService
 from app.api.dependencies import get_current_actor
@@ -89,6 +90,8 @@ async def transition_phase(
         workflow = await coordinator.transition_phase(
             workflow, req.to_phase, current_actor.id, req.reason
         )
+    except ApprovalsOutstanding as e:
+        raise HTTPException(status_code=409, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 

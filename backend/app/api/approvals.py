@@ -15,7 +15,7 @@ from app.core.approval_engine import ApprovalEngine
 from app.core.autonomous import auto_approve_low_risk
 from app.api.dependencies import get_current_actor
 from app.core.access import load_accessible_workflow, org_column_match
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
 
 router = APIRouter(prefix="/approvals", tags=["approvals"])
 
@@ -24,11 +24,19 @@ logger = logging.getLogger("sangam.approvals")
 
 class CreateApprovalRequest(BaseModel):
     workflow_id: UUID
-    required_actors: List[UUID]
+    required_actors: List[UUID] = Field(..., min_length=1)
     strategy: ApprovalStrategy = ApprovalStrategy.ALL
-    required_count: Optional[int] = None
+    required_count: Optional[int] = Field(None, ge=1)
     condition: Optional[str] = None
-    expires_in_minutes: Optional[int] = None
+    expires_in_minutes: Optional[int] = Field(None, ge=1, le=525_600)
+
+    @model_validator(mode="after")
+    def _can_be_granted(self) -> "CreateApprovalRequest":
+        """An approval nobody could complete would hold its workflow forever."""
+        self.required_actors = list(dict.fromkeys(self.required_actors))
+        if self.required_count is not None and self.required_count > len(self.required_actors):
+            raise ValueError("required_count is more than the number of approvers")
+        return self
 
 
 class ApprovalResponse(BaseModel):

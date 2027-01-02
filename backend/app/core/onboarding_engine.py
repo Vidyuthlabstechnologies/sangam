@@ -603,8 +603,8 @@ class CompiledVoiceAgentSpec:
 
 
 def _strip_tags(raw_html: str) -> str:
-    cleaned = re.sub(r"<script.*?</script>", " ", raw_html, flags=re.DOTALL | re.IGNORECASE)
-    cleaned = re.sub(r"<style.*?</style>", " ", cleaned, flags=re.DOTALL | re.IGNORECASE)
+    cleaned = re.sub(r"<script.*?</script[^>]*>", " ", raw_html, flags=re.DOTALL | re.IGNORECASE)
+    cleaned = re.sub(r"<style.*?</style[^>]*>", " ", cleaned, flags=re.DOTALL | re.IGNORECASE)
     cleaned = re.sub(r"<[^>]+>", " ", cleaned)
     cleaned = html.unescape(cleaned)
     return _sanitize_scraped_text(re.sub(r"\s+", " ", cleaned).strip())

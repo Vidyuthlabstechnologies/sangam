@@ -124,7 +124,7 @@ def detect(
 
 
 _DIGITS = re.compile(r"\d[\d\s-]{3,}\d")
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+_EMAIL = re.compile(r"[\w.+-]{1,64}@[\w-]+\.[\w.]+")
 
 
 def redact(turns: list[dict[str, Any]], names: list[str]) -> list[dict[str, str]]:
