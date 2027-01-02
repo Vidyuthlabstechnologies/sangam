@@ -22,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_actor
+from app.api.plan_access import require_actor_plan
 from app.core.approval_engine import ApprovalEngine
 from app.core.audit import AuditService
 from app.core.sarvam import SarvamAI
@@ -30,7 +31,7 @@ from app.db.session import get_session
 from app.models.actor import Actor
 from app.models.approval import Approval
 
-router = APIRouter(prefix="/voice", tags=["voice"])
+router = APIRouter(prefix="/voice", tags=["voice"], dependencies=[Depends(require_actor_plan)])
 
 logger = logging.getLogger("sangam.voice")
 

@@ -25,6 +25,7 @@ from app.api.dependencies import get_current_actor
 from app.core import composio_router
 from app.core.account_deletion import purge_actor_personal_data, purge_tenant_records
 from app.core import legal_content
+from app.core.plan_access import PLAN_NEEDED
 from app.core.tenants import TenantService
 from app.core.onboarding_engine import (
     BUSINESS_TAXONOMY,
@@ -412,9 +413,15 @@ async def preview_saved_agent_turn(
 
 @router.post("/simulate-turn", response_model=Dict[str, Any])
 async def simulate_multilingual_agent_turn(
-    req: SimulateTurnRequest, actor: Actor = Depends(get_current_actor)
+    req: SimulateTurnRequest,
+    actor: Actor = Depends(get_current_actor),
+    session: AsyncSession = Depends(get_session),
 ) -> Dict[str, Any]:
-    """Test a compiled agent on one caller line. Calls paid Sarvam APIs, so it needs a login."""
+    """Test a compiled agent on one caller line. Calls paid Sarvam APIs: a login and an approved plan."""
+    from app.api.plan_access import actor_has_plan  # it imports this module
+
+    if not await actor_has_plan(session, actor):
+        raise HTTPException(status_code=403, detail=PLAN_NEEDED)
     try:
         spec = await ingest_website_and_compile_agent(url=req.url, languages=req.languages)
     except ValueError as exc:
@@ -465,6 +472,8 @@ class BusinessProfileIn(BaseModel):
     dlt_entity_id: Optional[str] = Field(default=None, max_length=64)
     caller_id: Optional[str] = Field(default=None, max_length=20)
     retention_days: Optional[int] = Field(default=None, ge=7, le=730)
+    # Keep redacted transcripts of dialect-matched calls for training regional models.
+    dialect_training_opt_in: Optional[bool] = None
 
     @field_validator("gstin")
     @classmethod
@@ -523,6 +532,8 @@ async def update_my_business(
         value = getattr(body, field)
         if field == "business_name":
             value = (value or "").strip() or tenant.business_name
+        if field == "dialect_training_opt_in":
+            value = bool(value)
         setattr(tenant, field, value)
     out = TenantService.serialize(tenant)
     await session.commit()

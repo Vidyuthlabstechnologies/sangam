@@ -51,10 +51,13 @@ def token_hash(token: str) -> str:
 
 
 def plan_is_active(tenant: Optional[TenantWalletModel], now: Optional[datetime] = None) -> bool:
-    if tenant is None or not tenant.plan_id or tenant.plan_valid_until is None:
+    """A store purchase always carries an end date. A plan an admin approved by
+    hand may not, and it counts too, so both gates agree on who has a plan.
+    """
+    if tenant is None or not tenant.plan_id:
         return False
     stamp = now or utcnow_naive()
-    return tenant.plan_valid_until > stamp
+    return tenant.plan_valid_until is None or tenant.plan_valid_until > stamp
 
 
 async def require_paid_plan(session: AsyncSession, tenant_id: str) -> TenantWalletModel:

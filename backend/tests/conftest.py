@@ -37,6 +37,8 @@ def _force_fixture_mode(monkeypatch):
     # Existing call tests cover TRAI and bindings. Billing tests turn this on.
     monkeypatch.setattr(settings, "billing_enforce", False)
     monkeypatch.setattr(settings, "redis_url", "")
+    # Most tests are not about plans; tests/test_plan_gate.py turns this on.
+    monkeypatch.setattr(settings, "require_approved_plan", False)
     # Each test starts with empty rate-limit windows. The suite makes more than
     # a minute's allowance of calls to /auth/me from one test client address.
     from app.core import rate_limit

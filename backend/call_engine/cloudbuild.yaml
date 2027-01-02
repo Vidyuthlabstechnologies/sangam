@@ -1,0 +1,11 @@
+# Cloud Build config for the call engine image. Submitted with backend/ as the
+# source so the image holds both call_engine/ and agent_brain/:
+#   gcloud builds submit backend --config backend/call_engine/cloudbuild.yaml \
+#     --substitutions _IMAGE=<region>-docker.pkg.dev/<project>/cloud-run-source-deploy/<service>:<tag>
+# deploy/cloudrun/deploy-call-engine.ps1 runs this; the main backend's own
+# build (backend/Dockerfile via gcloud run deploy --source backend) does not use it.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ['build', '-f', 'call_engine/Dockerfile', '-t', '${_IMAGE}', '.']
+images:
+  - '${_IMAGE}'

@@ -72,6 +72,20 @@ class Settings(BaseSettings):
     # /campaigns/tick each minute, so running campaigns keep dialling when no
     # one has the app open. Unset disables the route.
     campaign_tick_secret: Optional[str] = None
+    # Our own call engine (backend/call_engine). Same secret both ways: the
+    # backend sends it as X-Call-Engine-Secret on the engine's POST /calls, and
+    # the engine sends it to /internal routes and POST /campaigns/engine-events.
+    # Unset = internal routes disabled and businesses on call_provider "own"
+    # fall back to Samvaad. CALL_ENGINE_URL is also where call-me dials.
+    call_engine_url: Optional[str] = None
+    call_engine_secret: Optional[str] = None
+    call_engine_timeout_seconds: float = 10.0
+    # Calls, phone numbers and paid AI only for a business with an approved plan
+    # (app/core/plan_access.py).
+    require_approved_plan: bool = True
+    # Model the agent builder and the text test use; the engine reads the
+    # model from the agent runtime.
+    agent_llm_model: str = "sarvam-105b-conversations"
     # Bearer token for GET /metrics in production; unset hides the route there.
     metrics_token: Optional[str] = None
 
@@ -79,6 +93,12 @@ class Settings(BaseSettings):
     # clients return deterministic canned responses through identical code
     # paths. Keeps tests hermetic and lets the demo run without live spend.
     use_fixtures: bool = False
+    # Cloned voices (app/api/voices.py). Sarvam Instant Voice Cloning uses the
+    # regular SARVAM_API_KEY; the account needs the voice-cloning capability.
+    # Sarvam's starter tier caps saved voices at 50 per organisation.
+    voice_clone_limit_per_tenant: int = 5
+    # Minutes a consent script stays valid after the app asks for it.
+    voice_consent_ttl_minutes: int = 15
 
     # Self-hosted Zitadel. Leave the issuer empty in tests and in default local
     # dev so the API never calls the network. Do not point this at Zitadel Cloud.

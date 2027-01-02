@@ -102,6 +102,28 @@ async def purge_expired(session: AsyncSession, now=None) -> int:
             .values(transcript=None, final_agent_variables=None, user_phone=None)
         )
         wiped += len(expired)
+    from app.models.agent import AgentCall
+
+    own_rows = (
+        await session.execute(
+            select(AgentCall.id, AgentCall.created_at, AgentCall.tenant_id)
+            .where(or_(AgentCall.from_number.is_not(None), AgentCall.to_number.is_not(None),
+                       AgentCall.recording_url.is_not(None)))
+            .where(AgentCall.created_at < now - timedelta(days=MIN_RETENTION_DAYS))
+            .limit(PURGE_BATCH * 4)
+        )
+    ).all()
+    own_expired = [
+        cid for cid, created, tid in own_rows
+        if created < now - timedelta(days=custom.get(tid, DEFAULT_RETENTION_DAYS))
+    ][:PURGE_BATCH]
+    if own_expired:
+        await session.execute(
+            update(AgentCall)
+            .where(AgentCall.id.in_(own_expired))
+            .values(transcript=[], outcome={}, from_number=None, to_number=None, recording_url=None)
+        )
+        wiped += len(own_expired)
     if wiped:
         await session.commit()
     return wiped
@@ -136,6 +158,18 @@ async def erase_number(session: AsyncSession, tenant_id: str, phone: str) -> int
         .values(transcript=None, final_agent_variables=None, user_phone=None)
     )
     erased_single = getattr(single, "rowcount", 0) or 0
+    # Calls on our own engine, either way round.
+    from app.models.agent import AgentCall
+
+    own = await session.execute(
+        update(AgentCall)
+        .where(AgentCall.tenant_id == tenant_id, or_(AgentCall.from_number == phone, AgentCall.to_number == phone))
+        .values(transcript=[], outcome={}, from_number=None, to_number=None, recording_url=None)
+    )
+    erased_single += getattr(own, "rowcount", 0) or 0
+    from app.core.dialects.tracking import erase_person
+
+    await erase_person(session, tenant_id, phone)
     existing = await session.scalar(
         select(DoNotCallEntry.id).where(DoNotCallEntry.tenant_id == tenant_id, DoNotCallEntry.phone == phone)
     )
