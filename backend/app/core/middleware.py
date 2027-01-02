@@ -1,6 +1,7 @@
 from __future__ import annotations
 import base64
 import json
+import re
 import time
 import uuid
 import logging
@@ -62,13 +63,24 @@ AI_PATHS = {
     "/onboarding/simulate-turn",
     "/onboarding/preview-turn",
     "/onboarding/ingest-url",
+    "/onboarding/documents",
     "/voice/interpret",
     "/voice/commit",
 }
 
 
+# Agent routes that call the paid models: writing, changing and testing agents.
+_AI_AGENT_PATH = re.compile(r"^/agents/(setup|draft|[^/]+/(redraft|changes|test/chat|versions/\d+/(test/chat|publish)))$")
+
+
 def is_ai_path(path: str) -> bool:
+    path = path.removeprefix("/api/v1")  # the web app's alias for the same routes
+    if _AI_AGENT_PATH.match(path):
+        return True
     if path.startswith(AI_PATH_PREFIXES) or path in AI_PATHS:
+        return True
+    # Dialect voice preview runs paid TTS.
+    if path.startswith("/dialects/") and path.endswith("/preview"):
         return True
     # Document upload: /vendors/{id}/documents runs paid extraction.
     return path.startswith("/vendors/") and path.endswith("/documents")

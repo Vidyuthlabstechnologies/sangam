@@ -1,0 +1,29 @@
+# UNTESTED PROTOTYPE. Never run.
+#
+# Runs on the business's on-premises box (route 1 in README.md) or, unchanged,
+# on a GCE VM if an operator ever delivers the trunk over the internet (route 2,
+# set EXTERNAL_ADDRESS to the VM's static IP).
+#
+# Host networking: SIP and RTP go straight to the operator SBC with no Docker
+# NAT in the way, and ARI stays on loopback.
+services:
+  asterisk:
+    build: .
+    network_mode: host
+    restart: unless-stopped
+    env_file: bridge.env
+    volumes:
+      - asterisk-logs:/var/log/asterisk   # CDRs (cdr-csv) and messages
+
+  dialer:
+    image: python:3.13-slim
+    network_mode: host
+    restart: unless-stopped
+    env_file: bridge.env
+    volumes:
+      - ./agent:/agent:ro
+    command: ["python", "-I", "/agent/dialer_agent.py"]
+    depends_on: [asterisk]
+
+volumes:
+  asterisk-logs:

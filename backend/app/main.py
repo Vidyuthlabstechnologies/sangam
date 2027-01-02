@@ -28,11 +28,20 @@ from app.api.voice import router as voice_router
 from app.api.agent_callbacks import router as agent_callbacks_router
 from app.api.agent_callbacks import webhook_router as agent_webhook_router
 from app.api.onboarding import router as onboarding_router
+from app.api.business_setup import router as business_setup_router
 from app.api.legal import router as legal_router
 from app.api.voice_agents import router as voice_agents_router
 from app.api.voice_agents import webhook_router as voice_agents_webhook_router
 from app.api.campaigns import router as campaigns_router
 from app.api.billing import router as billing_router
+from app.api.agents import router as agents_router, internal_router as agents_internal_router
+from app.api.agent_setup import router as agent_setup_router
+from app.api.lines import router as lines_router
+from app.api.lines import admin_router as plivo_numbers_router
+from app.api.lines import internal_router as internal_lines_router
+from app.api.calls import router as calls_router
+from app.api.voices import router as voices_router
+from app.api.dialects import router as dialects_router
 from app.core.health import collect_readiness
 from app.core.middleware import (
     RequestIDMiddleware,
@@ -76,6 +85,18 @@ async def _ensure_added_columns() -> None:
         ("tenant_wallets", "retention_days", "INTEGER"),
         ("call_campaigns", "purpose", "VARCHAR(16) NOT NULL DEFAULT 'service'"),
         ("samvaad_call_attempts", "user_phone", "VARCHAR(20)"),
+        ("tenant_wallets", "call_provider", "VARCHAR(16) NOT NULL DEFAULT 'samvaad'"),
+        ("agents", "business_name", "VARCHAR(120)"),
+        ("agents", "business_description", "TEXT"),
+        ("agents", "dialect_mode", "VARCHAR(40)"),
+        ("agents", "dialect_voice", "VARCHAR(8)"),
+        ("agents", "handover_mode", "VARCHAR(16)"),
+        ("agent_calls", "dialect", "JSON"),
+        ("samvaad_call_attempts", "dialect", "VARCHAR(40)"),
+        ("samvaad_agent_bindings", "dialect_variants", "JSON"),
+        ("campaign_contacts", "dialect", "VARCHAR(40)"),
+        ("call_campaigns", "dialect_mode", "VARCHAR(40) NOT NULL DEFAULT 'auto'"),
+        ("tenant_wallets", "dialect_training_opt_in", "BOOLEAN"),
     )
     try:
         async with engine.begin() as conn:
@@ -207,11 +228,21 @@ app.include_router(voice_router)
 app.include_router(agent_callbacks_router)
 app.include_router(agent_webhook_router)
 app.include_router(onboarding_router)
+app.include_router(business_setup_router)
 app.include_router(legal_router)
 app.include_router(voice_agents_router)
 app.include_router(voice_agents_webhook_router)
 app.include_router(campaigns_router)
 app.include_router(billing_router)
+app.include_router(agents_router)
+app.include_router(agent_setup_router)
+app.include_router(agents_internal_router)
+app.include_router(lines_router)
+app.include_router(plivo_numbers_router)
+app.include_router(internal_lines_router)
+app.include_router(calls_router)
+app.include_router(voices_router)
+app.include_router(dialects_router)
 
 
 @app.get("/health")
