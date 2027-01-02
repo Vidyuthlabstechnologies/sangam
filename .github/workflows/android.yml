@@ -13,6 +13,11 @@ on:
       - ".github/workflows/android.yml"
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'Backend for this build (leave empty for vars.API_BASE_URL; put the staging URL for a staging APK)'
+        required: false
+        default: ''
 
 concurrency:
   group: android-${{ github.ref }}
@@ -72,7 +77,9 @@ jobs:
       run:
         working-directory: ./android
     env:
-      API_BASE_URL: ${{ vars.API_BASE_URL }}
+      API_BASE_URL: ${{ inputs.api_base_url || vars.API_BASE_URL }}
+      WEB_APP_URL: ${{ vars.WEB_APP_URL }}
+      CALL_ENGINE_URL: ${{ vars.CALL_ENGINE_URL }}
       GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
       PRIVACY_POLICY_URL: ${{ vars.PRIVACY_POLICY_URL }}
       TERMS_URL: ${{ vars.TERMS_URL }}
