@@ -5,7 +5,7 @@
 # (call_engine/cloudbuild.yaml). backend/.dockerignore and backend/.gcloudignore
 # keep secrets, databases and tests out. The app runs as the call_engine package
 # next to agent_brain under /srv.
-FROM python:3.12-slim
+FROM python:3.15-slim
 WORKDIR /srv
 ENV PYTHONUNBUFFERED=1
 COPY call_engine/requirements.txt /srv/call_engine/requirements.txt
