@@ -302,7 +302,9 @@ async def _hand_over(session: AsyncSession, row: VobizAccount, tenant: TenantWal
             await session.commit()
         except IntegrityError as exc:
             await session.rollback()
+            # The caller goes on using both after this.
             await session.refresh(row)
+            await session.refresh(tenant)
             raise HTTPException(status_code=409, detail="That number was just taken") from exc
 
     if row.number_bought_at is None:
