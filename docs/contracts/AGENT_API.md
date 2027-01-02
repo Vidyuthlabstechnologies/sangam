@@ -339,3 +339,17 @@ opening line), `only_your_numbers` (no price or number the owner never gave) and
 `handover_mode` to `emergency_only`: `transfer_to_human` then connects only when
 called with `emergency: true`; any other request becomes a message for a
 callback. `handover_mode: "any"` (the default) keeps the old behaviour.
+
+## Receptionist (owner-approved answers only)
+
+No language model writes what this desk says. It reads an approved answer word
+for word, or says it has none and queues the question for the owner.
+
+| Route | Who | What |
+|---|---|---|
+| `GET /receptionist` | app | `state` (`new`, `approved`, `test_call`, `live`), `version`, `facts`, `questions`, `number` |
+| `POST /receptionist/preview` | app | `{website?, description?, business_name?, language}`; suggested answers, nothing saved |
+| `POST /receptionist/approve` | app | `{business_name, language, facts, version, confirmed: true}` |
+| `POST /receptionist/try` | app | `{text}`; the reply a caller would hear |
+| `POST /receptionist/questions/{id}` | app | `{answer, version}` |
+| `POST /receptionist/activate` | app | answers the business's own number, once `/onboarding/phone` says `ready` |

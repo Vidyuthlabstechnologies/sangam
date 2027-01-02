@@ -485,7 +485,7 @@ async def apply_events(session: AsyncSession, call: AgentCall, agent: Agent, eve
         from app.models.receptionist import Receptionist
         desk = await session.get(Receptionist, agent.tenant_id)
         if (desk and desk.agent_id == agent.id and desk.number and desk.number == call.to_number
-                and desk.state == "test_call" and desk.verified_at):
+                and desk.state == "test_call" and desk.activated_at):
             desk.answered_at = utcnow_naive()
             desk.state = "live"
     if ended:

@@ -1,4 +1,8 @@
-"""Self-service inbound desk. Drafting, owner review and telephone activation are separate."""
+"""Self-service inbound desk. Drafting, owner review and telephone activation are separate.
+
+The desk answers the business's own number, which it gets through the signup at
+/onboarding/phone (app/core/phone_number.py).
+"""
 
 from __future__ import annotations
 
@@ -9,7 +13,7 @@ from typing import Any, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,12 +24,17 @@ from app.api.agents import _check_agent_limit
 from app.api.dependencies import get_current_actor
 from app.api.onboarding import resolve_tenant
 from app.core import agent_versions as versions
-from app.core import business_setup, onboarding_engine, vobiz
+from app.core import business_setup, onboarding_engine, phone_number
 from app.core.owner_questions import ask
+from app.core.plan_access import require_tenant_plan
+from app.core.receptionist_line import own_number
+from app.core.tenants import TenantService
 from app.db.session import get_session
 from app.models.actor import Actor
 from app.models.agent import Agent, AgentStatus
+from app.models.phone_line import PhoneLine
 from app.models.receptionist import OwnerQuestion, Receptionist
+from app.models.sangamitra_release import utcnow_naive
 
 router = APIRouter(prefix="/receptionist", tags=["receptionist"])
 
@@ -103,21 +112,6 @@ class Resolution(BaseModel):
     version: int = Field(ge=1)
 
 
-class Verification(BaseModel):
-    email: EmailStr
-    kind: Literal[
-        "individual",
-        "proprietorship",
-        "partnership",
-        "llp",
-        "private_limited",
-        "public_limited",
-        "trust",
-        "society",
-    ]
-    consent: Literal[True]
-
-
 async def current(
     session: AsyncSession, tid: str, *, lock: bool = False
 ) -> tuple[Receptionist, Agent]:
@@ -157,7 +151,6 @@ async def view(
         ),
         "number": desk.number if desk.state in {"test_call", "live"} else None,
         "questions": [{"id": q.id, "question": q.question} for q in rows],
-        "verification_available": vobiz.enabled(),
     }
 
 
@@ -168,7 +161,7 @@ async def read(
 ):
     tid = await resolve_tenant(session, actor, None)
     if not await session.get(Receptionist, tid):
-        return {"state": "new", "version": 0, "verification_available": vobiz.enabled()}
+        return {"state": "new", "version": 0}
     return await view(session, *await current(session, tid))
 
 
@@ -467,27 +460,34 @@ async def resolve(
     return await view(session, desk, agent)
 
 
-@router.post("/verify")
-async def verify(
-    body: Verification,
-    actor: Actor = Depends(get_current_actor),
-    session: AsyncSession = Depends(get_session),
-):
-    desk, agent = await current(
-        session, await resolve_tenant(session, actor, None), lock=True
-    )
-    return {
-        "url": await vobiz.verification_url(session, desk, agent, body.email, body.kind)
-    }
-
-
 @router.post("/activate")
 async def activate(
     actor: Actor = Depends(get_current_actor),
     session: AsyncSession = Depends(get_session),
 ):
-    desk, agent = await current(
-        session, await resolve_tenant(session, actor, None), lock=True
-    )
-    await vobiz.activate(session, desk, agent)
+    """Put the approved desk on the business's own number, once that is ready."""
+    tid = await resolve_tenant(session, actor, None)
+    desk, agent = await current(session, tid, lock=True)
+    await require_tenant_plan(session, tid)
+    if not (agent.voice_settings or {}).get("approved_answers_only") or agent.direction != "inbound":
+        raise HTTPException(409, "Review this inbound receptionist before activation.")
+    checks = await versions.check(session, agent, versions.snapshot(agent), try_call=False)
+    if not versions.passed(checks):
+        raise HTTPException(422, "Review the answers before activation.")
+    number = await own_number(session, tid)
+    if number is None:
+        row = await phone_number.get(session, tid)
+        tenant = await TenantService(session).get(tid)
+        raise HTTPException(409, phone_number.view(row, tenant)["message"])
+    if await session.scalar(
+        select(PhoneLine.id).where(PhoneLine.forward_to_number == number, PhoneLine.deleted_at.is_(None))
+    ):
+        raise HTTPException(409, "Your number already answers a line with another agent. Delete that line first.")
+    agent.status = AgentStatus.LIVE
+    agent.published_at = agent.published_at or utcnow_naive()
+    await versions.mark_live(session, agent)
+    desk.number = number
+    desk.activated_at = desk.activated_at or utcnow_naive()
+    desk.state = "live" if desk.answered_at else "test_call"
+    await session.commit()
     return await view(session, desk, agent)

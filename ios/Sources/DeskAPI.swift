@@ -15,7 +15,6 @@ struct OwnerQuestion: Decodable, Identifiable {
 struct Desk: Decodable {
     let state: String
     let version: Int
-    let verification_available: Bool
     let business_name: String?
     let language: String?
     let greeting: String?
@@ -49,13 +48,15 @@ struct Resolution: Encodable {
     let version: Int
 }
 
-struct Verification: Encodable {
-    let email: String
-    let kind: String
-    let consent: Bool
+/// Where the business has got to in getting its own number (/onboarding/phone).
+struct PhoneStatus: Decodable {
+    let status: String
+    let message: String
+    let suggested_business_type: String?
+    let business_types: [String]
+    let verification_url: URL?
 }
 
-struct LinkResult: Decodable { let url: URL }
 struct Account: Decodable { let actor_id: String }
 struct Deleted: Decodable {}
 

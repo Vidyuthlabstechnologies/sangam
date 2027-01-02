@@ -1,10 +1,17 @@
-"""Production API and the real inbound dispatcher, using fake carrier replies."""
+"""Production API and the real inbound dispatcher, with the business's number already rented."""
+
+from datetime import timedelta
+from contextlib import asynccontextmanager
 
 import pytest
 
 from agent_brain.guard import guard_reply
 from app.config import settings
-from app.core import agent_service, business_setup, onboarding_engine, vobiz
+from app.core import agent_service, business_setup, onboarding_engine
+from app.db.session import get_session
+from app.main import app
+from app.models.sangamitra_release import utcnow_naive
+from app.models.vobiz_account import KycStatus, VobizAccount
 from tests.test_agent_setup import client, owner, set_up  # noqa: F401
 
 pytestmark = pytest.mark.asyncio
@@ -19,7 +26,32 @@ DATA = {
         {"label": "Sunday", "value": "Closed"},
     ],
 }
-KYC = {"email": "hello@example.org", "kind": "individual", "consent": True}
+NUMBER = "+918012345678"
+ENGINE = {"X-Call-Engine-Secret": "devonly"}
+
+
+@asynccontextmanager
+async def database():
+    sessions = app.dependency_overrides[get_session]()
+    try:
+        yield await anext(sessions)
+    finally:
+        await sessions.aclose()
+
+
+async def rent_number(client, number=NUMBER):
+    """The state the signup at /onboarding/phone leaves behind (tests/test_phone_number.py)."""
+    tid = (await client.get("/onboarding/phone", headers=owner())).json()["tenant_id"]
+    async with database() as session:
+        long_ago = utcnow_naive() - timedelta(days=1)
+        session.add(VobizAccount(
+            tenant_id=tid, business_type="individual", business_name="Tulsi Clinic",
+            email="hello@example.org", sub_auth_id="SA_demo", kyc_status=KycStatus.VERIFIED,
+            calls_allowed=True, number=number, number_bought_at=long_ago, number_assigned=True,
+            number_ready_at=long_ago,
+        ))
+        await session.commit()
+    return tid
 
 
 async def approve(client):
@@ -90,97 +122,34 @@ async def test_unknown_is_asked_once_and_answer_is_scoped_and_versioned(client):
     ).status_code == 409
 
 
-async def test_preview_before_plan_and_kyc_disabled_by_default(client, monkeypatch):
+async def test_preview_and_approval_come_before_plan_and_number(client, monkeypatch):
     monkeypatch.setattr(settings, "require_approved_plan", True)
     await approve(client)
-    assert (
-        await client.post(BASE + "/verify", headers=owner(), json=KYC)
-    ).status_code == 503
-    assert (await client.post(BASE + "/activate", headers=owner())).status_code == 503
+    assert (await client.post(BASE + "/activate", headers=owner())).status_code == 403
+    monkeypatch.setattr(settings, "require_approved_plan", False)
+    r = await client.post(BASE + "/activate", headers=owner())
+    assert r.status_code == 409 and "Verify your business" in r.text, r.text
 
 
-def carrier(monkeypatch):
-    calls = []
-    state = {"kyc_status": "pending", "blocked": True}
-    for key, value in {
-        "vobiz_enabled": True,
-        "vobiz_auth_id": "MA_demo",
-        "vobiz_auth_token": "fake",
-        "vobiz_return_url": "https://example.org/return",
-        "call_engine_secret": "devonly",
-        "vobiz_routed_numbers": "+918012345678,+918012345679",
-    }.items():
-        monkeypatch.setattr(settings, key, value)
-
-    async def exchange(method, path, data=None):
-        calls.append((method, path))
-        if path.endswith("/sub-accounts/"):
-            assert data["kyc_mode"] == "customer_use"
-            return {"sub_account": {"kyc_mode": "customer_use", "auth_id": "SA_demo"}}
-        if path.endswith("kyc-sessions"):
-            return {
-                "account_auth_id": "SA_demo",
-                "widget_url": "https://kyc.vobiz.ai/verify?token=dummy",
-            }
-        if path.endswith("kyc/status"):
-            return {"auth_id": "SA_demo", "kyc_status": state["kyc_status"]}
-        if path.endswith("/SA_demo"):
-            return {
-                "auth_id": "SA_demo",
-                "kyc_calls_blocked": state["blocked"],
-                "kyc_mode": "customer_use",
-            }
-        if path.endswith("/assign-subaccount"):
-            if state.get("timeout"):
-                from fastapi import HTTPException
-
-                raise HTTPException(502, "Unknown carrier result")
-            assert data == {"sub_account_id": "SA_demo"} and "%2B918012345678" in path
-            return {}
-        raise AssertionError(path)
-
-    monkeypatch.setattr(vobiz, "_request", exchange)
-    return calls, state
+async def activate(client):
+    response = await client.post(BASE + "/activate", headers=owner())
+    assert response.status_code == 200, response.text
+    return response.json()
 
 
-async def test_kyc_assignment_and_real_inbound_event_path(client, monkeypatch):
-    calls, state = carrier(monkeypatch)
+async def test_the_business_number_takes_the_real_inbound_path(client, monkeypatch):
+    monkeypatch.setattr(settings, "call_engine_secret", "devonly")
     desk = await approve(client)
-    verify = await client.post(BASE + "/verify", headers=owner(), json=KYC)
-    assert verify.status_code == 200 and "kyc.vobiz.ai" in verify.json()["url"]
-    headers = {"X-Call-Engine-Secret": "devonly"}
-
-    async def run():
-        response = await client.post(BASE + "/activate", headers=owner())
-        assert response.status_code == 200, response.text
-        return response.json()
-
-    assert (await run())["number"] is None
-    state["kyc_status"] = "verified"
-    assert (await run())["number"] is None
-    state["blocked"] = False
-    assert (await run())["state"] == "test_call"
-    number = (await run())["number"]
-    assert (
-        number == "+918012345678"
-        and sum(p.endswith("assign-subaccount") for _, p in calls) == 1
-    )
-    lookup = await client.get(
-        f"/internal/lines/by-number/{number[1:]}", headers=headers
-    )
+    await rent_number(client)
+    assert (await activate(client))["state"] == "test_call"
+    assert (await activate(client))["number"] == NUMBER
+    lookup = await client.get(f"/internal/lines/by-number/{NUMBER[1:]}", headers=ENGINE)
     assert lookup.status_code == 200 and lookup.json()["enabled"], lookup.text
-    data = {
-        "agent_id": desk["agent_id"],
-        "channel": "phone",
-        "direction": "inbound",
-        "to_number": number,
-    }
+    data = {"agent_id": desk["agent_id"], "channel": "phone", "direction": "inbound", "to_number": NUMBER}
     for change in [{"direction": "outbound"}, {"to_number": "+918012345679"}]:
-        r = await client.post(
-            "/internal/calls", json={**data, **change}, headers=headers
-        )
+        r = await client.post("/internal/calls", json={**data, **change}, headers=ENGINE)
         assert r.status_code == 409, r.text
-    started = await client.post("/internal/calls", json=data, headers=headers)
+    started = await client.post("/internal/calls", json=data, headers=ENGINE)
     assert started.status_code == 200, started.text
     assert started.json()["runtime"]["approved_answers_only"]
     events = [
@@ -190,30 +159,51 @@ async def test_kyc_assignment_and_real_inbound_event_path(client, monkeypatch):
         {"type": "turn", "role": "agent", "text": "I need to confirm that."},
     ]
     result = await client.post(
-        f"/internal/calls/{started.json()['call_id']}/events",
-        json={"events": events},
-        headers=headers,
+        f"/internal/calls/{started.json()['call_id']}/events", json={"events": events}, headers=ENGINE
     )
     assert result.status_code == 200, result.text
     status = (await client.get(BASE, headers=owner())).json()
-    assert (
-        status["state"] == "live"
-        and status["questions"][0]["question"] == "Is there a lift?"
+    assert status["state"] == "live" and status["questions"][0]["question"] == "Is there a lift?"
+
+
+async def test_the_desk_stops_answering_when_the_number_goes(client, monkeypatch):
+    monkeypatch.setattr(settings, "call_engine_secret", "devonly")
+    desk = await approve(client)
+    tid = await rent_number(client)
+    await activate(client)
+    async with database() as session:
+        from sqlalchemy import update
+
+        await session.execute(
+            update(VobizAccount).where(VobizAccount.tenant_id == tid).values(number_ready_at=None)
+        )
+        await session.commit()
+    lookup = await client.get(f"/internal/lines/by-number/{NUMBER[1:]}", headers=ENGINE)
+    assert not lookup.json()["enabled"]
+    r = await client.post(
+        "/internal/calls",
+        json={"agent_id": desk["agent_id"], "channel": "phone", "direction": "inbound", "to_number": NUMBER},
+        headers=ENGINE,
     )
+    assert r.status_code == 409, r.text
 
 
-async def test_timeout_keeps_number_in_quarantine(client, monkeypatch):
-    calls, state = carrier(monkeypatch)
+@pytest.mark.parametrize("line_first", [True, False])
+async def test_the_desk_and_a_forwarding_line_never_share_the_number(client, line_first):
     await approve(client)
-    await client.post(BASE + "/verify", headers=owner(), json=KYC)
-    state.update(kyc_status="verified", blocked=False, timeout=True)
-    assert (await client.post(BASE + "/activate", headers=owner())).status_code == 502
-    assert (await client.post(BASE + "/activate", headers=owner())).status_code == 409
-    assert sum(p.endswith("assign-subaccount") for _, p in calls) == 1
-    assert (await client.get(BASE, headers=owner())).json()["number"] is None
+    await rent_number(client)
+    other = (await set_up(client))["agent"]["id"]
+    line = {"agent_id": other, "business_number": "+919000000000"}
+    if line_first:
+        assert (await client.post("/lines", headers=owner(), json=line)).status_code == 201
+        assert (await client.post(BASE + "/activate", headers=owner())).status_code == 409
+    else:
+        await activate(client)
+        r = await client.post("/lines", headers=owner(), json=line)
+        assert r.status_code == 409 and "receptionist" in r.text, r.text
 
 
-async def test_model_cannot_validate_itself_or_use_alternate_publish(
+async def test_model_cannot_validate_itself_or_answer_as_a_draft(
     client, monkeypatch
 ):
     real = agent_service.draft_agent
@@ -228,17 +218,12 @@ async def test_model_cannot_validate_itself_or_use_alternate_publish(
     out = await set_up(client)
     assert not out["published"]
     agent = out["agent"]["id"]
-    for path in ("publish", "versions/1/publish"):
-        assert (
-            await client.post(f"/agents/{agent}/{path}", headers=owner())
-        ).status_code == 422
+    assert (
+        await client.post(f"/agents/{agent}/versions/1/publish", headers=owner())
+    ).status_code == 422
     monkeypatch.setattr(settings, "call_engine_secret", "devonly")
     assert (
-        await client.post(
-            "/internal/calls",
-            json={"agent_id": agent},
-            headers={"X-Call-Engine-Secret": "devonly"},
-        )
+        await client.post("/internal/calls", json={"agent_id": agent, "direction": "inbound"}, headers=ENGINE)
     ).status_code == 409
     assert (
         await client.post(
@@ -375,19 +360,11 @@ async def test_all_industries_approve_and_answer_from_either_source(
     )
 
 
-async def test_extraction_cannot_make_up_values_or_move_them_between_services():
-    description = "Home visit: ₹900\nConsultation fee is ₹500. Parking is not free."
-    for label, value, expected in [
-        ("Home visit", "₹900", True),
-        ("Consultation fee", "₹500", True),
-        ("Consultation fee", "₹900", False),
-        ("Parking", "free", False),
-        ("Delivery", "same day", False),
-    ]:
-        assert (
-            agent_service._grounded({"label": label, "value": value}, description)
-            == expected
-        )
+async def test_a_callers_number_is_read_back_but_never_as_a_price():
+    said = ["Call me on 9845012345 at 5. Is it 200 rupees?"]
+    ok = guard_reply("I will call 9845012345 at 5.", DATA["facts"], heard=said)
+    assert not ok.unverified
+    assert guard_reply("Yes, it is 200 rupees.", DATA["facts"], heard=said).unverified
 
 
 LAKESIDE = (

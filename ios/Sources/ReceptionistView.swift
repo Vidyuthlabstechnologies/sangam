@@ -18,6 +18,7 @@ struct ReceptionistView: View {
     @State private var reply = ""
     @State private var resolutions: [String: String] = [:]
     @State private var kind = "individual"
+    @State private var line: PhoneStatus?
     @State private var email = Auth.auth().currentUser?.email ?? ""
     @State private var busy = false
     @State private var error = ""
@@ -54,9 +55,8 @@ struct ReceptionistView: View {
         .scrollDismissesKeyboard(.interactively)
         .onAppear { if desk == nil { refresh() } }
         .onChange(of: phase) { value in
-            if value == .active && !review && !busy {
-                if desk?.state == "verifying" { activate() } else { refresh() }
-            }
+            // Coming back from the identity check page never proves it passed, so it is read again.
+            if value == .active && !review && !busy { refresh() }
         }
         .confirmationDialog("Delete your account and business data?", isPresented: $deleting) {
             Button("Delete permanently", role: .destructive) {
@@ -155,6 +155,7 @@ struct ReceptionistView: View {
                     desk = try await api.send("receptionist/approve", body: Submission(
                         business_name: name, language: language, version: desk?.version ?? 0,
                         facts: answers, confirmed: true)) as Desk
+                    line = try await api.send("onboarding/phone", method: "GET") as PhoneStatus
                     review = false
                     words = ""
                     website = ""
@@ -220,33 +221,40 @@ struct ReceptionistView: View {
             if let number = current.number {
                 Text(current.state == "live" ? "Live" : "Make a test call and exchange a few words.")
                 if let url = URL(string: "tel:" + number) { Link(number, destination: url) }
-            } else if !current.verification_available {
-                Text("Number activation is unavailable. Your answers are saved.")
-            } else if ["creating", "assigning"].contains(current.state) {
-                Text("Waiting for the carrier. Refresh to check progress.")
-            } else {
-                Picker("Business type", selection: $kind) {
-                    ForEach(["individual", "proprietorship", "partnership", "llp", "private_limited",
-                             "public_limited", "trust", "society"], id: \.self) { id in
-                        Text(id.replacingOccurrences(of: "_", with: " ").capitalized).tag(id)
-                    }
+            } else if let line {
+                if line.status == "ready" {
+                    Button("Answer my number with these answers") { activate() }
+                } else {
+                    Text(line.message)
                 }
-                TextField("Email", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never)
-                Text("Share your name, email and business type with Vobiz to verify and assign one line. Complete identity checks on its secure page.")
-                Button("Agree and verify with Vobiz") {
-                    perform {
-                        let result: LinkResult = try await api.send("receptionist/verify",
-                            body: Verification(email: email, kind: kind, consent: true))
-                        guard result.url.scheme == "https", result.url.host == "kyc.vobiz.ai" else {
-                            throw AlertError(detail: "Invalid verification link.")
+                if line.status == "not_started" {
+                    Picker("Business type", selection: $kind) {
+                        ForEach(line.business_types, id: \.self) { id in
+                            Text(id.replacingOccurrences(of: "_", with: " ").capitalized).tag(id)
                         }
-                        desk = try await api.send("receptionist", method: "GET") as Desk
-                        openURL(result.url)
                     }
-                }.disabled(!email.contains("@"))
-                if current.state == "verifying" { Button("Check verification and activate") { activate() } }
-                if current.state == "correction" { Text("The carrier needs a correction. Verify again.") }
+                    TextField("Email", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never)
+                    Text("Vobiz gets your business name, email and business type, and checks your identity on its own page.")
+                    Button("Verify your business") {
+                        openCheck("onboarding/phone", body: ["business_type": kind, "email": email])
+                    }.disabled(!email.contains("@"))
+                }
+                if line.status == "identity_check_pending" || line.status == "identity_check_failed" {
+                    Button("Open the check again") { openCheck("onboarding/phone/retry", body: [:]) }
+                }
             }
+        }
+    }
+
+    private func openCheck(_ path: String, body: [String: String]) {
+        perform {
+            let result: PhoneStatus = try await api.send(path, body: body)
+            line = result
+            guard let url = result.verification_url else { return }
+            guard url.scheme == "https", url.host == "kyc.vobiz.ai" else {
+                throw AlertError(detail: "Invalid verification link.")
+            }
+            openURL(url)
         }
     }
 
@@ -255,7 +263,13 @@ struct ReceptionistView: View {
     }
 
     private func refresh() {
-        perform { desk = try await api.send("receptionist", method: "GET") as Desk }
+        perform {
+            desk = try await api.send("receptionist", method: "GET") as Desk
+            if (desk?.version ?? 0) > 0 {
+                line = try await api.send("onboarding/phone", method: "GET") as PhoneStatus
+                if let suggested = line?.suggested_business_type { kind = suggested }
+            }
+        }
     }
 
     private func perform(_ action: @escaping @MainActor () async throws -> Void) {
