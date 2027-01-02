@@ -64,13 +64,13 @@ async def next_number(session: AsyncSession, agent: Agent) -> int:
 
 async def get(session: AsyncSession, agent_id: str, number: int) -> AgentVersion | None:
     return await session.scalar(
-        select(AgentVersion).where(AgentVersion.agent_id == agent_id, AgentVersion.number == number)
+        select(AgentVersion).where(AgentVersion.agent_id == agent_id, AgentVersion.number == number, AgentVersion.source != "discarded")
     )
 
 
 async def history(session: AsyncSession, agent_id: str) -> list[AgentVersion]:
     rows = await session.scalars(
-        select(AgentVersion).where(AgentVersion.agent_id == agent_id).order_by(AgentVersion.number.desc())
+        select(AgentVersion).where(AgentVersion.agent_id == agent_id, AgentVersion.source != "discarded").order_by(AgentVersion.number.desc())
     )
     return list(rows)
 
@@ -124,11 +124,12 @@ async def ensure_baseline(session: AsyncSession, agent: Agent) -> None:
 # ---------------------------------------------------------------------- checks
 async def _owner_said(session: AsyncSession, agent: Agent, config: dict[str, Any], said: str) -> list[str]:
     """Every text the owner gave: numbers in these may be repeated to callers."""
-    rows = await session.scalars(select(AgentVersion.said).where(AgentVersion.agent_id == agent.id))
+    # Never trust numbers from abandoned drafts or stale historical versions.
+    current = await get(session, agent.id, agent.version)
     facts = [f"{f.get('label', '')} {f.get('value', '')}" for f in config.get("facts") or []]
     return [
         said,
-        *[r for r in rows if r],
+        current.said if current else "",
         *facts,
         str(config.get("knowledge") or ""),
         str(config.get("business_description") or ""),
@@ -199,12 +200,16 @@ async def publish(
     first, so history only ever moves forward.
     """
     # Checked before the row is locked: the trial conversation commits.
-    if row.live_at is None:
-        checks = checks if checks is not None else await check(session, agent, row.config, said=row.said)
-        if not passed(checks):
-            raise ChecksFailed(checks)
+    previous_version = agent.version
+    checked_config = copy.deepcopy(row.config)
+    checks = checks if checks is not None else await check(session, agent, checked_config, said=row.said)
+    if not passed(checks):
+        raise ChecksFailed(checks)
     await session.refresh(agent, with_for_update=True)
-    await session.refresh(row)
+    await session.refresh(row, with_for_update=True)
+    if (row.source == "discarded" or row.config != checked_config
+            or agent.status == AgentStatus.ARCHIVED or agent.version != previous_version):
+        raise StaleDraft()
     if row.applied_at is None and row.base_number != agent.version:
         raise StaleDraft()
     if row.applied_at is not None and row.number != agent.version:
@@ -266,11 +271,12 @@ async def apply_words(agent: Agent, said: str) -> tuple[dict[str, Any], str, boo
                 {"label": str(f.get("label", "")).strip()[:80], "value": str(f.get("value", "")).strip()[:200]}
                 for f in parsed["facts"] if isinstance(f, dict) and f.get("label") and f.get("value")
             ]
-            given = " ".join([said, *(f"{f['label']} {f['value']}" for f in config["facts"] or []),
-                              str(config.get("knowledge") or "")])
-            config["facts"] = [f for f in facts if not unverified_numbers(f["value"], [given], free_up_to=0)][:200]
+            original = config["facts"] or []
+            # A rejected replacement must not silently wipe a previously approved answer.
+            if all(f in original or svc._grounded(f, said) for f in facts):
+                config["facts"] = facts[:200]
         info = parsed.get("new_information")
-        if isinstance(info, str) and info.strip() and not unverified_numbers(info, [said]):
+        if isinstance(info, str) and info.strip() and info.strip() == said:
             config["knowledge"] = f"{config.get('knowledge') or ''}\n{info.strip()}".strip()[:60000]
         summary = str(parsed.get("summary") or "Updated from what you said.")[:300]
         return config, summary, True

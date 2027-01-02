@@ -9,7 +9,7 @@ If a data flow changes, change it here, in
 `backend/app/core/legal_content.py` and in the Play Data safety form together.
 
 - Package name (applicationId): `com.mldynamic.sangamitra` (`com.sangam.app` is taken on Google Play; the Kotlin namespace stays `com.sangam.app`)
-- Target SDK: 35 (`android/app/build.gradle.kts`)
+- Target SDK: 36 (`android/app/build.gradle.kts`)
 - Firebase project: `sangamitra-ai`
 - Legal pages (live on Cloudflare Workers; move to a custom domain later and update the three GitHub variables):
   - Privacy policy: `https://sangamitra-site.cbvarshini1.workers.dev/legal/privacy`

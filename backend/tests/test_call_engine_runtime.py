@@ -1152,3 +1152,27 @@ async def test_app_test_serializer_is_raw_pcm16_and_json():
     assert out == pcm
     (msg,) = await ser.serialize(OutputTransportMessageUrgentFrame(message={"type": "end"}))
     assert json.loads(msg) == {"type": "end"}
+
+
+@pytest.mark.asyncio
+async def test_phone_turn_reads_reviewed_answer_without_sending_context_to_llm():
+    pytest.importorskip("pipecat")
+    from pipecat.frames.frames import LLMContextFrame, TTSSpeakFrame
+    from pipecat.processors.aggregators.llm_context import LLMContext
+    from pipecat.tests.utils import run_test
+
+    from call_engine.bot import CallState, TurnStart
+
+    events = []
+    state = CallState(language="en", approved_answers_only=True,
+                      facts=[{"label": "Consultation fee", "value": "₹500"}])
+    for question, expected in (
+        ("What is your consultation fee?", "₹500"),
+        ("Is a home visit free?", "I don’t have a confirmed answer to that yet."),
+    ):
+        proc = TurnStart(state, on_event=lambda kind, **data: events.append((kind, data)))
+        ctx = LLMContext([{"role": "user", "content": question}])
+        frames, _ = await run_test(proc, frames_to_send=[LLMContextFrame(context=ctx)])
+        assert not any(isinstance(f, LLMContextFrame) for f in frames)
+        assert [f.text for f in frames if isinstance(f, TTSSpeakFrame)] == [expected]
+    assert events == [("needs_answer", {"question": "Is a home visit free?"})]

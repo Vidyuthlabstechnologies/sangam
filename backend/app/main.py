@@ -29,6 +29,7 @@ from app.api.agent_callbacks import router as agent_callbacks_router
 from app.api.agent_callbacks import webhook_router as agent_webhook_router
 from app.api.onboarding import router as onboarding_router
 from app.api.business_setup import router as business_setup_router
+from app.api.receptionist import router as receptionist_router
 from app.api.legal import router as legal_router
 from app.api.voice_agents import router as voice_agents_router
 from app.api.voice_agents import webhook_router as voice_agents_webhook_router
@@ -228,6 +229,7 @@ app.include_router(agent_callbacks_router)
 app.include_router(agent_webhook_router)
 app.include_router(onboarding_router)
 app.include_router(business_setup_router)
+app.include_router(receptionist_router)
 app.include_router(legal_router)
 app.include_router(voice_agents_router)
 app.include_router(voice_agents_webhook_router)

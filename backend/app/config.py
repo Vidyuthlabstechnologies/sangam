@@ -83,6 +83,12 @@ class Settings(BaseSettings):
     # Calls, phone numbers and paid AI only for a business with an approved plan
     # (app/core/plan_access.py).
     require_approved_plan: bool = True
+    # Enable only after carrier approval and dedicated SIP routing are in place.
+    vobiz_enabled: bool = False
+    vobiz_auth_id: str = ""
+    vobiz_auth_token: str = ""
+    vobiz_return_url: str = ""
+    vobiz_routed_numbers: str = ""
     # Model the agent builder and the text test use; the engine reads the
     # model from the agent runtime.
     agent_llm_model: str = "sarvam-105b-conversations"

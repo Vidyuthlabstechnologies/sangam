@@ -62,6 +62,9 @@ AI_PATH_PREFIXES = ("/ai/",)
 AI_PATHS = {
     "/onboarding/simulate-turn",
     "/onboarding/ingest-url",
+    "/receptionist/preview",
+    "/receptionist/verify",
+    "/receptionist/activate",
     "/onboarding/documents",
     "/voice/interpret",
     "/voice/commit",
