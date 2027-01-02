@@ -176,6 +176,27 @@ export function Onboarding() {
               </li>
             ))}
           </ul>
+          {billing?.paid && !(business?.assigned_did || billing?.assigned_did) && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                setError("");
+                api.billing
+                  .provisionNumber()
+                  .then(async () => {
+                    setBilling(await api.billing.me());
+                    setBusiness(await api.onboarding.myBusiness());
+                  })
+                  .catch((err) => setError(err instanceof Error ? err.message : "Could not rent the number"))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              Retry number rental
+            </Button>
+          )}
         </CardContent>
       </Card>
 

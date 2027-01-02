@@ -89,6 +89,7 @@ export const api = {
   billing: {
     plans: () => request<any>("/billing/plans"),
     me: () => request<any>("/billing/me"),
+    provisionNumber: () => request<any>("/billing/provision-number", { method: "POST", body: JSON.stringify({}) }),
   },
   templates: {
     list: (category?: string | null) =>

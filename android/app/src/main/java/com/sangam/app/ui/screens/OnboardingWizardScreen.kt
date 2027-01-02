@@ -299,7 +299,7 @@ fun OnboardingWizardScreen(
                         scope.launch {
                             try {
                                 activatePaidPlan(productId, purchase.purchaseToken)
-                                billingHolder[0]?.acknowledge(purchase.purchaseToken)
+                                billingHolder[0]?.finish(purchase)
                             } catch (e: Exception) {
                                 statusBanner = friendlyError(e, str(R.string.pay_with_play))
                             }
@@ -336,6 +336,15 @@ fun OnboardingWizardScreen(
             playDetails = playBilling.queryPlans()
         } catch (_: Exception) {
             playDetails = emptyList()
+        }
+        try {
+            playBilling.ownedPurchases().forEach { purchase ->
+                val productId = purchase.paidProductId() ?: return@forEach
+                activatePaidPlan(productId, purchase.purchaseToken)
+                playBilling.finish(purchase)
+            }
+        } catch (_: Exception) {
+            // Unfinished Play purchases are retried the next time this screen opens.
         }
     }
 

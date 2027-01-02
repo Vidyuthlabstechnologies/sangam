@@ -168,7 +168,7 @@ class Settings(BaseSettings):
     apple_key_id: Optional[str] = None
     apple_private_key: Optional[str] = None
     apple_bundle_id: Optional[str] = None
-    # Vobiz rents the DID after payment. Empty credentials = fixture numbers only.
+    # Vobiz rents the DID after payment. Empty credentials fail closed outside fixture mode.
     vobiz_auth_id: Optional[str] = None
     vobiz_auth_token: Optional[str] = None
     vobiz_api_base: str = "https://api.vobiz.ai/api"
@@ -247,6 +247,8 @@ def validate_production_settings(s: Settings) -> None:
     )
     if not play_ready and not apple_ready:
         problems.append("Set PLAY_SERVICE_ACCOUNT_JSON or Apple App Store keys so purchases can be verified")
+    if not (s.vobiz_auth_id or "").strip() or not (s.vobiz_auth_token or "").strip():
+        problems.append("Set VOBIZ_AUTH_ID and VOBIZ_AUTH_TOKEN so paid businesses receive a real number")
     if database_password(s.database_url) == "sangam":
         problems.append("DATABASE_URL must not use the default Postgres password")
     if problems:

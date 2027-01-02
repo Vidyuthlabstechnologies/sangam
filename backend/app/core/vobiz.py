@@ -42,9 +42,9 @@ class VobizClient:
         }
 
     async def rent_india_number(self, tenant_id: str) -> dict[str, Any]:
+        if settings.use_fixtures:
+            return {"e164": fixture_number_for(tenant_id), "provider": "fixture"}
         if not self.live:
-            if settings.use_fixtures or not (self.auth_id and self.auth_token):
-                return {"e164": fixture_number_for(tenant_id), "provider": "fixture"}
             raise HTTPException(status_code=503, detail="Vobiz is not configured")
 
         async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
